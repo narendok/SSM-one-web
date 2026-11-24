@@ -120,6 +120,13 @@
       "when": 1789921309634,
       "tag": "0016_stabilization_patch_02_automation_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795527203751,
+      "tag": "0017_tighten_selected_access_rules",
+      "breakpoints": true
     }
   ]
 }
