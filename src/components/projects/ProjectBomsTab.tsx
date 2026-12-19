@@ -22,27 +22,30 @@ function money(n: number | null | undefined) {
 }
 
 // Master tentative BOMs for Automotive Telematics Journeys
-const SAMPLE_TELEMATICS_BOMS: { header: ProjectBomSummary; items: ProjectBomItemRow[] }[] = [
+type ProjectBomPreviewItem = Pick<ProjectBomItemRow,
+  "id" | "bom_id" | "line_index" | "refs" | "mpn" | "description" | "value" | "footprint" |
+  "quantity" | "unit_cost" | "total_cost" | "shortage" | "match_status" | "matched_part_number" | "matched_name"
+>;
+
+const SAMPLE_TELEMATICS_BOMS: { header: ProjectBomSummary; items: ProjectBomPreviewItem[] }[] = [
   {
     header: {
       id: "bom-sample-electronic",
-      project_id: "prj-tlm-002",
       bom_number: "BOM-TLM-2026-E01",
       name: "Electronic Architecture BOM (BLE 5.2 + Quectel LTE Cat 1 + 3.7V Secondary Battery)",
       revision: "2.1-BLE",
-      status: "active",
+      notes: null,
       total_cost: 42.85,
       line_count: 8,
       source_filename: "PCB_TLM_V2.1_BLE_Schematic_BOM.xlsx",
       source_drive_node_id: "node-bom-elec",
       created_at: "2026-03-01T10:00:00.000Z",
-      updated_at: "2026-03-10T14:00:00.000Z",
     },
     items: [
       {
         id: "item-e-1",
         bom_id: "bom-sample-electronic",
-        line_number: 1,
+        line_index: 1,
         refs: "U1",
         mpn: "NRF52833-QIAA-R7",
         description: "Bluetooth 5.2 Low Energy SoC, ARM Cortex-M4 with FPU, 512KB Flash, 128KB RAM",
@@ -59,7 +62,7 @@ const SAMPLE_TELEMATICS_BOMS: { header: ProjectBomSummary; items: ProjectBomItem
       {
         id: "item-e-2",
         bom_id: "bom-sample-electronic",
-        line_number: 2,
+        line_index: 2,
         refs: "MOD1",
         mpn: "EG915NEUAA-N05-SNNSA",
         description: "LTE Cat 1 Cellular IoT Module with fallback, eSIM & GNSS interface",
@@ -76,7 +79,7 @@ const SAMPLE_TELEMATICS_BOMS: { header: ProjectBomSummary; items: ProjectBomItem
       {
         id: "item-e-3",
         bom_id: "bom-sample-electronic",
-        line_number: 3,
+        line_index: 3,
         refs: "U2",
         mpn: "STM32F401CEU6",
         description: "ARM Cortex-M4 Microcontroller 84MHz, 512KB Flash, CAN & USB interface",
@@ -93,7 +96,7 @@ const SAMPLE_TELEMATICS_BOMS: { header: ProjectBomSummary; items: ProjectBomItem
       {
         id: "item-e-4",
         bom_id: "bom-sample-electronic",
-        line_number: 4,
+        line_index: 4,
         refs: "U3",
         mpn: "BQ24075RGTR",
         description: "1.5A USB/DC Li-ion Battery Charger with Power-Path Management & Thermal Regulation",
@@ -110,7 +113,7 @@ const SAMPLE_TELEMATICS_BOMS: { header: ProjectBomSummary; items: ProjectBomItem
       {
         id: "item-e-5",
         bom_id: "bom-sample-electronic",
-        line_number: 5,
+        line_index: 5,
         refs: "U4",
         mpn: "TPS62840DLYR",
         description: "750mA High-Efficiency Ultra-Low Iq (60nA) Step-Down Buck Converter",
@@ -127,7 +130,7 @@ const SAMPLE_TELEMATICS_BOMS: { header: ProjectBomSummary; items: ProjectBomItem
       {
         id: "item-e-6",
         bom_id: "bom-sample-electronic",
-        line_number: 6,
+        line_index: 6,
         refs: "BAT1",
         mpn: "LIC-103450-1200",
         description: "Secondary Rechargeable 3.7V 1200mAh Lithium-Ion Pouch Cell with NTC thermistor & internal PCM",
@@ -144,7 +147,7 @@ const SAMPLE_TELEMATICS_BOMS: { header: ProjectBomSummary; items: ProjectBomItem
       {
         id: "item-e-7",
         bom_id: "bom-sample-electronic",
-        line_number: 7,
+        line_index: 7,
         refs: "ANT1",
         mpn: "2065600100",
         description: "Cellular 4G LTE High-Efficiency Flexible Adhesive Antenna with 100mm micro-coax",
@@ -161,7 +164,7 @@ const SAMPLE_TELEMATICS_BOMS: { header: ProjectBomSummary; items: ProjectBomItem
       {
         id: "item-e-8",
         bom_id: "bom-sample-electronic",
-        line_number: 8,
+        line_index: 8,
         refs: "ANT2",
         mpn: "2450AT18D0100",
         description: "2.4GHz High Gain Ceramic Chip Antenna for BLE 5.2 Long-Range Transmission",
@@ -180,23 +183,21 @@ const SAMPLE_TELEMATICS_BOMS: { header: ProjectBomSummary; items: ProjectBomItem
   {
     header: {
       id: "bom-sample-mechanical",
-      project_id: "prj-tlm-002",
       bom_number: "BOM-TLM-2026-M01",
       name: "Mechanical Housing & Tooling BOM (IP67 Polycarbonate Enclosure + Gasket + Vent)",
       revision: "1.2",
-      status: "active",
+      notes: null,
       total_cost: 8.95,
       line_count: 6,
       source_filename: "CAD_TLM_IP67_Housing_BOM_R1.2.xlsx",
       source_drive_node_id: "node-bom-mech",
       created_at: "2026-03-02T11:00:00.000Z",
-      updated_at: "2026-03-12T16:00:00.000Z",
     },
     items: [
       {
         id: "item-m-1",
         bom_id: "bom-sample-mechanical",
-        line_number: 1,
+        line_index: 1,
         refs: "ENC-TOP",
         mpn: "MEC-ENC-TLM-TOP",
         description: "Injection Molded Top Shell, Sabic Cycoloy PC/ABS Blend, Flame Retardant UL94-V0, UV Stabilized",
@@ -213,7 +214,7 @@ const SAMPLE_TELEMATICS_BOMS: { header: ProjectBomSummary; items: ProjectBomItem
       {
         id: "item-m-2",
         bom_id: "bom-sample-mechanical",
-        line_number: 2,
+        line_index: 2,
         refs: "ENC-BOT",
         mpn: "MEC-ENC-TLM-BOT",
         description: "Bottom Enclosure Base with internal 3.7V battery retention ribs, mounting ears, and gasket groove",
@@ -230,7 +231,7 @@ const SAMPLE_TELEMATICS_BOMS: { header: ProjectBomSummary; items: ProjectBomItem
       {
         id: "item-m-3",
         bom_id: "bom-sample-mechanical",
-        line_number: 3,
+        line_index: 3,
         refs: "GSK-01",
         mpn: "GSK-SIL-IP67-01",
         description: "Continuous Perimeter Compression Gasket, Custom Molded Silicone Elastomer, Shore A 45",
@@ -247,7 +248,7 @@ const SAMPLE_TELEMATICS_BOMS: { header: ProjectBomSummary; items: ProjectBomItem
       {
         id: "item-m-4",
         bom_id: "bom-sample-mechanical",
-        line_number: 4,
+        line_index: 4,
         refs: "VNT-01",
         mpn: "PMF-10026",
         description: "W.L. Gore Snap-in Pressure Equalization Breather Vent, IP67/IP68 Hydrophobic & Oleophobic",
@@ -264,7 +265,7 @@ const SAMPLE_TELEMATICS_BOMS: { header: ProjectBomSummary; items: ProjectBomItem
       {
         id: "item-m-5",
         bom_id: "bom-sample-mechanical",
-        line_number: 5,
+        line_index: 5,
         refs: "SCR-01..04",
         mpn: "M3-TORX-T10-12",
         description: "Stainless Steel 304 M3 x 12mm Torx T10 Self-Tapping Fasteners with captive washer",
@@ -281,7 +282,7 @@ const SAMPLE_TELEMATICS_BOMS: { header: ProjectBomSummary; items: ProjectBomItem
       {
         id: "item-m-6",
         bom_id: "bom-sample-mechanical",
-        line_number: 6,
+        line_index: 6,
         refs: "PAD-01",
         mpn: "TP-SARCON-20G",
         description: "Fujipoly Sarcon 20G Highly Conformable Thermal Interface Pad 2.0 W/m-K for BQ24075/MCU",
@@ -336,7 +337,7 @@ export function ProjectBomsTab({ projectId }: { projectId: string }) {
 
   if (openBomId && activeDetail) {
     const h = activeDetail.header as any;
-    const items = activeDetail.items as ProjectBomItemRow[];
+    const items = activeDetail.items as ProjectBomPreviewItem[];
     return (
       <div className="space-y-4">
         <div className="flex items-center gap-2">

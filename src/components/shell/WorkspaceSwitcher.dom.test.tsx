@@ -6,7 +6,7 @@ import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { CANONICAL_DEPT_UUIDS } from "@/lib/canonical-departments";
 
 let mockAuth: {
-  role: string;
+  role: "admin" | "member";
   permissions: string[];
   employeeStatus: string;
 } = {

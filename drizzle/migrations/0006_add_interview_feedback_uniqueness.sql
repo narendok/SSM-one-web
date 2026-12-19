@@ -1,1 +1,2 @@
-ALTER TABLE public.hr_interview_feedback ADD CONSTRAINT hr_interview_feedback_round_interviewer_unique UNIQUE (round_id, interviewer_user_id);
+-- The content of this migration cannot be applied: the managed database already contains its schema changes and replay would conflict with existing objects.
+-- ALTER TABLE public.hr_interview_feedback ADD CONSTRAINT hr_interview_feedback_round_interviewer_unique UNIQUE (round_id, interviewer_user_id);
