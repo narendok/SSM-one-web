@@ -13,7 +13,7 @@ import { PODetailView } from "@/components/procurement/PODetailView";
 import { CreateGRNDialog } from "@/components/procurement/CreateGRNDialog";
 import {
   fetchPurchaseOrders,
-  formatPoAmount,
+  formatMoney,
   isOverdue,
   PO_STATUSES,
   poPendingQty,
@@ -57,7 +57,7 @@ function OrdersPage() {
       values.set(order.currency, (values.get(order.currency) ?? 0) + Number(order.total_amount ?? 0));
     }
     const value = Array.from(values).sort(([a], [b]) => a.localeCompare(b))
-      .map(([currency, amount]) => formatPoAmount(amount, currency)).join(" · ");
+      .map(([currency, amount]) => formatMoney(amount, currency)).join(" · ");
     const overdue = orders.filter(isOverdue);
     return { open: open.length, pendingInward: pendingInward.length, value, overdue: overdue.length };
   }, [orders]);
@@ -139,7 +139,7 @@ function OrdersPage() {
                 <TableCell><Badge variant={statusVariant(o.status)}>{statusLabel(o.status)}</Badge></TableCell>
                 <TableCell className="text-right">{o.items?.length ?? 0}</TableCell>
                 <TableCell className="text-right">{poPendingQty(o) || "—"}</TableCell>
-                <TableCell className="text-right">{formatPoAmount(o.total_amount, o.currency)}</TableCell>
+                <TableCell className="text-right">{formatMoney(o.total_amount, o.currency)}</TableCell>
                 <TableCell className={isOverdue(o) ? "text-destructive font-medium" : ""}>{o.expected_delivery_date ?? "—"}</TableCell>
                 <TableCell className="text-muted-foreground">{new Date(o.created_at).toLocaleDateString("en-IN")}</TableCell>
               </TableRow>

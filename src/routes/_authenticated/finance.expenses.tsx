@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { formatMoney } from "@/lib/procurement";
 import { createExpense } from "@/lib/phase6.functions";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -42,7 +43,9 @@ function ExpensesPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("quick_expenses")
-        .select("id,expense_number,category,description,amount,status,created_at")
+        .select(
+          "id,expense_number,category,description,amount,currency,status,is_rd,created_at,finance_reviewed_at",
+        )
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data;
@@ -67,16 +70,18 @@ function ExpensesPage() {
             <TableRow>
               <TableHead>Expense</TableHead>
               <TableHead>Category</TableHead>
+              <TableHead>Classification</TableHead>
               <TableHead>Description</TableHead>
               <TableHead className="text-right">Amount</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Created</TableHead>
+              <TableHead>Finance reviewed</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {isPending || isError ? (
               <TableRow>
-                <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
                   {isPending ? (
                     "Loading expense requests…"
                   ) : (
@@ -91,7 +96,7 @@ function ExpensesPage() {
               </TableRow>
             ) : expenses.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
                   No expense requests yet
                 </TableCell>
               </TableRow>
@@ -100,12 +105,18 @@ function ExpensesPage() {
                 <TableRow key={expense.id}>
                   <TableCell className="font-medium">{expense.expense_number}</TableCell>
                   <TableCell>{expense.category}</TableCell>
+                  <TableCell>{expense.is_rd ? "R&D" : "Operational"}</TableCell>
                   <TableCell>{expense.description}</TableCell>
                   <TableCell className="text-right">
-                    ₹{Number(expense.amount).toLocaleString("en-IN")}
+                    {formatMoney(expense.amount, expense.currency)}
                   </TableCell>
                   <TableCell>{expense.status}</TableCell>
                   <TableCell>{new Date(expense.created_at).toLocaleDateString("en-IN")}</TableCell>
+                  <TableCell>
+                    {expense.finance_reviewed_at
+                      ? new Date(expense.finance_reviewed_at).toLocaleDateString("en-IN")
+                      : "—"}
+                  </TableCell>
                 </TableRow>
               ))
             )}

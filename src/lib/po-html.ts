@@ -1,4 +1,4 @@
-import { formatPoAmount, type PurchaseOrder } from "@/lib/procurement";
+import { formatMoney, type PurchaseOrder } from "@/lib/procurement";
 
 export function escapeHtml(s: string): string {
   return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c] as string));
@@ -6,7 +6,7 @@ export function escapeHtml(s: string): string {
 
 /** Full printable / e-mailable HTML document for a purchase order. */
 export function renderPoHtml(po: PurchaseOrder, opts?: { message?: string | null }): string {
-  const money = (value: number) => formatPoAmount(value, po.currency);
+  const money = (value: number) => formatMoney(value, po.currency);
   const items = po.items ?? [];
   const rows = items
     .map(

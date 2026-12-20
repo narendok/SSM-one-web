@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { printHtmlDocument, renderPoHtml } from "@/lib/po-html";
 import { sendPoEmail } from "@/lib/po-email.functions";
 import {
-  formatPoAmount,
+  formatMoney,
   markPoSent,
   pendingQty,
   poPendingQty,
@@ -199,8 +199,8 @@ export function PODetailView({
                           <TableCell className="text-right">{i.quantity_received}</TableCell>
                           <TableCell className="text-right">{i.quantity_rejected > 0 ? <span className="text-destructive font-medium">{i.quantity_rejected}</span> : "—"}</TableCell>
                           <TableCell className="text-right">{pend > 0 ? <span className="font-medium">{pend}</span> : "—"}</TableCell>
-                          <TableCell className="text-right">{formatPoAmount(i.unit_cost, po.currency)}</TableCell>
-                          <TableCell className="text-right">{formatPoAmount(i.quantity_ordered * i.unit_cost, po.currency)}</TableCell>
+                          <TableCell className="text-right">{formatMoney(i.unit_cost, po.currency)}</TableCell>
+                          <TableCell className="text-right">{formatMoney(i.quantity_ordered * i.unit_cost, po.currency)}</TableCell>
                           <TableCell className="text-right">
                             {i.short_closed ? (
                               <Button variant="ghost" size="sm" onClick={() => { setClosing({ id: i.id, mpn: i.mpn }); setCloseReason(i.short_close_reason ?? ""); }}>
@@ -221,9 +221,9 @@ export function PODetailView({
               </div>
 
               <div className="ml-auto w-64 space-y-1 text-sm">
-                <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span>{formatPoAmount(subtotal, po.currency)}</span></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">Tax</span><span>{formatPoAmount(po.tax_amount, po.currency)}</span></div>
-                <div className="flex justify-between border-t pt-1 font-semibold"><span>Total</span><span>{formatPoAmount(po.total_amount, po.currency)}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span>{formatMoney(subtotal, po.currency)}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Tax</span><span>{formatMoney(po.tax_amount, po.currency)}</span></div>
+                <div className="flex justify-between border-t pt-1 font-semibold"><span>Total</span><span>{formatMoney(po.total_amount, po.currency)}</span></div>
               </div>
 
               {po.notes && <p className="text-sm text-muted-foreground">{po.notes}</p>}

@@ -88,7 +88,7 @@ export function inr(value: number | null | undefined): string {
   return inrFormatter.format(Number(value ?? 0));
 }
 
-export function formatPoAmount(value: number | null | undefined, currency: string): string {
+export function formatMoney(value: number | null | undefined, currency: string): string {
   if (currency === "INR") return inr(value);
   const amount = Number(value ?? 0);
   if (!/^[A-Z]{3}$/.test(currency)) return amount.toLocaleString("en-IN");
