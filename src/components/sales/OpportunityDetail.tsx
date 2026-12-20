@@ -128,6 +128,7 @@ function SpecificationEditor({
         developmentScope: String(form.get("developmentScope") ?? "").trim(),
         workstreams,
         requirementSummary: String(form.get("requirementSummary") ?? "").trim(),
+        guidedParameters: draft.guidedParameters,
         powerAndUnits: String(form.get("powerAndUnits") ?? "").trim(),
         interfaces: String(form.get("interfaces") ?? "").trim(),
         connectivityAndGnss: String(form.get("connectivityAndGnss") ?? "").trim(),
@@ -206,6 +207,20 @@ function SpecificationEditor({
         label="Requirement summary"
         defaultValue={draft.requirementSummary}
       />
+      {!!draft.guidedParameters?.length && (
+        <details className="rounded border p-3 text-sm">
+          <summary className="cursor-pointer font-medium">Carried-forward guided parameters</summary>
+          <p className="mt-2 text-muted-foreground">These selections are retained from the source revision.</p>
+          <dl className="mt-2 divide-y">
+            {draft.guidedParameters.map(({ id, value }, index) => (
+              <div key={`${id}-${index}`} className="grid grid-cols-[auto_1fr] gap-3 py-2">
+                <dt className="font-medium">{id}</dt>
+                <dd className="whitespace-pre-wrap break-words">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
       <TextAreaInput name="changeSummary" label="What changed in this revision?" defaultValue="" />
       <Button type="submit" disabled={saving || workstreams.length === 0}>
         {saving
