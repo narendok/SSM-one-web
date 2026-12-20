@@ -107,7 +107,7 @@ BEGIN
     SELECT 1 FROM public.list_sales_signed_baseline_requirements(
       '00000000-0000-4000-8000-000000000020', '00000000-0000-4000-8000-000000000071'
     ) WHERE requirement_id = '00000000-0000-4000-8000-000000000080'
-      AND revision_number = 1 AND baseline_id IS NULL
+      AND revision_number = 1 AND baseline_id IS NULL AND cardinality(blockers) = 0
   ) THEN RAISE EXCEPTION 'Signed requirement was not offered for lock'; END IF;
   BEGIN
     PERFORM public.lock_sales_signed_baseline('00000000-0000-4000-8000-000000000080', 1,
@@ -124,6 +124,11 @@ SET status = 'feasible_with_conditions', assumptions = 'Verify bench range', ris
 SET ROLE authenticated;
 DO $$
 BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.list_sales_signed_baseline_requirements(
+      '00000000-0000-4000-8000-000000000020', '00000000-0000-4000-8000-000000000071'
+    ) WHERE 'HARDWARE: review conditions or risks still need resolution.' = ANY(blockers)
+  ) THEN RAISE EXCEPTION 'Open condition did not appear in readiness'; END IF;
   PERFORM public.lock_sales_signed_baseline('00000000-0000-4000-8000-000000000080', 1,
     '00000000-0000-4000-8000-000000000071', '00000000-0000-4000-8000-000000000090');
   RAISE EXCEPTION 'Open condition did not block approval' USING ERRCODE = '22023';

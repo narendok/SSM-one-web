@@ -878,6 +878,9 @@ BEGIN
     RAISE EXCEPTION 'This requirement revision already has an approved baseline';
   END IF;
   v_workstreams := v_revision.requirement_data #> '{source,applicable_workstreams}';
+  IF v_workstreams IS DISTINCT FROM v_master_version.specification_data->'workstreams' THEN
+    RAISE EXCEPTION 'Applicable workstreams differ from the pinned Master Specification';
+  END IF;
   IF jsonb_typeof(v_workstreams) IS DISTINCT FROM 'array' OR jsonb_array_length(v_workstreams) = 0 OR EXISTS (SELECT 1 FROM jsonb_array_elements(v_workstreams) AS workstream(value) WHERE jsonb_typeof(workstream.value) <> 'string' OR trim(both '"' FROM workstream.value::text) NOT IN ('HARDWARE', 'FIRMWARE', 'MECHANICAL', 'TEST', 'MANUFACTURING')) THEN RAISE EXCEPTION 'Master Specification workstreams are missing, null, non-string, unknown, or incomplete; applicability is TBC'; END IF;
   SELECT array_agg(department.id ORDER BY department.id) INTO v_required_department_ids FROM public.departments department WHERE department.code = ANY(ARRAY(SELECT jsonb_array_elements_text(v_workstreams)));
   IF v_required_department_ids IS NULL OR cardinality(v_required_department_ids) <> jsonb_array_length(v_workstreams) THEN RAISE EXCEPTION 'Master Specification workstreams do not map to verified departments; applicability is TBC'; END IF;
@@ -1178,9 +1181,25 @@ REVOKE ALL ON FUNCTION public.lock_sales_signed_baseline(uuid, integer, uuid, uu
 GRANT EXECUTE ON FUNCTION public.lock_sales_signed_baseline(uuid, integer, uuid, uuid) TO authenticated;
 
 CREATE FUNCTION public.list_sales_signed_baseline_requirements(p_opportunity uuid, p_version uuid)
-RETURNS TABLE (requirement_id uuid, revision_number integer, baseline_id uuid)
+RETURNS TABLE (requirement_id uuid, revision_number integer, baseline_id uuid, blockers text[])
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-  SELECT requirement.id, requirement.current_revision, locked.id
+  SELECT requirement.id, requirement.current_revision, locked.id,
+    CASE WHEN locked.id IS NOT NULL THEN ARRAY[]::text[] ELSE array_remove(ARRAY[
+      CASE WHEN NOT EXISTS (
+        SELECT 1 FROM public.sales_client_baseline_reviews signoff
+        WHERE signoff.specification_version_id = p_version
+          AND signoff.opportunity_id = requirement.opportunity_id
+          AND signoff.customer_id = requirement.customer_id AND signoff.signed_at IS NOT NULL
+      ) THEN 'Client sign-off is pending for this revision.' END,
+      CASE WHEN jsonb_typeof(scope.workstreams) IS DISTINCT FROM 'array'
+        OR scope.workstreams = '[]'::jsonb
+        OR scope.workstreams IS DISTINCT FROM version.specification_data->'workstreams'
+        THEN 'Confirm the applicable engineering workstreams.' END,
+      CASE WHEN commercial.status IS DISTINCT FROM 'customer_authorized'
+        OR commercial.customer_authorized_at IS NULL
+        OR NULLIF(btrim(commercial.authorization_reference), '') IS NULL
+        THEN 'Customer commercial authorization is pending.' END
+    ], NULL) || COALESCE(engineering.blockers, ARRAY[]::text[]) END
   FROM public.customer_requirements requirement
   JOIN public.customer_requirement_revisions revision
     ON revision.requirement_id = requirement.id AND revision.revision_number = requirement.current_revision
@@ -1188,6 +1207,36 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   JOIN public.master_specifications specification
     ON specification.id = version.specification_id AND specification.current_version = version.version_number
     AND specification.opportunity_id = requirement.opportunity_id AND specification.customer_id = requirement.customer_id
+  CROSS JOIN LATERAL (SELECT revision.requirement_data #> '{source,applicable_workstreams}' AS workstreams) scope
+  LEFT JOIN public.sales_commercial_records commercial ON commercial.requirement_id = requirement.id
+  LEFT JOIN LATERAL (
+    SELECT array_agg(
+      CASE WHEN review.id IS NULL THEN workstream.code || ': assign a feasibility reviewer.'
+        WHEN review.status = 'not_feasible' THEN workstream.code || ': reviewer marked this revision not feasible.'
+        WHEN review.status NOT IN ('feasible', 'feasible_with_conditions')
+          THEN workstream.code || ': feasibility verdict is pending.'
+        WHEN review.status = 'feasible_with_conditions' AND resolution.review_id IS NULL
+          AND (NULLIF(btrim(review.assumptions), '') IS NOT NULL OR NULLIF(btrim(review.risks), '') IS NOT NULL)
+          THEN workstream.code || ': review conditions or risks still need resolution.'
+      END ORDER BY workstream.code
+    ) FILTER (WHERE review.id IS NULL OR review.status NOT IN ('feasible', 'feasible_with_conditions')
+      OR (review.status = 'feasible_with_conditions' AND resolution.review_id IS NULL
+        AND (NULLIF(btrim(review.assumptions), '') IS NOT NULL OR NULLIF(btrim(review.risks), '') IS NOT NULL))) AS blockers
+    FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(scope.workstreams) = 'array'
+      THEN scope.workstreams ELSE '[]'::jsonb END) workstream(code)
+    LEFT JOIN public.departments department ON department.code = workstream.code
+    LEFT JOIN public.requirement_feasibility_reviews review ON review.department_id = department.id
+      AND review.requirement_id = requirement.id AND review.source_revision_id = revision.id
+      AND review.source_revision_number = revision.revision_number
+      AND review.master_specification_version_id = p_version
+      AND review.master_specification_version_number = version.version_number
+      AND review.applicable_workstreams = scope.workstreams
+    LEFT JOIN public.sales_feasibility_condition_resolutions resolution ON resolution.review_id = review.id
+      AND resolution.source_revision_id = revision.id AND resolution.master_version_id = p_version
+      AND resolution.reviewer_id = review.reviewer_user_id
+      AND resolution.assumptions IS NOT DISTINCT FROM review.assumptions
+      AND resolution.risks IS NOT DISTINCT FROM review.risks
+  ) engineering ON true
   LEFT JOIN LATERAL (
     SELECT baseline.id FROM public.requirement_baselines baseline
     JOIN public.sales_baseline_approval_requests receipt ON receipt.baseline_id = baseline.id
@@ -1201,12 +1250,6 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     AND requirement.opportunity_id = p_opportunity
     AND specification.status NOT IN ('archived', 'superseded')
     AND revision.requirement_data #>> '{source,master_specification_version_id}' = p_version::text
-    AND EXISTS (
-      SELECT 1 FROM public.sales_client_baseline_reviews signoff
-      WHERE signoff.specification_version_id = p_version
-        AND signoff.opportunity_id = requirement.opportunity_id
-        AND signoff.customer_id = requirement.customer_id AND signoff.signed_at IS NOT NULL
-    )
   ORDER BY requirement.id
 $$;
 REVOKE ALL ON FUNCTION public.list_sales_signed_baseline_requirements(uuid, uuid)

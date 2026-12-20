@@ -121,6 +121,7 @@ function CommercialEditor({
       await Promise.all([
         client.invalidateQueries({ queryKey, exact: true }),
         client.invalidateQueries({ queryKey: ["sales_overview"] }),
+        client.invalidateQueries({ queryKey: ["sales-baseline-lock"] }),
       ]);
     },
   });

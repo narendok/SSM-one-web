@@ -32,6 +32,7 @@ export function SalesBaselineLock({
     queryFn: () => read({ data: { opportunityId, versionId } }),
     retry: false,
     refetchOnMount: "always",
+    refetchInterval: 30_000,
   });
   if (result.isError) return <p role="alert">Baseline lock status could not be loaded.</p>;
   if (!result.isFetchedAfterMount || !result.data?.length) return null;
@@ -53,6 +54,7 @@ export function SalesBaselineLock({
               requirement={requirement}
               versionId={versionId}
               locked={Boolean(row.baseline_id)}
+              blockers={row.blockers}
               onLocked={async () => {
                 await Promise.all([
                   client.invalidateQueries({ queryKey, exact: true }),
@@ -71,11 +73,13 @@ function BaselineLockRow({
   requirement,
   versionId,
   locked,
+  blockers,
   onLocked,
 }: {
   requirement: Requirement;
   versionId: string;
   locked: boolean;
+  blockers: string[];
   onLocked: () => Promise<void>;
 }) {
   const [confirmed, setConfirmed] = useState(false);
@@ -102,6 +106,12 @@ function BaselineLockRow({
         <p role="status" className="text-sm">
           Baseline locked
         </p>
+      ) : blockers.length > 0 ? (
+        <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+          {blockers.map((blocker) => (
+            <li key={blocker}>{blocker}</li>
+          ))}
+        </ul>
       ) : (
         <>
           <label className="flex items-center gap-2 text-sm">

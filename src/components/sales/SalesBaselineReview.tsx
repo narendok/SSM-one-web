@@ -28,7 +28,10 @@ export function SalesBaselineReview({
     mutationFn: () => issue({ data: { versionId, contactId } }),
     onSuccess: async () => {
       setContactId("");
-      await client.invalidateQueries({ queryKey: key, exact: true });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: key, exact: true }),
+        client.invalidateQueries({ queryKey: ["sales-baseline-lock"] }),
+      ]);
     },
   });
 

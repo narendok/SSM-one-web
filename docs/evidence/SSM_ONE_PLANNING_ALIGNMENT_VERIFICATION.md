@@ -96,3 +96,7 @@ A technical reviewer can open their own current revision-bound Sales review in T
 ### Feasibility condition resolution before baseline lock
 
 An assigned technical reviewer can resolve their current conditional verdict in Tasks by recording verification evidence. The response remains unchanged and the separate resolution carries the exact source, original assumptions and risks, reviewer and timestamp. Baseline approval checks that every recorded condition has matching resolution evidence and snapshots it alongside the original review. Disposable PostgreSQL verified blocked approval before resolution, denied an unauthorized caller, replayed the exact resolution, and proceeded through baseline lock and Research/POC start. Forty-nine focused tests passed with two skipped and the local build passed. Hosted SQL activation and signed-in acceptance remain pending.
+
+### Baseline readiness in Sales Customer Inputs
+
+The baseline lock section reports exact-revision client sign-off, commercial authorization, and department-level feasibility blockers before the lock action. An outstanding blocker hides the confirmation control. The lock transaction still rechecks prerequisites and now explicitly compares applicable workstreams to the pinned Master Specification. The local SQL chain reported the Hardware condition blocker and continued after reviewer resolution. Forty-three focused application tests passed with two skipped, and the local build passed. Hosted SQL activation and signed-in verification remain pending.

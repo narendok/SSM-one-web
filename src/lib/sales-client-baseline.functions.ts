@@ -119,6 +119,7 @@ export const readSignedBaselineRequirements = createServerFn({ method: "POST" })
           requirement_id: uuid,
           revision_number: z.number().int().positive(),
           baseline_id: uuid.nullable(),
+          blockers: z.array(z.string()),
         }),
       )
       .parse(rows);

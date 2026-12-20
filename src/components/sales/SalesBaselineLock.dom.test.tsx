@@ -18,7 +18,7 @@ afterEach(() => {
 
 it("confirms the displayed requirement and source revision before submitting", async () => {
   read.mockResolvedValue([
-    { requirement_id: "requirement", revision_number: 3, baseline_id: null },
+    { requirement_id: "requirement", revision_number: 3, baseline_id: null, blockers: [] },
   ]);
   lock.mockResolvedValue("baseline");
   const user = userEvent.setup();
@@ -53,4 +53,42 @@ it("confirms the displayed requirement and source revision before submitting", a
     },
   });
   expect((await screen.findByRole("status")).textContent).toBe("Baseline locked");
+});
+
+it("shows backend blockers and withholds baseline lock while conditions remain", async () => {
+  read.mockResolvedValue([
+    {
+      requirement_id: "requirement",
+      revision_number: 3,
+      baseline_id: null,
+      blockers: [
+        "Client sign-off is pending for this revision.",
+        "HARDWARE: review conditions or risks still need resolution.",
+      ],
+    },
+  ]);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SalesBaselineLock
+        actorId="sales"
+        opportunityId="opportunity"
+        versionId="signed-specification"
+        requirements={[
+          {
+            id: "requirement",
+            requirement_number: "REQ-01",
+            title: "Controller",
+            current_revision: 3,
+          },
+        ]}
+      />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText("Client sign-off is pending for this revision.")).toBeTruthy();
+  expect(
+    screen.getByText("HARDWARE: review conditions or risks still need resolution."),
+  ).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Lock baseline" })).toBeNull();
+  expect(lock).not.toHaveBeenCalled();
 });
