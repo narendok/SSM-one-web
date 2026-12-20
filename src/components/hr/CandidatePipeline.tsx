@@ -24,7 +24,7 @@ function suggestedStatus(stage: string, currentStatus: string) {
   return TERMINAL_STATUSES.has(stage) ? stage : TERMINAL_STATUSES.has(currentStatus) ? "active" : currentStatus;
 }
 
-export function CandidatePipeline({ applications, interviews, offers, interviewers, onboardingPlans = [], onboardingPlansReady = true }: { applications: HrApplication[]; interviews: HrInterviewRound[]; offers: HrOffer[]; interviewers: Array<{ id: string; display_name: string | null; official_email: string | null }>; onboardingPlans?: import("@/lib/hr").HrOnboardingPlan[]; onboardingPlansReady?: boolean }) {
+export function CandidatePipeline({ applications, interviews, offers, interviewers, onboardingPlans = [], onboardingPlansReady = true }: { applications: HrApplication[]; interviews: HrInterviewRound[]; offers: HrOffer[]; interviewers: Array<{ id: string; user_id?: string | null; display_name: string | null; official_email: string | null }>; onboardingPlans?: import("@/lib/hr").HrOnboardingPlan[]; onboardingPlansReady?: boolean }) {
   const queryClient = useQueryClient();
   const updatePipeline = useServerFn(updateApplicationPipeline);
   const getResumeUrl = useServerFn(getCandidateResumeUrl);
@@ -122,7 +122,7 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
         </div>
       </CardContent>
       <CandidateJourneyDialog application={journeyApplication} interviews={interviews} offer={offers.find((offer) => offer.application_id === journeyApplication?.id)} interviewers={interviewers} open={Boolean(journeyApplication)} onOpenChange={(open) => { if (!open) setJourneyApplication(null); }} />
-      <StartEmployeeOnboardingDialog key={onboardingApplication?.id ?? "closed"} application={onboardingApplication} plans={onboardingPlans} open={onboardingPlansReady && Boolean(onboardingApplication)} onOpenChange={(open) => { if (!open) setOnboardingApplication(null); }} />
+      <StartEmployeeOnboardingDialog key={onboardingApplication?.id ?? "closed"} application={onboardingApplication} plans={onboardingPlans} reportingManagers={interviewers} open={onboardingPlansReady && Boolean(onboardingApplication)} onOpenChange={(open) => { if (!open) setOnboardingApplication(null); }} />
     </Card>
   );
 }

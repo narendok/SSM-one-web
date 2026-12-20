@@ -34,10 +34,11 @@ it("opens the saved onboarding while reporting a pending invitation accurately",
   launch.mockResolvedValue({ onboardingId: "onboarding-1", invitationStatus: "pending", existing: false });
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <StartEmployeeOnboardingDialog application={application} plans={[]} open onOpenChange={vi.fn()} />
+      <StartEmployeeOnboardingDialog application={application} plans={[]} reportingManagers={[{ user_id: "manager-1", display_name: "Department Manager", official_email: null }]} open onOpenChange={vi.fn()} />
     </QueryClientProvider>,
   );
 
+  fireEvent.change(screen.getByLabelText("Reporting manager"), { target: { value: "manager-1" } });
   const form = screen.getByRole("button", { name: "Create and invite" }).closest("form")!;
   fireEvent.submit(form);
   fireEvent.submit(form);
@@ -46,6 +47,6 @@ it("opens the saved onboarding while reporting a pending invitation accurately",
   expect(link.getAttribute("href")).toBe("/hr/onboarding?onboarding=onboarding-1");
   expect(screen.getByText(/invitation or account link is pending/)).toBeTruthy();
   expect(launch).toHaveBeenCalledExactlyOnceWith({
-    data: expect.objectContaining({ applicationId: "application-1", officialEmail: "hire@example.test" }),
+    data: expect.objectContaining({ applicationId: "application-1", officialEmail: "hire@example.test", reportingManagerUserId: "manager-1" }),
   });
 });

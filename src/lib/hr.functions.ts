@@ -415,6 +415,14 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
     if (listUsersError) throw new Error(listUsersError.message);
     const matchedUser = existingAuth.users.find((user) => user.email?.toLowerCase() === data.officialEmail.toLowerCase()) ?? null;
 
+    if (data.reportingManagerUserId) {
+      const { data: manager, error: managerError } = await sb.from("employees").select("user_id")
+        .eq("user_id", data.reportingManagerUserId).eq("employment_status", "ACTIVE").maybeSingle();
+      if (managerError || !manager || manager.user_id === matchedUser?.id) {
+        throw new Error("Select an available active reporting manager other than the new employee.");
+      }
+    }
+
     const { data: employee, error: employeeError } = await supabaseAdmin.from("employees").insert({
       user_id: matchedUser?.id ?? null,
       first_name: firstName || null,
