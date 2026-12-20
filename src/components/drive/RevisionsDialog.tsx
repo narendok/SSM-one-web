@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  canUseGenericRevisionUpload,
   downloadRevision,
   fetchRevisions,
   formatBytes,
@@ -46,7 +47,7 @@ export function RevisionsDialog({
   });
 
   async function handleUpload(file: File | undefined) {
-    if (!file || !node) return;
+    if (!file || !node || !canUseGenericRevisionUpload(node)) return;
     setBusy(true);
     try {
       await uploadRevision(node, file, summary);
@@ -84,33 +85,39 @@ export function RevisionsDialog({
           <DialogDescription>Current version is v{node?.current_version}.</DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-2">
-          <Label htmlFor="revision-summary">Upload a new version</Label>
-          <Input
-            id="revision-summary"
-            disabled={busy}
-            placeholder="What changed? (optional)"
-            value={summary}
-            onChange={(e) => setSummary(e.target.value)}
-          />
-          <Button onClick={() => input.current?.click()} disabled={busy} className="w-full">
-            {busy ? (
-              <Loader2 className="h-4 w-4 mr-1 animate-spin" />
-            ) : (
-              <Upload className="h-4 w-4 mr-1" />
-            )}
-            Choose file
-          </Button>
-          <input
-            ref={input}
-            type="file"
-            className="hidden"
-            onChange={(e) => {
-              handleUpload(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-          />
-        </div>
+        {node && canUseGenericRevisionUpload(node) ? (
+          <div className="space-y-2">
+            <Label htmlFor="revision-summary">Upload a new version</Label>
+            <Input
+              id="revision-summary"
+              disabled={busy}
+              placeholder="What changed? (optional)"
+              value={summary}
+              onChange={(e) => setSummary(e.target.value)}
+            />
+            <Button onClick={() => input.current?.click()} disabled={busy} className="w-full">
+              {busy ? (
+                <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+              ) : (
+                <Upload className="h-4 w-4 mr-1" />
+              )}
+              Choose file
+            </Button>
+            <input
+              ref={input}
+              type="file"
+              className="hidden"
+              onChange={(e) => {
+                handleUpload(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Generic revision upload is unavailable for this file.
+          </p>
+        )}
 
         <div className="space-y-1">
           <p className="text-sm font-medium">Previous versions</p>

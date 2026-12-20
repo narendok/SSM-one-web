@@ -289,7 +289,13 @@ export async function uploadFile(opts: {
   return data as DriveNode;
 }
 
+export function canUseGenericRevisionUpload(node: DriveNode): boolean {
+  return node.node_type === "FILE" && !node.is_locked && !node.is_trashed
+    && node.metadata?.sales_structured_docx !== true;
+}
+
 export async function uploadRevision(node: DriveNode, file: File, summary: string): Promise<void> {
+  if (!canUseGenericRevisionUpload(node)) throw new Error("This file cannot be revised through generic upload.");
   const checksum = await sha256Hex(file);
   const { data: u } = await supabase.auth.getUser();
   const path = `${node.project_id ?? "general"}/${crypto.randomUUID()}-${file.name.replace(/[^\w.\-]+/g, "_")}`;
