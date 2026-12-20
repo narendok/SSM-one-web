@@ -79,10 +79,27 @@ export function ShareNodeDialog({
         <DialogHeader>
           <DialogTitle className="truncate">Share — {node?.name}</DialogTitle>
           <DialogDescription>
-            Anyone with the link can open this file until it expires.
+            Copy a portal link for someone who already has access to this file.
           </DialogDescription>
         </DialogHeader>
 
+        <Button variant="outline" onClick={async () => {
+          if (!node) return;
+          const url = new URL("/drive", window.location.origin);
+          url.searchParams.set("node", node.id);
+          try {
+            await navigator.clipboard.writeText(url.toString());
+            toast.success("Portal link copied");
+          } catch {
+            toast.error("Could not copy the portal link.");
+          }
+        }}>
+          <Copy className="mr-1 h-4 w-4" /> Copy portal link
+        </Button>
+
+        <p className="text-sm text-muted-foreground">
+          Anyone with an active external link can open the file.
+        </p>
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <Label>Permission</Label>
