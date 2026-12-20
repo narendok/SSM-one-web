@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { CustomerBaselineDrafts } from "./CustomerBaselineDrafts";
 import { SharedFeasibilityAnalysis } from "./SharedFeasibilityAnalysis";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -35,6 +36,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 
 type Props = {
+  actorId?: string;
   opportunity: SalesOpportunity | null;
   initialView?: "overview" | "feasibility" | "handover";
   specification: MasterSpecificationSummary | null;
@@ -209,8 +211,12 @@ function SpecificationEditor({
       />
       {!!draft.guidedParameters?.length && (
         <details className="rounded border p-3 text-sm">
-          <summary className="cursor-pointer font-medium">Carried-forward guided parameters</summary>
-          <p className="mt-2 text-muted-foreground">These selections are retained from the source revision.</p>
+          <summary className="cursor-pointer font-medium">
+            Carried-forward guided parameters
+          </summary>
+          <p className="mt-2 text-muted-foreground">
+            These selections are retained from the source revision.
+          </p>
           <dl className="mt-2 divide-y">
             {draft.guidedParameters.map(({ id, value }, index) => (
               <div key={`${id}-${index}`} className="grid grid-cols-[auto_1fr] gap-3 py-2">
@@ -404,6 +410,7 @@ function FeasibilityHandoverDialog({
   );
 }
 export function OpportunityDetail({
+  actorId,
   initialView = "overview",
   opportunity,
   specification,
@@ -423,6 +430,7 @@ export function OpportunityDetail({
   const version = useQuery({
     queryKey: [
       "opportunity-specification-version",
+      actorId,
       specification?.id,
       specification?.current_version,
     ],
@@ -439,6 +447,15 @@ export function OpportunityDetail({
     enabled: Boolean(specification?.id),
     retry: false,
   });
+  const reviewSource =
+    actorId &&
+    version.isSuccess &&
+    specification &&
+    specification.opportunity_id === opportunity?.id &&
+    specification.customer_id === opportunity.customer?.id &&
+    version.data.version_number === specification.current_version
+      ? draftFromSpecificationData(version.data.specification_data)
+      : null;
   const linkedRequirements = requirements.filter((item) => item.opportunity_id === opportunity?.id);
   const linkedReviews = reviews.filter((review) =>
     linkedRequirements.some((requirement) => requirement.id === review.requirement_id),
@@ -534,6 +551,12 @@ export function OpportunityDetail({
                     </Button>
                   )}
                 </section>
+                {reviewSource && specification && (
+                  <CustomerBaselineDrafts
+                    reference={`${specification.specification_number} · revision ${specification.current_version}`}
+                    source={reviewSource}
+                  />
+                )}
               </TabsContent>
               <TabsContent value="feasibility" className="min-w-0">
                 <SharedFeasibilityAnalysis

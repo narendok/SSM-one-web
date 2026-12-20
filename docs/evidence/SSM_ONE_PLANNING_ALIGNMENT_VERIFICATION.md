@@ -44,3 +44,7 @@ Source synced through f5435ac. The latest production build passed in the isolate
 - Account-switch behavior for the Finance register passed a local DOM test with a warm cache. Local preview responded on Login, Finance, Sales and Dashboard routes. Browser automation failed during startup, so this checkpoint has no signed-in browser acceptance.
 
 Full local regression at this checkpoint passed all 110 files with 792 tests passed and 2 skipped using two workers.
+
+### Sales baseline draft preview
+
+Sales Enquiries now shows internal PRS and DVP previews from the same saved Master Specification revision. The selected parameter rows are shared across both previews. DVP rows identify verification as pending. The preview checks the linked opportunity and customer and scopes the specification query cache by actor. Focused Sales and document-preview suites passed 19 tests, and the local production build passed. Issuing a controlled revision to the client, exact-revision sign-off, project start, and signed-in runtime acceptance remain open.

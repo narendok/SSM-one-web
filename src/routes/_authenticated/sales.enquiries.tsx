@@ -93,6 +93,7 @@ function EnquiriesPage() {
         onOpenChange={(open) => !open && setDetail(null)}
       />
       <OpportunityDetail
+        actorId={user?.id}
         initialView={opportunityView}
         opportunity={opportunityDetail}
         specification={selectedSpecification}

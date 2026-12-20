@@ -181,3 +181,79 @@ it("prepares multiple distinct teams without enabling submission", async () => {
   expect((screen.getByLabelText("Department 1") as HTMLSelectElement).value).toBe("firmware");
   expect(screen.queryByLabelText("Department 2")).toBeNull();
 });
+
+it.each([
+  ["customer-id", true],
+  ["different-customer", false],
+] as const)(
+  "scopes saved baseline drafts to the opportunity customer %s",
+  async (customerId, visible) => {
+    const user = userEvent.setup();
+    const client = new QueryClient({
+      defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+    });
+    client.setQueryData(["opportunity-specification-version", "sales-user", "spec-id", 3], {
+      id: "version-3",
+      version_number: 3,
+      specification_data: {
+        proposedName: "Tracker controller",
+        customerOrInternalOwner: "OEM Tracker",
+        industryApplication: "Fleet tracking",
+        productFamily: "Tracker",
+        developmentScope: "Pilot",
+        workstreams: ["HARDWARE"],
+        requirementSummary: "Supply and interface requirements",
+        powerAndUnits: "12 V",
+        interfaces: "CAN",
+        connectivityAndGnss: "GNSS",
+        environmentAndIp: "To be confirmed",
+        volumes: "20",
+        schedule: "To be confirmed",
+        requestedStandards: "To be confirmed",
+        exclusions: "To be confirmed",
+        guidedParameters: [{ id: "INT-0001", value: "12 V nominal" }],
+      },
+    });
+
+    render(
+      <QueryClientProvider client={client}>
+        <OpportunityDetail
+          actorId="sales-user"
+          opportunity={opportunity}
+          specification={{
+            id: "spec-id",
+            opportunity_id: opportunity.id,
+            customer_id: customerId,
+            specification_number: "MASTER-2026-0001",
+            title: "Tracker",
+            status: "active",
+            current_version: 3,
+          }}
+          requirements={[]}
+          reviews={[]}
+          departments={[]}
+          employees={[]}
+          feasibilityProvenance={{ available: false, error: null }}
+          onViewSpecification={() => undefined}
+          onOpenChange={() => undefined}
+        />
+      </QueryClientProvider>,
+    );
+
+    await user.click(screen.getByRole("tab", { name: "Customer inputs" }));
+    if (!visible) {
+      expect(screen.queryByRole("button", { name: "PRS preview" })).toBeNull();
+      return;
+    }
+
+    expect(
+      screen.getByRole("heading", { name: "Product Requirements Specification" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("cell", { name: "12 V nominal" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "DVP preview" }));
+    expect(screen.getByRole("heading", { name: "Design Verification Plan" })).toBeTruthy();
+    expect(screen.getByRole("cell", { name: "To be planned" })).toBeTruthy();
+    expect(screen.getByRole("cell", { name: "12 V nominal" })).toBeTruthy();
+    expect(screen.getByText("MASTER-2026-0001 · revision 3 · Internal review")).toBeTruthy();
+  },
+);
