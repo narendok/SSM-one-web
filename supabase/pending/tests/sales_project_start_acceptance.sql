@@ -46,6 +46,13 @@ SET ROLE authenticated;
 SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000001';
 DO $$
 BEGIN
+  IF public.read_sales_project_start_eligibility(current_setting('test.baseline_id')::uuid) THEN
+    RAISE EXCEPTION 'Client can see eligible project start';
+  END IF;
+END;
+$$;
+DO $$
+BEGIN
   PERFORM pg_temp.start_project();
   RAISE EXCEPTION 'Client started a project' USING ERRCODE = '22023';
 EXCEPTION WHEN raise_exception THEN
@@ -72,6 +79,13 @@ $$;
 RESET ROLE;
 UPDATE public.master_specifications SET current_version = 1;
 SET ROLE authenticated;
+DO $$
+BEGIN
+  IF NOT public.read_sales_project_start_eligibility(current_setting('test.baseline_id')::uuid) THEN
+    RAISE EXCEPTION 'Eligible Sales project start was not visible';
+  END IF;
+END;
+$$;
 SET test.no_drive_root = 'yes';
 DO $$
 BEGIN

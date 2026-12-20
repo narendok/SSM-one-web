@@ -17,6 +17,71 @@ CREATE TABLE public.sales_project_start_receipts (
 ALTER TABLE public.sales_project_start_receipts ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.sales_project_start_receipts FROM PUBLIC, anon, authenticated;
 
+CREATE FUNCTION public.sales_project_start_has_signed_source(
+  p_baseline public.requirement_baselines, p_requirement public.customer_requirements
+) RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT EXISTS (
+    SELECT 1
+  FROM public.master_specifications specification
+  JOIN public.master_specification_versions version ON version.specification_id = specification.id
+  JOIN public.sales_client_baseline_reviews signoff ON signoff.specification_version_id = version.id
+  JOIN public.sales_baseline_approval_requests approval ON approval.baseline_id = p_baseline.id
+  JOIN public.customer_requirement_revisions revision ON revision.id = approval.source_revision_id
+  WHERE specification.opportunity_id = p_requirement.opportunity_id
+    AND specification.customer_id = p_requirement.customer_id
+    AND specification.current_version = version.version_number
+    AND specification.status NOT IN ('archived', 'superseded')
+    AND approval.master_specification_version_id = version.id
+    AND approval.requirement_id = p_requirement.id
+    AND revision.requirement_id = p_requirement.id
+    AND revision.revision_number = p_baseline.revision_number
+    AND p_baseline.requirement_snapshot #>> '{source_revision_id}' = revision.id::text
+    AND p_baseline.requirement_snapshot #>> '{master_specification_version_id}' = version.id::text
+    AND signoff.opportunity_id = p_requirement.opportunity_id
+    AND signoff.customer_id = p_requirement.customer_id
+    AND signoff.signed_at IS NOT NULL
+    AND p_baseline.requirement_snapshot #>> '{client_signoff,review_id}' = signoff.id::text
+    AND p_baseline.requirement_snapshot #>> '{client_signoff,signed_by}' = signoff.signed_by::text
+    AND (p_baseline.requirement_snapshot #>> '{client_signoff,signed_at}')::timestamptz = signoff.signed_at
+  FOR SHARE OF specification
+  )
+$$;
+REVOKE ALL ON FUNCTION public.sales_project_start_has_signed_source(
+  public.requirement_baselines, public.customer_requirements
+) FROM PUBLIC, anon, authenticated;
+
+CREATE FUNCTION public.read_sales_project_start_eligibility(p_baseline uuid)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_baseline public.requirement_baselines%ROWTYPE;
+  v_requirement public.customer_requirements%ROWTYPE;
+BEGIN
+  IF v_actor IS NULL OR NOT COALESCE(public.has_permission(v_actor, 'sales.manage'), false)
+    OR NOT COALESCE(public.has_permission(v_actor, 'projects.create'), false) THEN
+    RETURN false;
+  END IF;
+  SELECT * INTO v_baseline FROM public.requirement_baselines WHERE id = p_baseline;
+  IF NOT FOUND OR v_baseline.status IS DISTINCT FROM 'active'
+    OR v_baseline.approved_by IS NULL OR v_baseline.approved_at IS NULL THEN
+    RETURN false;
+  END IF;
+  SELECT * INTO v_requirement FROM public.customer_requirements WHERE id = v_baseline.requirement_id;
+  IF NOT FOUND OR v_requirement.current_revision IS DISTINCT FROM v_baseline.revision_number THEN
+    RETURN false;
+  END IF;
+  RETURN EXISTS (
+    SELECT 1 FROM public.sales_opportunities
+    WHERE id = v_requirement.opportunity_id AND customer_id = v_requirement.customer_id
+  ) AND public.sales_project_start_has_signed_source(v_baseline, v_requirement)
+    AND NOT EXISTS (SELECT 1 FROM public.projects WHERE opportunity_id = v_requirement.opportunity_id
+      OR requirement_baseline_id = v_baseline.id)
+    AND NOT EXISTS (SELECT 1 FROM public.sales_project_handovers WHERE baseline_id = v_baseline.id);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.read_sales_project_start_eligibility(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.read_sales_project_start_eligibility(uuid) TO authenticated;
+
 CREATE FUNCTION public.start_sales_project(
   p_baseline uuid, p_department uuid, p_decision text, p_notes text, p_request_key uuid
 ) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -66,32 +131,10 @@ BEGIN
   WHERE id = v_requirement.opportunity_id AND customer_id = v_requirement.customer_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'The baseline opportunity and customer could not be confirmed'; END IF;
 
-  -- Lock the live specification pointer against a concurrent new draft,
-  -- while retaining the signature from the exact approved snapshot.
-  PERFORM 1
-  FROM public.master_specifications specification
-  JOIN public.master_specification_versions version ON version.specification_id = specification.id
-  JOIN public.sales_client_baseline_reviews signoff ON signoff.specification_version_id = version.id
-  JOIN public.sales_baseline_approval_requests approval ON approval.baseline_id = v_baseline.id
-  JOIN public.customer_requirement_revisions revision ON revision.id = approval.source_revision_id
-  WHERE specification.opportunity_id = v_requirement.opportunity_id
-    AND specification.customer_id = v_requirement.customer_id
-    AND specification.current_version = version.version_number
-    AND specification.status NOT IN ('archived', 'superseded')
-    AND approval.master_specification_version_id = version.id
-    AND approval.requirement_id = v_requirement.id
-    AND revision.requirement_id = v_requirement.id
-    AND revision.revision_number = v_baseline.revision_number
-    AND v_baseline.requirement_snapshot #>> '{source_revision_id}' = revision.id::text
-    AND v_baseline.requirement_snapshot #>> '{master_specification_version_id}' = version.id::text
-    AND signoff.opportunity_id = v_requirement.opportunity_id
-    AND signoff.customer_id = v_requirement.customer_id
-    AND signoff.signed_at IS NOT NULL
-    AND v_baseline.requirement_snapshot #>> '{client_signoff,review_id}' = signoff.id::text
-    AND v_baseline.requirement_snapshot #>> '{client_signoff,signed_by}' = signoff.signed_by::text
-    AND (v_baseline.requirement_snapshot #>> '{client_signoff,signed_at}')::timestamptz = signoff.signed_at
-  FOR SHARE OF specification;
-  IF NOT FOUND THEN RAISE EXCEPTION 'The exact signed baseline is no longer eligible to start'; END IF;
+  -- Hold the current specification pointer through the write.
+  IF NOT public.sales_project_start_has_signed_source(v_baseline, v_requirement) THEN
+    RAISE EXCEPTION 'The exact signed baseline is no longer eligible to start';
+  END IF;
 
   PERFORM 1 FROM public.departments WHERE id = p_department AND is_active FOR SHARE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Select an active owning department'; END IF;

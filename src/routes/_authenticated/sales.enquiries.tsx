@@ -46,6 +46,18 @@ function EnquiriesPage() {
     sales.data?.masterSpecifications.find(
       (item) => item.opportunity_id === opportunityDetail?.id,
     ) ?? null;
+  const startBaseline = opportunityDetail
+    ? sales.data?.baselines.find(
+        (baseline) =>
+          baseline.status === "active" &&
+          sales.data?.requirements.some(
+            (requirement) =>
+              requirement.id === baseline.requirement_id &&
+              requirement.opportunity_id === opportunityDetail.id &&
+              requirement.current_revision === baseline.revision_number,
+          ),
+      )
+    : null;
   return (
     <PermissionGate permission="sales.view">
       <EnquiriesWorkspace
@@ -94,6 +106,7 @@ function EnquiriesPage() {
       />
       <OpportunityDetail
         actorId={user?.id}
+        startBaseline={startBaseline}
         initialView={opportunityView}
         opportunity={opportunityDetail}
         specification={selectedSpecification}

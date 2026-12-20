@@ -64,3 +64,7 @@ The pending baseline approval transaction now requires the client sign-off for t
 ### Explicit Sales Project Start
 
 The pending Research/POC transaction checks Sales and project creation authority, a current signed and approved baseline, and an active owning department. It creates a client project, verifies the existing Drive provisioning returned a root, completes the handover, advances the baseline state, and records the decision and receipt in one transaction. The disposable PostgreSQL fixture verified client denial, stale source rejection, unsupported direct Pilot, simulated root failure rollback, one project and root, and an exact retry. The root fixture models the managed provisioning contract. Managed caller and Drive trigger acceptance, UI enablement, and direct Pilot with prerequisite and reviewer decisions remain pending.
+
+### Research/POC start in Sales Enquiries
+
+The opportunity overview offers Research/POC start when the pending eligibility RPC confirms the current signed baseline and caller permissions. The authorized user selects the department, records the reason and confirms the decision explicitly. A retry of the same decision preserves its request key. The SQL fixture verified eligibility for the Sales actor and denial for the client. Twelve focused UI and server regression tests and the local build passed. Hosted activation, real Drive provisioning acceptance, and the justified direct Pilot path remain pending.

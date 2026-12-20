@@ -1,3 +1,4 @@
+import { SalesProjectStart } from "./SalesProjectStart";
 import { useEffect, useMemo, useState } from "react";
 import { SalesBaselineReview } from "./SalesBaselineReview";
 import { CustomerBaselineDrafts } from "./CustomerBaselineDrafts";
@@ -38,6 +39,7 @@ import { Textarea } from "@/components/ui/textarea";
 
 type Props = {
   actorId?: string;
+  startBaseline?: { id: string; baseline_number: string } | null;
   opportunity: SalesOpportunity | null;
   initialView?: "overview" | "feasibility" | "handover";
   specification: MasterSpecificationSummary | null;
@@ -412,6 +414,7 @@ function FeasibilityHandoverDialog({
 }
 export function OpportunityDetail({
   actorId,
+  startBaseline,
   initialView = "overview",
   opportunity,
   specification,
@@ -514,6 +517,14 @@ export function OpportunityDetail({
                     alone does not convert it.
                   </p>
                 </section>
+                {actorId && startBaseline && (
+                  <SalesProjectStart
+                    key={`${actorId}:${startBaseline.id}`}
+                    actorId={actorId}
+                    baseline={startBaseline}
+                    departments={departments}
+                  />
+                )}
               </TabsContent>
               <TabsContent value="customer-inputs">
                 <section className="border p-3">
