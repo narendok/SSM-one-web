@@ -170,7 +170,8 @@ function RecruitmentWorkspace() {
         </Card>
       </div>
 
-      {snapshot.isSuccess && <CandidatePipeline applications={snapshot.data?.applications ?? []} interviews={snapshot.data?.interviews ?? []} offers={snapshot.data?.offers ?? []} interviewers={snapshot.data?.employees ?? []} onboardingPlans={onboardingPlans.data ?? []} />}
+      {onboardingPlans.isError && <p role="alert" className="text-sm text-muted-foreground">Onboarding plans could not be loaded. <Button variant="link" disabled={onboardingPlans.isFetching} onClick={() => void onboardingPlans.refetch()}>Retry onboarding plans</Button></p>}
+      {snapshot.isSuccess && <CandidatePipeline applications={snapshot.data?.applications ?? []} interviews={snapshot.data?.interviews ?? []} offers={snapshot.data?.offers ?? []} interviewers={snapshot.data?.employees ?? []} onboardingPlans={onboardingPlans.data ?? []} onboardingPlansReady={onboardingPlans.isSuccess} />}
 
       <CreateRequisitionDialog
         open={requisitionOpen}

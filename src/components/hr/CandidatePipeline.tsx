@@ -24,7 +24,7 @@ function suggestedStatus(stage: string, currentStatus: string) {
   return TERMINAL_STATUSES.has(stage) ? stage : TERMINAL_STATUSES.has(currentStatus) ? "active" : currentStatus;
 }
 
-export function CandidatePipeline({ applications, interviews, offers, interviewers, onboardingPlans = [] }: { applications: HrApplication[]; interviews: HrInterviewRound[]; offers: HrOffer[]; interviewers: Array<{ id: string; display_name: string | null; official_email: string | null }>; onboardingPlans?: import("@/lib/hr").HrOnboardingPlan[] }) {
+export function CandidatePipeline({ applications, interviews, offers, interviewers, onboardingPlans = [], onboardingPlansReady = true }: { applications: HrApplication[]; interviews: HrInterviewRound[]; offers: HrOffer[]; interviewers: Array<{ id: string; display_name: string | null; official_email: string | null }>; onboardingPlans?: import("@/lib/hr").HrOnboardingPlan[]; onboardingPlansReady?: boolean }) {
   const queryClient = useQueryClient();
   const updatePipeline = useServerFn(updateApplicationPipeline);
   const getResumeUrl = useServerFn(getCandidateResumeUrl);
@@ -104,7 +104,7 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
                         <Button variant="outline" size="sm" onClick={() => setJourneyApplication(application)}><Workflow className="h-4 w-4" /><span className="sr-only">Manage interviews and offer for {candidate?.full_name ?? "candidate"}</span></Button>
-                          {canStartOnboarding ? <Button variant="outline" size="sm" onClick={() => setOnboardingApplication(application)}><UserPlus className="h-4 w-4" /><span className="sr-only">Create employee and start onboarding for {candidate?.full_name ?? "candidate"}</span></Button> : null}
+                          {canStartOnboarding ? <Button variant="outline" size="sm" disabled={!onboardingPlansReady} onClick={() => setOnboardingApplication(application)}><UserPlus className="h-4 w-4" /><span className="sr-only">Create employee and start onboarding for {candidate?.full_name ?? "candidate"}</span></Button> : null}
                         {canOpenResume && candidate ? (
                           <Button variant="outline" size="sm" onClick={() => void openResume(candidate.id)} disabled={openingResumeId === candidate.id}>
                             {openingResumeId === candidate.id ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
@@ -122,7 +122,7 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
         </div>
       </CardContent>
       <CandidateJourneyDialog application={journeyApplication} interviews={interviews} offer={offers.find((offer) => offer.application_id === journeyApplication?.id)} interviewers={interviewers} open={Boolean(journeyApplication)} onOpenChange={(open) => { if (!open) setJourneyApplication(null); }} />
-      <StartEmployeeOnboardingDialog application={onboardingApplication} plans={onboardingPlans} open={Boolean(onboardingApplication)} onOpenChange={(open) => { if (!open) setOnboardingApplication(null); }} />
+      <StartEmployeeOnboardingDialog application={onboardingApplication} plans={onboardingPlans} open={onboardingPlansReady && Boolean(onboardingApplication)} onOpenChange={(open) => { if (!open) setOnboardingApplication(null); }} />
     </Card>
   );
 }
