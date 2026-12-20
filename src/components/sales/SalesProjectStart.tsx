@@ -59,7 +59,14 @@ export function SalesProjectStart({
 
   if (submission.isSuccess) return <p role="status">{label} project started.</p>;
   if (eligibility.isError)
-    return <p role="alert">Project start eligibility could not be verified.</p>;
+    return (
+      <p role="alert">
+        Project start eligibility could not be verified.{" "}
+        <Button type="button" variant="link" onClick={() => void eligibility.refetch()}>
+          Retry eligibility check
+        </Button>
+      </p>
+    );
   if (!eligibility.isFetchedAfterMount || !eligibility.data) return null;
 
   const valid =
