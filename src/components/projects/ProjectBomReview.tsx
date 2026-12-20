@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ClipboardCheck, Plus, Search, ShieldAlert } from "lucide-react";
@@ -9,6 +10,7 @@ import { procurementReviewContractState, reviewableBomRows, type ProposedBomPart
 import type { Project } from "@/lib/projects";
 import { fetchProjectBoms, type ProjectBomSummary } from "@/lib/project-bom.functions";
 import { supabase } from "@/integrations/supabase/client";
+import { savedBomReviewSearch } from "./SelectedProjectBomReview";
 import { ProcurementReviewQueue } from "@/components/procurement/ProcurementReviewQueue";
 
 type CatalogPart = { id: string; name: string; part_number: string; manufacturer: string | null };
@@ -93,6 +95,13 @@ export function ProjectBomReview({ project }: { project: Project }) {
             Choose the revision before adding tentative rows. Changing it clears the local rows.
           </span>
         </label>
+      )}
+      {pinnedBom && (
+        <Button asChild variant="outline" size="sm" className="mt-3">
+          <Link to="/bom" search={() => savedBomReviewSearch(pinnedBom.id)}>
+            Open selected saved BOM
+          </Link>
+        </Button>
       )}
     </Card>
 
