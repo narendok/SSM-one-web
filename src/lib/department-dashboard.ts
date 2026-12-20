@@ -1,6 +1,8 @@
 import { supabase } from "@/integrations/supabase/client";
 import { fetchTasks, OPEN_TASK_STATUSES, type ProjectTask } from "@/lib/tasks";
 
+import { isTodayTask, sortWorkspaceTasks } from "@/lib/task-workspace";
+
 const sb = supabase as any;
 
 export type DashboardDepartment = "rnd" | "mechanical" | "procurement" | "production" | "facility" | "operations" | "sales" | "hr" | "finance";
@@ -27,7 +29,7 @@ export function departmentAccessLabel(label: string) {
 
 export type DashboardMetric = {
   label: string;
-  value: number;
+  value: number | null;
   detail: string;
   tone?: "default" | "attention" | "critical";
 };
@@ -43,8 +45,8 @@ export type DepartmentDashboardData = {
   metrics: DashboardMetric[];
   actions: DashboardAction[];
   workload: { label: string; open: number; blocked: number; overdue: number }[];
-  recentDocuments: { id: string; name: string; updatedAt: string }[];
-  documentCount: number;
+  recentDocuments: { id: string; name: string; updatedAt: string }[] | null;
+  documentCount: number | null;
   departmentId: string | null;
 };
 
@@ -122,33 +124,28 @@ export async function resolveDepartmentId(workspace: DashboardDepartment): Promi
 }
 
 async function documentSummary(departmentId: string | null) {
-  if (!departmentId) return { documentCount: 0, recentDocuments: [] };
-  const [{ count: total }, { data }] = await Promise.all([
+  if (!departmentId) return { documentCount: null, recentDocuments: null };
+  const [countResult, listResult] = await Promise.all([
     sb.from("drive_nodes").select("id", { count: "exact", head: true }).eq("department_id", departmentId).eq("node_type", "FILE").eq("is_trashed", false),
     sb.from("drive_nodes").select("id,name,updated_at").eq("department_id", departmentId).eq("node_type", "FILE").eq("is_trashed", false).order("updated_at", { ascending: false }).limit(5),
   ]);
-  return { documentCount: total ?? 0, recentDocuments: (data ?? []).map((item: any) => ({ id: item.id, name: item.name, updatedAt: item.updated_at })) };
+  return {
+    documentCount: countResult.error ? null : countResult.count,
+    recentDocuments: listResult.error
+      ? null
+      : (listResult.data ?? []).map((item: any) => ({ id: item.id, name: item.name, updatedAt: item.updated_at })),
+  };
 }
 
 export function departmentTaskFocus(tasks: ProjectTask[], focus: DepartmentTaskFocus, today = new Date().toISOString().slice(0, 10)): DepartmentTaskItem[] {
   const openTasks = tasks.filter((task) => OPEN_TASK_STATUSES.includes(task.status));
   const filtered = openTasks.filter((task) => {
-    if (focus === "today") return task.priority === "urgent" || task.priority === "high" || task.due_date === today || task.status === "blocked";
+    if (focus === "today") return isTodayTask(task, today);
     if (focus === "overdue") return Boolean(task.due_date && task.due_date < today);
     return true;
   });
-  const priorityRank = { urgent: 0, high: 1, medium: 2, low: 3 };
   return filtered
-    .sort((a, b) => {
-      const overdueA = Boolean(a.due_date && a.due_date < today);
-      const overdueB = Boolean(b.due_date && b.due_date < today);
-      if (overdueA !== overdueB) return overdueA ? -1 : 1;
-      if (a.status === "blocked" && b.status !== "blocked") return -1;
-      if (b.status === "blocked" && a.status !== "blocked") return 1;
-      const priorityDifference = priorityRank[a.priority] - priorityRank[b.priority];
-      if (priorityDifference !== 0) return priorityDifference;
-      return (a.due_date ?? "9999-12-31").localeCompare(b.due_date ?? "9999-12-31");
-    })
+    .sort((a, b) => sortWorkspaceTasks(a, b, today))
     .map((task) => ({
       id: task.id,
       title: task.title,
@@ -207,8 +204,7 @@ async function count(table: string, apply?: (query: any) => any) {
   let query = sb.from(table).select("id", { count: "exact", head: true });
   if (apply) query = apply(query);
   const { count: total, error } = await query;
-  if (error) return 0;
-  return total ?? 0;
+  return error ? null : total;
 }
 
 export async function fetchDepartmentDashboard(department: DashboardDepartment): Promise<DepartmentDashboardData> {
@@ -241,10 +237,10 @@ export async function fetchDepartmentDashboard(department: DashboardDepartment):
   if (department === "mechanical") {
     return {
       metrics: [
-        { label: "Active CAD models", value: 3, detail: "Enclosure, bracket & heat sink designs" },
-        { label: "Thermal & DFM tasks", value: pulse.urgent.length || 2, detail: "Ingress & dissipation reviews", tone: pulse.urgent.length ? "attention" : "default" },
-        { label: "Mechanical ECOs", value: pulse.blocked.length || 1, detail: "Engineering change orders", tone: pulse.blocked.length ? "critical" : "default" },
-        { label: "Open mechanical work", value: pulse.open.length || 5, detail: "Enclosure and tooling deliverables" },
+        { label: "Active CAD models", value: null, detail: "A controlled CAD register count is unavailable" },
+        { label: "Priority mechanical work", value: pulse.urgent.length, detail: "High and urgent mechanical tasks", tone: pulse.urgent.length ? "attention" : "default" },
+        { label: "Blocked mechanical work", value: pulse.blocked.length, detail: "Mechanical tasks requiring a lead decision", tone: pulse.blocked.length ? "critical" : "default" },
+        { label: "Open mechanical work", value: pulse.open.length, detail: "Enclosure and tooling deliverables" },
       ],
       actions: [
         { label: "CAD & Enclosure Drive", detail: "Access 3D STEP models, drawings, and tooling files.", to: "/drive" },

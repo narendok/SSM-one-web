@@ -1,0 +1,53 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { departmentTaskFocus, fetchDepartmentDashboard } from "./department-dashboard";
+import type { ProjectTask } from "./tasks";
+
+const { from } = vi.hoisted(() => ({ from: vi.fn() }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { from } }));
+vi.mock("./tasks", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./tasks")>()),
+  fetchTasks: vi.fn().mockResolvedValue([]),
+}));
+
+describe("department dashboard readback", () => {
+  beforeEach(() => from.mockReset());
+
+  it("shows actual zero mechanical tasks and an unavailable CAD count", async () => {
+    from.mockReturnValue({ select: () => ({ eq: async () => ({ data: [] }) }) });
+
+    const dashboard = await fetchDepartmentDashboard("mechanical");
+    expect(dashboard.metrics.map(({ value }) => value)).toEqual([null, 0, 0, 0]);
+    expect(dashboard.documentCount).toBeNull();
+    expect(dashboard.recentDocuments).toBeNull();
+  });
+
+  it("distinguishes an unavailable operational count from a successful zero", async () => {
+    const purchaseCounts = [
+      { count: null, error: new Error("Unavailable") },
+      { count: 0, error: null },
+    ];
+    from.mockImplementation((table: string) => ({
+      select: () => ({
+        eq: async () => ({ data: [] }),
+        in: async () => (table === "purchase_orders" ? purchaseCounts.shift() : { count: 0 }),
+      }),
+    }));
+
+    const dashboard = await fetchDepartmentDashboard("procurement");
+    expect(dashboard.metrics.slice(0, 3).map(({ value }) => value)).toEqual([null, 0, 0]);
+  });
+
+  it("includes an overdue low-priority task in today's focus", () => {
+    const overdue = {
+      id: "overdue",
+      title: "Read evidence",
+      status: "todo",
+      priority: "low",
+      due_date: "2026-09-23",
+    } as ProjectTask;
+
+    expect(departmentTaskFocus([overdue], "today", "2026-09-24").map(({ id }) => id)).toEqual([
+      "overdue",
+    ]);
+  });
+});

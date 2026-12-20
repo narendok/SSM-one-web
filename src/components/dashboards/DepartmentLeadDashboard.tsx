@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ArrowUpRight, BarChart3, CheckSquare, CircleAlert, ClipboardCheck, FileText, FolderKanban, Loader2, PackageSearch, ShieldCheck, UsersRound } from "lucide-react";
+import { ArrowUpRight, BarChart3, CheckSquare, CircleAlert, ClipboardCheck, FileText, FolderKanban, Loader2, PackageSearch, ShieldCheck, UsersRound } from "lucide-react";
 import { departmentAccessLabel, departmentDefinitions, fetchDepartmentDashboard, getPermittedDepartments, type DashboardDepartment } from "@/lib/department-dashboard";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -105,7 +105,7 @@ export function DepartmentLeadDashboard() {
               <Card key={metric.label} className={cn("border-l-4", toneClasses[metric.tone ?? "default"])}>
                 <CardContent className="p-4">
                   <p className="text-sm text-muted-foreground">{metric.label}</p>
-                  <p className="mt-1 text-3xl font-semibold">{metric.value}</p>
+                  <p className="mt-1 text-3xl font-semibold">{metric.value ?? "Unavailable"}</p>
                   <p className="mt-1 text-xs text-muted-foreground">{metric.detail}</p>
                 </CardContent>
               </Card>
@@ -119,11 +119,15 @@ export function DepartmentLeadDashboard() {
                   <FileText className="size-5 text-primary" /> Department documents
                 </CardTitle>
                 <CardDescription>
-                  {dashboard.data.documentCount} controlled file{dashboard.data.documentCount === 1 ? "" : "s"} available to this workspace.
+                  {dashboard.data.documentCount === null
+                    ? "The controlled file count is unavailable."
+                    : `${dashboard.data.documentCount} controlled file${dashboard.data.documentCount === 1 ? "" : "s"} available to this workspace.`}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
-                {dashboard.data.recentDocuments.length ? (
+                {dashboard.data.recentDocuments === null ? (
+                  <p className="text-sm text-muted-foreground">Recent files could not be loaded.</p>
+                ) : dashboard.data.recentDocuments.length ? (
                   dashboard.data.recentDocuments.map((document) => (
                     <Link
                       key={document.id}
