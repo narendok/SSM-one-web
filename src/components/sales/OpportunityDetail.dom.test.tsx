@@ -1,11 +1,13 @@
 /** @vitest-environment jsdom */
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 afterEach(cleanup);
 import { OpportunityDetail } from "./OpportunityDetail";
+const { from } = vi.hoisted(() => ({ from: vi.fn() }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { from } }));
 
 const opportunity = {
   id: "opportunity-id",
@@ -257,3 +259,42 @@ it.each([
     expect(screen.getByText("MASTER-2026-0001 · revision 3 · Internal review")).toBeTruthy();
   },
 );
+
+it("loads submitted rows for the displayed customer and exact requirement revision", async () => {
+  const user = userEvent.setup();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const selected = { id: "requirement-1", requirement_number: "REQ-1", opportunity_id: opportunity.id,
+    customer_id: "customer-id", title: "Client tracker", status: "submitted", current_revision: 3,
+    customer_reference: null, updated_at: "2026-12-20T00:00:00Z" };
+  const query = {
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn().mockResolvedValue({
+      data: { requirement_data: { guidedParameters: [{ id: "INT-0012", value: "Submitted region" }] } },
+      error: null,
+    }),
+  };
+  from.mockReturnValue(query);
+  try {
+    render(
+      <QueryClientProvider client={client}>
+        <OpportunityDetail actorId="sales-user" opportunity={opportunity} specification={null}
+          requirements={[selected, { ...selected, id: "other-requirement", customer_id: "other", title: "Another customer" }]}
+          reviews={[]} departments={[]} employees={[]}
+          feasibilityProvenance={{ available: false, error: null }}
+          onViewSpecification={() => undefined} onOpenChange={() => undefined} />
+      </QueryClientProvider>,
+    );
+    await user.click(screen.getByRole("tab", { name: "Customer inputs" }));
+    expect(screen.queryByText(/Another customer/)).toBeNull();
+    const details = screen.getByText(/REQ-1 · Client tracker · Rev 3/).closest("details")!;
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    expect(await screen.findByText("Submitted region")).toBeTruthy();
+    expect(from).toHaveBeenCalledWith("customer_requirement_revisions");
+    expect(query.eq).toHaveBeenCalledWith("requirement_id", "requirement-1");
+    expect(query.eq).toHaveBeenCalledWith("revision_number", 3);
+  } finally {
+    from.mockReset();
+  }
+});

@@ -539,7 +539,8 @@ export function OpportunityDetail({
     version.data.version_number === specification.current_version
       ? draftFromSpecificationData(version.data.specification_data)
       : null;
-  const linkedRequirements = requirements.filter((item) => item.opportunity_id === opportunity?.id);
+  const linkedRequirements = requirements.filter((item) => item.opportunity_id === opportunity?.id &&
+    item.customer_id === opportunity?.customer?.id);
   const linkedReviews = reviews.filter((review) =>
     linkedRequirements.some((requirement) => requirement.id === review.requirement_id),
   );
@@ -642,9 +643,7 @@ export function OpportunityDetail({
                     </Button>
                   )}
                 </section>
-                {actorId && linkedRequirements
-                  .filter((requirement) => requirement.customer_id === opportunity.customer?.id)
-                  .map((requirement) => (
+                {actorId && linkedRequirements.map((requirement) => (
                     <SubmittedRequirementRows key={requirement.id} actorId={actorId} requirement={requirement} />
                   ))}
                 {reviewSource && actorId && version.data && (
