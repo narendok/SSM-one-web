@@ -47,7 +47,7 @@ function OrdersPage() {
   const [pendingOnly, setPendingOnly] = useState(false);
   const [grnFor, setGrnFor] = useState<string | null>(null);
 
-  const { data: orders = [], isLoading } = useQuery({ queryKey: ["purchase_orders"], queryFn: fetchPurchaseOrders });
+  const { data: orders = [], isLoading, isError, refetch } = useQuery({ queryKey: ["purchase_orders"], queryFn: fetchPurchaseOrders });
 
   const stats = useMemo(() => {
     const open = orders.filter((o) => o.status === "DRAFT" || o.status === "SENT" || o.status === "PARTIALLY_RECEIVED");
@@ -82,10 +82,10 @@ function OrdersPage() {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard icon={<ShoppingCart className="h-4 w-4" />} label="Open POs" value={String(stats.open)} />
-        <StatCard icon={<PackageCheck className="h-4 w-4" />} label="Pending inwarding" value={String(stats.pendingInward)} />
-        <StatCard icon={<IndianRupee className="h-4 w-4" />} label="Total ordered value" value={inr(stats.value)} />
-        <StatCard icon={<AlarmClock className="h-4 w-4" />} label="Overdue deliveries" value={String(stats.overdue)} danger={stats.overdue > 0} />
+        <StatCard icon={<ShoppingCart className="h-4 w-4" />} label="Open POs" value={isLoading || isError ? "—" : String(stats.open)} />
+        <StatCard icon={<PackageCheck className="h-4 w-4" />} label="Pending inwarding" value={isLoading || isError ? "—" : String(stats.pendingInward)} />
+        <StatCard icon={<IndianRupee className="h-4 w-4" />} label="Open PO value" value={isLoading || isError ? "—" : inr(stats.value)} />
+        <StatCard icon={<AlarmClock className="h-4 w-4" />} label="Overdue deliveries" value={isLoading || isError ? "—" : String(stats.overdue)} danger={!isError && stats.overdue > 0} />
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -122,8 +122,9 @@ function OrdersPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
+            {isError && <TableRow><TableCell colSpan={8} className="py-8 text-center text-muted-foreground">Purchase orders could not be loaded. <Button variant="link" onClick={() => void refetch()}>Retry</Button></TableCell></TableRow>}
             {isLoading && <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">Loading…</TableCell></TableRow>}
-            {!isLoading && rows.length === 0 && (
+            {!isLoading && !isError && rows.length === 0 && (
               <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">No purchase orders match these filters</TableCell></TableRow>
             )}
             {rows.map((o) => (

@@ -25,7 +25,7 @@ export const Route = createFileRoute("/_authenticated/procurement/inward")({
 
 function InwardPage() {
   const [open, setOpen] = useState(false);
-  const { data: grns = [], isLoading } = useQuery({ queryKey: ["grns"], queryFn: fetchGrns });
+  const { data: grns = [], isLoading, isError, refetch } = useQuery({ queryKey: ["grns"], queryFn: fetchGrns });
 
   return (
     <div className="space-y-4 p-4 md:p-6">
@@ -48,8 +48,9 @@ function InwardPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
+            {isError && <TableRow><TableCell colSpan={7} className="py-8 text-center text-muted-foreground">Goods receipt notes could not be loaded. <Button variant="link" onClick={() => void refetch()}>Retry</Button></TableCell></TableRow>}
             {isLoading && <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">Loading…</TableCell></TableRow>}
-            {!isLoading && grns.length === 0 && (
+            {!isLoading && !isError && grns.length === 0 && (
               <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">Nothing received yet</TableCell></TableRow>
             )}
             {grns.map((g) => (

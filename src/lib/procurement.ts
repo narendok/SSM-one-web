@@ -247,8 +247,10 @@ export async function fetchSearchableParts(): Promise<SearchablePart[]> {
 
 export function isOverdue(po: PurchaseOrder): boolean {
   if (!po.expected_delivery_date) return false;
-  if (po.status === "RECEIVED" || po.status === "CANCELLED") return false;
-  return new Date(po.expected_delivery_date) < new Date(new Date().toDateString());
+  if (po.status !== "SENT" && po.status !== "PARTIALLY_RECEIVED") return false;
+  const today = new Date();
+  const localDate = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"), String(today.getDate()).padStart(2, "0")].join("-");
+  return po.expected_delivery_date < localDate;
 }
 
 /** Units still owed by the vendor on a line (short-closed lines owe nothing). */
