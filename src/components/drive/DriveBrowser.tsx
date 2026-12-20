@@ -23,6 +23,7 @@ import {
   createFolder, downloadNode, extOf, fetchBreadcrumbs, fetchChildren, fetchDriveCategoryTemplates, fetchFavorites, formatBytes,
   fetchDepartmentDriveRoots, renameNode, searchDepartmentDriveNodes, toggleStar, trashNode, uploadFile, FOLDER_COLOR, type DriveNode,
 } from "@/lib/drive";
+import { BulkTagDialog } from "./BulkTagDialog";
 import { FilePreviewDialog } from "./FilePreviewDialog";
 import { RevisionsDialog } from "./RevisionsDialog";
 import { ShareNodeDialog } from "./ShareNodeDialog";
@@ -49,13 +50,15 @@ function iconFor(node: DriveNode) {
 
 export function DriveBrowser({ projectId = null, departmentId = null, initialNodeId, restrictedFolderId = null }: { projectId?: string | null; departmentId?: string | null; initialNodeId?: string; restrictedFolderId?: string | null }) {
   const qc = useQueryClient();
-  const { role, user } = useAuth();
+  const { role, user, permissions, employeeStatus } = useAuth();
+  const mayTag = Boolean(user && permissions?.includes("documents.bulk_tag") && employeeStatus !== "EXITED" && employeeStatus !== "SUSPENDED");
   const fetchBoms = useServerFn(fetchDriveProjectBoms);
   const [workspaceDepartmentId, setWorkspaceDepartmentId] = useState<string | null>(() => readWorkspaceDepartmentId());
   const [folderId, setFolderId] = useState<string | null>(null);
   const [lockedFolderId, setLockedFolderId] = useState<string | null>(null);
   const isRestrictedFolder = Boolean(restrictedFolderId);
   const [search, setSearch] = useState("");
+  const [tagOpen, setTagOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [fileType, setFileType] = useState<"all" | Exclude<DriveNode["file_type"], null> | "ppap">("all");
   const [acrossProjects, setAcrossProjects] = useState(false);
@@ -190,6 +193,8 @@ export function DriveBrowser({ projectId = null, departmentId = null, initialNod
       return true;
     });
   }, [activeNodes, search, filter, fileType, favorites]);
+  const eligibleTagFiles = visible.filter((node) => node.node_type === "FILE" && Boolean(node.department_id) && !node.is_locked && !node.is_trashed);
+  const showTagAction = mayTag && !isRestrictedFolder && !acrossProjects && filter !== "boms" && eligibleTagFiles.length > 0;
   const availableFileTypes = useMemo(() => Array.from(new Set(
     activeNodes.flatMap((node) => node.file_type ? [node.file_type] : []),
   )).sort(), [activeNodes]);
@@ -448,6 +453,10 @@ export function DriveBrowser({ projectId = null, departmentId = null, initialNod
         <Button onClick={() => fileInput.current?.click()} disabled={isRestrictedFolder || lockedFolderId === folderId || !!busy || filter === "boms" || filter === "other"}>
           {busy ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Upload className="h-4 w-4 mr-1" />} Upload
         </Button>
+        {showTagAction && <Button variant="outline" onClick={() => setTagOpen(true)}>Tag files</Button>}
+        {showTagAction && tagOpen && user && (
+          <BulkTagDialog key={folderId ?? "root"} files={eligibleTagFiles} actorId={user.id} onClose={() => setTagOpen(false)} />
+        )}
         <input
           ref={fileInput}
           type="file"
