@@ -126,6 +126,46 @@ const analysisInputSchema = z.object({
   analysisNote: z.string().trim().min(1).max(1000),
 });
 
+export const submitProjectBomProcurementReview = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data) => z.object({
+    projectId: uuid,
+    projectBomId: uuid,
+    expectedBomRevision: z.string().trim().min(1).max(200),
+    requestKey: uuid,
+    rows: z.array(z.discriminatedUnion("kind", [
+      z.object({
+        kind: z.literal("existing"),
+        sourceBomItemId: uuid.optional(),
+        componentId: uuid,
+        referenceDesignators: z.string().trim().min(1).max(500),
+        quantity: z.number().positive(),
+        manualNote: z.string().trim().max(1000).optional(),
+      }),
+      z.object({
+        kind: z.literal("new"),
+        mpn: z.string().trim().min(1).max(200),
+        manufacturer: z.string().trim().max(200).optional(),
+        description: z.string().trim().min(1).max(1000),
+        referenceDesignators: z.string().trim().min(1).max(500),
+        quantity: z.number().positive(),
+        manualNote: z.string().trim().max(1000).optional(),
+      }),
+    ])).min(1).max(500),
+  }).parse(data))
+  .handler(async ({ data, context }) => {
+    deploymentRequired();
+    const { data: result, error } = await (context.supabase as any).rpc("submit_project_bom_procurement_review", {
+      p_project_id: data.projectId,
+      p_project_bom_id: data.projectBomId,
+      p_expected_bom_revision: data.expectedBomRevision,
+      p_rows: data.rows,
+      p_request_key: data.requestKey,
+    });
+    if (error) throw new Error(error.message);
+    return z.tuple([z.object({ request_id: uuid, replayed: z.boolean() })]).parse(result)[0];
+  });
+
 export const readProjectBomProcurementReview = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data) => z.object({ requestId: uuid }).parse(data))
