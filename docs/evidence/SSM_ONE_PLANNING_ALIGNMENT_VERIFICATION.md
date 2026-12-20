@@ -21,3 +21,9 @@ The combined production build passed at this checkpoint. The default parallel te
 The full two-worker run recorded 777 passed, 3 timed out and 2 skipped. All remaining timeouts occurred in StructuredTemplatePreview DOM tests. Its 28 tests passed in isolation.
 
 After using a single change event for field replacements in four preview scenarios, the full two-worker run passed all 105 files with 780 tests passed and 2 skipped. Navigation, preservation, source-resolution and preview assertions remain covered.
+
+## Guided requirements intake checkpoint
+
+The existing local wizard bridge, enquiries workspace and intake dialog passed nine focused tests in the original checkout. Those edits are still local. The current coverage checks mapping into a Master Specification draft. It does not establish configurable steps, exact-row client review, PRS and DVP revision linkage, or sign-off and explicit project-start acceptance.
+
+Two integration gaps remain in the local wizard: applying a draft remounts the proposal form, so unrelated manually entered fields need explicit preservation and a regression check. The message handler also needs to verify the sending window against the active iframe, in addition to checking the origin and bridge identifier.
