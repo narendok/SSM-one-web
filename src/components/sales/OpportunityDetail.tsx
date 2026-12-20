@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { SalesBaselineReview } from "./SalesBaselineReview";
 import { CustomerBaselineDrafts } from "./CustomerBaselineDrafts";
 import { SharedFeasibilityAnalysis } from "./SharedFeasibilityAnalysis";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -551,6 +552,13 @@ export function OpportunityDetail({
                     </Button>
                   )}
                 </section>
+                {reviewSource && actorId && version.data && (
+                  <SalesBaselineReview
+                    key={version.data.id}
+                    actorId={actorId}
+                    versionId={version.data.id}
+                  />
+                )}
                 {reviewSource && specification && (
                   <CustomerBaselineDrafts
                     reference={`${specification.specification_number} · revision ${specification.current_version}`}

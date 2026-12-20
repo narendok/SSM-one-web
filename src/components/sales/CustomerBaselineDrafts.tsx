@@ -5,18 +5,39 @@ import { useState } from "react";
 export function CustomerBaselineDrafts({
   reference,
   source,
+  issued = false,
 }: {
   reference: string;
-  source: MasterSpecificationDraft;
+  source: {
+    [
+      K in
+        | "requirementSummary"
+        | "developmentScope"
+        | "powerAndUnits"
+        | "interfaces"
+        | "connectivityAndGnss"
+        | "environmentAndIp"
+        | "requestedStandards"
+        | "exclusions"
+    ]: string | null;
+  } & Pick<MasterSpecificationDraft, "guidedParameters">;
+  issued?: boolean;
 }) {
   const [draft, setDraft] = useState<"PRS" | "DVP">("PRS");
   const rows = source.guidedParameters ?? [];
 
   return (
-    <section className="mt-4 space-y-3 rounded-md border p-3" aria-label="Customer baseline drafts">
+    <section
+      className="mt-4 space-y-3 rounded-md border p-3"
+      aria-label={issued ? "Issued baseline review" : "Customer baseline drafts"}
+    >
       <div>
-        <h3 className="font-medium">Customer baseline drafts</h3>
-        <p className="text-sm text-muted-foreground">{reference} · Internal review</p>
+        <h3 className="font-medium">
+          {issued ? "Issued PRS and DVP" : "Customer baseline drafts"}
+        </h3>
+        <p className="text-sm text-muted-foreground">
+          {reference} · {issued ? "Client review" : "Internal review"}
+        </p>
       </div>
       <div className="flex gap-2" role="group" aria-label="Review draft">
         <Button
@@ -54,7 +75,9 @@ export function CustomerBaselineDrafts({
             ].map(([label, value]) => (
               <div key={label} className="min-w-0">
                 <dt className="font-medium">{label}</dt>
-                <dd className="whitespace-pre-wrap break-words text-muted-foreground">{value}</dd>
+                <dd className="whitespace-pre-wrap break-words text-muted-foreground">
+                  {value ?? "To be confirmed"}
+                </dd>
               </div>
             ))}
           </dl>

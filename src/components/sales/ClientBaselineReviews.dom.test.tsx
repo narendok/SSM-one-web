@@ -1,0 +1,52 @@
+/** @vitest-environment jsdom */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, it, vi } from "vitest";
+import { ClientBaselineReviews } from "./ClientBaselineReviews";
+
+const { read, sign } = vi.hoisted(() => ({ read: vi.fn(), sign: vi.fn() }));
+vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
+vi.mock("@/lib/sales-client-baseline.functions", () => ({
+  readClientBaselineReviews: read,
+  signClientBaselineReview: sign,
+}));
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+it("displays the issued scope and signs the rendered review and revision together", async () => {
+  const client = new QueryClient();
+  const user = userEvent.setup();
+  const signedAt = "2026-10-19T00:00:00Z";
+
+  read.mockResolvedValue([
+    {
+      id: "review-one",
+      specification_version_id: "specification-revision-one",
+      specification_reference: "MASTER-001 · revision 1",
+      review_scope: { guidedParameters: [{ id: "INT-0001", value: "12 V" }] },
+      signed_at: null,
+    },
+  ]);
+  sign.mockResolvedValue(signedAt);
+  render(
+    <QueryClientProvider client={client}>
+      <ClientBaselineReviews actorId="client-one" />
+    </QueryClientProvider>,
+  );
+
+  const signButton = await screen.findByRole<HTMLButtonElement>("button", {
+    name: "Sign this revision",
+  });
+  expect(signButton.disabled).toBe(true);
+  await user.click(screen.getByRole("button", { name: "DVP preview" }));
+  expect(screen.getByRole("cell", { name: "12 V" })).toBeTruthy();
+  await user.click(screen.getByRole("checkbox"));
+  await user.click(signButton);
+  expect(sign).toHaveBeenCalledWith({
+    data: { reviewId: "review-one", versionId: "specification-revision-one" },
+  });
+  expect((await screen.findByRole("status")).textContent).toMatch(/Signed on/);
+});

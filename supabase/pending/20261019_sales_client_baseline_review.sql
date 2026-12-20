@@ -155,6 +155,23 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION public.list_sales_baseline_review_recipients(p_version uuid)
+RETURNS TABLE(id uuid, name text, email text)
+LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT contact.id, contact.full_name, contact.email
+  FROM public.master_specification_versions version
+  JOIN public.master_specifications specification ON specification.id = version.specification_id
+  JOIN public.external_parties party ON party.customer_id = specification.customer_id AND party.active
+  JOIN public.external_contacts contact ON contact.external_party_id = party.id
+  WHERE version.id = p_version AND version.version_number = specification.current_version
+    AND specification.status NOT IN ('archived', 'superseded')
+    AND public.has_permission(auth.uid(), 'sales.manage')
+    AND contact.user_id IS NOT NULL AND contact.user_id <> auth.uid()
+    AND public.lock_sales_baseline_client_access(
+      contact.id, contact.user_id, specification.opportunity_id, specification.customer_id
+    )
+  ORDER BY contact.full_name, contact.id
+$$;
 CREATE FUNCTION public.read_sales_baseline_review_status(p_version uuid)
 RETURNS TABLE(id uuid, contact_id uuid, contact_name text, issued_at timestamptz, signed_at timestamptz)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -165,10 +182,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   ORDER BY review.issued_at DESC
 $$;
 REVOKE ALL ON FUNCTION public.issue_sales_client_baseline_review(uuid, uuid),
+  public.list_sales_baseline_review_recipients(uuid),
   public.read_sales_baseline_review_status(uuid),
   public.read_sales_client_baseline_reviews(),
   public.sign_sales_client_baseline_review(uuid, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.issue_sales_client_baseline_review(uuid, uuid),
+  public.list_sales_baseline_review_recipients(uuid),
   public.read_sales_baseline_review_status(uuid),
   public.read_sales_client_baseline_reviews(),
   public.sign_sales_client_baseline_review(uuid, uuid) TO authenticated;

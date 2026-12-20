@@ -1,0 +1,102 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+const uuid = z.string().uuid();
+const versionInput = z.object({ versionId: uuid });
+const timestamp = z.string().datetime({ offset: true });
+const fields = z.string().nullable();
+const reviewScope = z.object({
+  requirementSummary: fields,
+  developmentScope: fields,
+  powerAndUnits: fields,
+  interfaces: fields,
+  connectivityAndGnss: fields,
+  environmentAndIp: fields,
+  requestedStandards: fields,
+  exclusions: fields,
+  guidedParameters: z.array(z.object({ id: z.string(), value: z.string() })),
+});
+const clientReviews = z.array(
+  z.object({
+    id: uuid,
+    specification_version_id: uuid,
+    specification_reference: z.string(),
+    review_scope: reviewScope,
+    issued_at: timestamp,
+    signed_at: timestamp.nullable(),
+  }),
+);
+const recipients = z.array(z.object({ id: uuid, name: z.string(), email: z.string() }));
+const statuses = z.array(
+  z.object({
+    id: uuid,
+    contact_id: uuid,
+    contact_name: z.string(),
+    issued_at: timestamp,
+    signed_at: timestamp.nullable(),
+  }),
+);
+
+function isPendingContract(code?: string) {
+  return code === "42883" || code === "PGRST202";
+}
+
+export const readSalesBaselineReview = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((value) => versionInput.parse(value))
+  .handler(async ({ data, context }) => {
+    const { data: allowed, error } = await context.supabase.rpc("has_permission", {
+      _user_id: context.userId,
+      _permission_key: "sales.manage",
+    });
+    if (error || !allowed) return null;
+
+    const params = { p_version: data.versionId };
+    const [contacts, reviews] = await Promise.all([
+      (context.supabase as any).rpc("list_sales_baseline_review_recipients", params),
+      (context.supabase as any).rpc("read_sales_baseline_review_status", params),
+    ]);
+    if (isPendingContract(contacts.error?.code) || isPendingContract(reviews.error?.code))
+      return null;
+    if (contacts.error || reviews.error)
+      throw new Error("Client review status could not be loaded.");
+    return { recipients: recipients.parse(contacts.data), reviews: statuses.parse(reviews.data) };
+  });
+
+export const issueSalesBaselineReview = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((value) => versionInput.extend({ contactId: uuid }).parse(value))
+  .handler(async ({ data, context }) => {
+    const { data: id, error } = await (context.supabase as any).rpc(
+      "issue_sales_client_baseline_review",
+      { p_version: data.versionId, p_contact: data.contactId },
+    );
+    if (error)
+      throw new Error("Could not issue the review. Refresh the revision and client access.");
+    return uuid.parse(id);
+  });
+
+export const readClientBaselineReviews = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data, error } = await (context.supabase as any).rpc(
+      "read_sales_client_baseline_reviews",
+    );
+    if (isPendingContract(error?.code)) return null;
+    if (error) throw new Error("Baseline reviews could not be loaded.");
+    return clientReviews.parse(data);
+  });
+
+export const signClientBaselineReview = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((value) => versionInput.extend({ reviewId: uuid }).parse(value))
+  .handler(async ({ data, context }) => {
+    const { data: signedAt, error } = await (context.supabase as any).rpc(
+      "sign_sales_client_baseline_review",
+      { p_review: data.reviewId, p_expected_version: data.versionId },
+    );
+    if (error)
+      throw new Error("Could not sign this revision. Refresh the review and check your access.");
+    return timestamp.parse(signedAt);
+  });

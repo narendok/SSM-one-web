@@ -5,7 +5,7 @@
 ALTER TABLE public.master_specifications
   ADD COLUMN specification_number text NOT NULL DEFAULT 'MASTER-TEST',
   ADD COLUMN status text NOT NULL DEFAULT 'draft';
-ALTER TABLE public.external_contacts ADD COLUMN full_name text NOT NULL DEFAULT 'Synthetic Client';
+ALTER TABLE public.external_contacts ADD COLUMN full_name text NOT NULL DEFAULT 'Synthetic Client', ADD COLUMN email text NOT NULL DEFAULT 'synthetic@example.test';
 UPDATE public.master_specification_versions
 SET specification_data = '{"requirementSummary":"12 V supply","guidedParameters":[{"id":"INT-0001","value":"12 V","private":"hidden"}],"internalNote":"hidden"}'
 WHERE version_number = 1;
@@ -16,6 +16,7 @@ SET ROLE authenticated;
 SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000050';
 DO $$
 BEGIN
+  IF (SELECT count(*) FROM public.list_sales_baseline_review_recipients('00000000-0000-4000-8000-000000000071')) <> 2 THEN RAISE EXCEPTION 'Wrong recipient scope'; END IF;
   PERFORM public.issue_sales_client_baseline_review('00000000-0000-4000-8000-000000000071', '00000000-0000-4000-8000-000000000042');
   RAISE EXCEPTION 'Wrong customer was accepted' USING ERRCODE = '22023';
 EXCEPTION WHEN raise_exception THEN
@@ -77,7 +78,7 @@ BEGIN
     RAISE EXCEPTION 'The exact-revision sign-off was not recorded and replayable';
   END IF;
 
-  IF EXISTS (SELECT 1 FROM public.read_sales_baseline_review_status(v_review.specification_version_id)) THEN
+  IF EXISTS (SELECT 1 FROM public.list_sales_baseline_review_recipients(v_review.specification_version_id)) OR EXISTS (SELECT 1 FROM public.read_sales_baseline_review_status(v_review.specification_version_id)) THEN
     RAISE EXCEPTION 'Client can read Sales status register';
   END IF;
 

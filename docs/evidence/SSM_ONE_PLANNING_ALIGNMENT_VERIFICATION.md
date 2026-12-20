@@ -52,3 +52,7 @@ Sales Enquiries now shows internal PRS and DVP previews from the same saved Mast
 ### Controlled client baseline sign-off database contract
 
 The pending SQL package issues a recipient-bound review of the current Master Specification revision and freezes its client-review fields and selected parameter rows. The recipient must still have active opportunity and customer access when opening or signing it. Sales can read the recorded status for the exact revision. A later draft does not replace the issued copy. The local PostgreSQL 18 fixture verified wrong-customer assignment, another contact in the same customer, a wrong revision, access revocation, private-field exclusion, issuance and signature replay, and exact Sales readback. The package is pending application integration and signed-in acceptance. It does not activate the final baseline lock or Project Start.
+
+### Sales issuance and Client Portal sign-off
+
+Sales Customer Inputs can issue the current saved specification revision to an eligible client contact and show its sign-off status. The Client Portal displays the server-frozen scope in PRS/DVP views and requires explicit confirmation before sending the review and revision IDs together. The controls depend on the pending authenticated RPC definitions. Local PostgreSQL acceptance covered scoped recipient discovery, and the client DOM regression covered explicit confirmation and exact-revision submission. Hosted signed-in acceptance, final baseline locking and Project Start remain pending.
