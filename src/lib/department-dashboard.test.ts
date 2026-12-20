@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { departmentTaskFocus, fetchDepartmentDashboard } from "./department-dashboard";
+import { departmentQuickView, departmentTaskFocus, fetchDepartmentDashboard } from "./department-dashboard";
 import type { ProjectTask } from "./tasks";
 
 const { from } = vi.hoisted(() => ({ from: vi.fn() }));
@@ -49,5 +49,19 @@ describe("department dashboard readback", () => {
     expect(departmentTaskFocus([overdue], "today", "2026-09-24").map(({ id }) => id)).toEqual([
       "overdue",
     ]);
+  });
+  it("counts overdue open work and excludes completed and other department tasks", () => {
+    const overdue = {
+      id: "overdue", department: "mechanical", status: "todo", priority: "low", due_date: "2026-09-23",
+    } as ProjectTask;
+    const tasks: ProjectTask[] = [
+      overdue,
+      { ...overdue, id: "upcoming", due_date: "2026-09-25" },
+      { ...overdue, id: "completed", status: "done", priority: "high" },
+      { ...overdue, id: "other-department", department: "production", priority: "urgent" },
+    ];
+    expect(departmentQuickView(tasks, "mechanical", "2026-09-24")).toEqual({
+      today: 1, priority: 0, pending: 2,
+    });
   });
 });
