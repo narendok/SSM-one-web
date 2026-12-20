@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { analysisLabel, procurementAnalysisPayload, procurementReviewContractState, reviewDecisionLabel, type ProcurementAnalysisDraft, type ProcurementAnalysisState } from "@/lib/project-bom-procurement-review";
-import { analyzeProjectBomProcurementReview, type ProcurementReviewRequest } from "@/lib/project-bom-procurement-review.functions";
+import { analyzeProjectBomProcurementReview, decideProjectBomProcurementReview, type ProcurementReviewRequest } from "@/lib/project-bom-procurement-review.functions";
 
 export type ProcurementReviewQueueRow = {
   request: string;
@@ -52,6 +52,36 @@ export function ProcurementReviewQueue({ rows = [], review, readOnly = false, on
   const disabled = !procurementReviewContractState.deployed || readOnly || analysis.isPending ||
     review?.status !== "PENDING_PROCUREMENT_ANALYSIS";
   const retryAnalysis = analysis.isError ? analysis.variables : undefined;
+  const decide = useServerFn(decideProjectBomProcurementReview);
+  const decision = useMutation({
+    mutationFn: (data: Parameters<typeof decide>[0]["data"]) => decide({ data }),
+    onSuccess: async () => { await onUpdated?.(); },
+  });
+  const retryDecision = decision.isError ? decision.variables : undefined;
+  const recordedAnalyses = review?.lines.flatMap((line) => line.analysis
+    ? [{ requestLineId: line.id, analysisRevision: line.analysis.revision }]
+    : []) ?? [];
+  const canDecide = !disabled && !retryAnalysis && !decision.isPending && !decision.isSuccess &&
+    Boolean(review?.pinnedBomRevision) && decisionNote.trim().length > 0 && decisionNote.trim().length <= 500;
+
+  function recordDecision(choice: "ALLOW" | "DENY") {
+    if (!canDecide || !review?.pinnedBomRevision) return;
+    if (retryDecision) {
+      decision.mutate(retryDecision);
+      return;
+    }
+    if (choice === "ALLOW" && recordedAnalyses.length !== review.lines.length) return;
+    decision.mutate({
+      requestId: review.id,
+      expectedBomRevision: review.pinnedBomRevision,
+      expectedBomUpdatedAt: review.pinnedBomUpdatedAt,
+      reviewedAnalysisRevisions: choice === "ALLOW" ? recordedAnalyses : [],
+      decision: choice,
+      decisionNote: decisionNote.trim(),
+      requestKey: crypto.randomUUID(),
+    });
+  }
+
   const updateDraft = (lineId: string, patch: Partial<ProcurementAnalysisDraft>) => setDrafts((current) => ({ ...current, [lineId]: { ...(current[lineId] ?? emptyDraft), ...patch } }));
   return <Card className="p-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -77,7 +107,7 @@ export function ProcurementReviewQueue({ rows = [], review, readOnly = false, on
         <div><dt className="text-muted-foreground">Analysis revision</dt><dd>{line.analysis.revision}</dd></div>
       </dl>
       <p className="whitespace-pre-wrap break-words">{line.analysis.analysisNote}</p>
-    </div>}{!readOnly && <><div className="mt-4 grid gap-3 md:grid-cols-3"><AnalysisStateSelect label="Availability" value={draft.availabilityState} onChange={(availabilityState) => updateDraft(line.id, { availabilityState })} disabled={disabled} /><AnalysisStateSelect label="Cost" value={draft.costState} onChange={(costState) => updateDraft(line.id, { costState })} disabled={disabled} /><AnalysisStateSelect label="Sourcing" value={draft.sourcingState} onChange={(sourcingState) => updateDraft(line.id, { sourcingState })} disabled={disabled} /><label className="grid gap-1 text-sm">Observed unit cost<Input inputMode="decimal" value={draft.observedUnitCost} disabled={disabled || Boolean(retryAnalysis)} onChange={(event) => updateDraft(line.id, { observedUnitCost: event.target.value })} placeholder="TBC" /></label><label className="grid gap-1 text-sm">Currency<Input value={draft.currency} disabled={disabled || Boolean(retryAnalysis)} onChange={(event) => updateDraft(line.id, { currency: event.target.value })} placeholder="TBC" /></label><label className="grid gap-1 text-sm">Lead time (days)<Input inputMode="numeric" value={draft.leadTimeDays} disabled={disabled || Boolean(retryAnalysis)} onChange={(event) => updateDraft(line.id, { leadTimeDays: event.target.value })} placeholder="TBC" /></label><label className="grid gap-1 text-sm md:col-span-2">Supplier / source<Input value={draft.supplierName} disabled={disabled || Boolean(retryAnalysis)} onChange={(event) => updateDraft(line.id, { supplierName: event.target.value })} placeholder="TBC" /></label><label className="grid gap-1 text-sm">Alternate component ID<Input value={draft.alternateComponentId} disabled={disabled || Boolean(retryAnalysis)} onChange={(event) => updateDraft(line.id, { alternateComponentId: event.target.value })} placeholder="Optional exact catalog ID" /></label></div><label className="mt-3 grid gap-1 text-sm">Analysis note<Textarea value={draft.analysisNote} disabled={disabled || Boolean(retryAnalysis)} onChange={(event) => updateDraft(line.id, { analysisNote: event.target.value })} placeholder="Current source, constraint, or follow-up" /></label><div className="mt-3 flex flex-wrap items-center gap-3"><Button type="button" size="sm" disabled={disabled || (!payload && retryAnalysis?.requestLineId !== line.id) || Boolean(retryAnalysis && retryAnalysis.requestLineId !== line.id)}
+    </div>}{!readOnly && <><div className="mt-4 grid gap-3 md:grid-cols-3"><AnalysisStateSelect label="Availability" value={draft.availabilityState} onChange={(availabilityState) => updateDraft(line.id, { availabilityState })} disabled={disabled} /><AnalysisStateSelect label="Cost" value={draft.costState} onChange={(costState) => updateDraft(line.id, { costState })} disabled={disabled} /><AnalysisStateSelect label="Sourcing" value={draft.sourcingState} onChange={(sourcingState) => updateDraft(line.id, { sourcingState })} disabled={disabled} /><label className="grid gap-1 text-sm">Observed unit cost<Input inputMode="decimal" value={draft.observedUnitCost} disabled={disabled || Boolean(retryAnalysis) || Boolean(retryDecision) || decision.isPending || decision.isSuccess} onChange={(event) => updateDraft(line.id, { observedUnitCost: event.target.value })} placeholder="TBC" /></label><label className="grid gap-1 text-sm">Currency<Input value={draft.currency} disabled={disabled || Boolean(retryAnalysis) || Boolean(retryDecision) || decision.isPending || decision.isSuccess} onChange={(event) => updateDraft(line.id, { currency: event.target.value })} placeholder="TBC" /></label><label className="grid gap-1 text-sm">Lead time (days)<Input inputMode="numeric" value={draft.leadTimeDays} disabled={disabled || Boolean(retryAnalysis) || Boolean(retryDecision) || decision.isPending || decision.isSuccess} onChange={(event) => updateDraft(line.id, { leadTimeDays: event.target.value })} placeholder="TBC" /></label><label className="grid gap-1 text-sm md:col-span-2">Supplier / source<Input value={draft.supplierName} disabled={disabled || Boolean(retryAnalysis) || Boolean(retryDecision) || decision.isPending || decision.isSuccess} onChange={(event) => updateDraft(line.id, { supplierName: event.target.value })} placeholder="TBC" /></label><label className="grid gap-1 text-sm">Alternate component ID<Input value={draft.alternateComponentId} disabled={disabled || Boolean(retryAnalysis) || Boolean(retryDecision) || decision.isPending || decision.isSuccess} onChange={(event) => updateDraft(line.id, { alternateComponentId: event.target.value })} placeholder="Optional exact catalog ID" /></label></div><label className="mt-3 grid gap-1 text-sm">Analysis note<Textarea value={draft.analysisNote} disabled={disabled || Boolean(retryAnalysis) || Boolean(retryDecision) || decision.isPending || decision.isSuccess} onChange={(event) => updateDraft(line.id, { analysisNote: event.target.value })} placeholder="Current source, constraint, or follow-up" /></label><div className="mt-3 flex flex-wrap items-center gap-3"><Button type="button" size="sm" disabled={disabled || Boolean(retryDecision) || decision.isPending || decision.isSuccess || (!payload && retryAnalysis?.requestLineId !== line.id) || Boolean(retryAnalysis && retryAnalysis.requestLineId !== line.id)}
       onClick={() => {
         if (retryAnalysis?.requestLineId === line.id) {
           analysis.mutate(retryAnalysis);
@@ -87,6 +117,19 @@ export function ProcurementReviewQueue({ rows = [], review, readOnly = false, on
             analysis: payload, requestKey: crypto.randomUUID() });
         }
       }}>{retryAnalysis?.requestLineId === line.id ? "Retry same analysis" : "Record analysis"}</Button>
-      {retryAnalysis?.requestLineId === line.id && <p role="alert">{analysis.error?.message}</p>}<span className="text-xs text-muted-foreground">{payload ? "Draft is structurally ready; protected validation remains server-owned." : "Add a valid note and non-negative numeric values where supplied."}</span></div></>}</section>; })}{!readOnly && <section className="border p-3"><label className="grid gap-1 text-sm">Decision rationale<Textarea value={decisionNote} disabled={disabled || Boolean(retryAnalysis)} onChange={(event) => setDecisionNote(event.target.value)} placeholder="Required by the protected decision contract" /></label><div className="mt-3 flex flex-wrap gap-2"><Button type="button" disabled title="Requires the separately accepted protected Procurement contract">{reviewDecisionLabel("ALLOW_FOR_HARDWARE_SELECTION")}</Button><Button type="button" variant="destructive" disabled title="Requires the separately accepted protected Procurement contract">{reviewDecisionLabel("DENY")}</Button><span className="self-center text-xs text-muted-foreground">An allow only hands off for Hardware selection; it does not release the BOM, approve a part, order material, or change stock.</span></div></section>}</div> : rows.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No review requests are loaded. The unaccepted contract is not queried and no queue, analysis, decision, order, stock, or release record is created.</p> : <div className="mt-4 overflow-x-auto border"><table className="w-full text-left text-sm"><thead className="bg-muted/50 text-xs text-muted-foreground"><tr><th className="px-3 py-2 font-medium">Request</th><th className="px-3 py-2 font-medium">Project / BOM pin</th><th className="px-3 py-2 font-medium">Availability</th><th className="px-3 py-2 font-medium">Cost</th><th className="px-3 py-2 font-medium">Sourcing</th><th className="px-3 py-2 font-medium">Action</th></tr></thead><tbody>{rows.map((row) => <tr key={row.request} className="border-t"><td className="px-3 py-3 font-mono text-xs">{row.request}<span className="mt-1 block font-sans text-muted-foreground">{row.submitted}</span></td><td className="px-3 py-3"><span className="block font-medium">{row.project}</span><span className="text-xs text-muted-foreground">{row.bomRevision}</span></td><td className="px-3 py-3"><Badge variant={analysisVariant(row.availability)}>{analysisLabel(row.availability)}</Badge></td><td className="px-3 py-3"><Badge variant={analysisVariant(row.cost)}>{analysisLabel(row.cost)}</Badge></td><td className="px-3 py-3"><Badge variant={analysisVariant(row.sourcing)}>{analysisLabel(row.sourcing)}</Badge></td><td className="px-3 py-3"><Button type="button" size="sm" variant="outline" disabled title="Requires the separately accepted protected Procurement contract">{reviewDecisionLabel("ALLOW_FOR_HARDWARE_SELECTION")}</Button></td></tr>)}</tbody></table></div>}
+      {retryAnalysis?.requestLineId === line.id && <p role="alert">{analysis.error?.message}</p>}<span className="text-xs text-muted-foreground">{payload ? "Draft is structurally ready; protected validation remains server-owned." : "Add a valid note and non-negative numeric values where supplied."}</span></div></>}</section>; })}{!readOnly && <section className="border p-3"><label className="grid gap-1 text-sm">Decision rationale<Textarea value={decisionNote} disabled={disabled || Boolean(retryAnalysis) || Boolean(retryDecision) || decision.isPending || decision.isSuccess} onChange={(event) => setDecisionNote(event.target.value)} placeholder="Required by the protected decision contract" /></label><div className="mt-3 flex flex-wrap gap-2">{retryDecision ? (
+      <Button type="button" disabled={!canDecide} onClick={() => recordDecision(retryDecision.decision)}>
+        Retry same decision
+      </Button>
+    ) : (
+      <>
+        <Button type="button" disabled={!canDecide || recordedAnalyses.length !== review.lines.length}
+          onClick={() => recordDecision("ALLOW")}>{reviewDecisionLabel("ALLOW_FOR_HARDWARE_SELECTION")}</Button>
+        <Button type="button" variant="destructive" disabled={!canDecide}
+          onClick={() => recordDecision("DENY")}>{reviewDecisionLabel("DENY")}</Button>
+      </>
+    )}
+    {decision.isError && <p role="alert">{decision.error.message}</p>}
+    {decision.isSuccess && <p role="status">Procurement decision recorded.</p>}<span className="self-center text-xs text-muted-foreground">An allow only hands off for Hardware selection; it does not release the BOM, approve a part, order material, or change stock.</span></div></section>}</div> : rows.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No review requests are loaded. The unaccepted contract is not queried and no queue, analysis, decision, order, stock, or release record is created.</p> : <div className="mt-4 overflow-x-auto border"><table className="w-full text-left text-sm"><thead className="bg-muted/50 text-xs text-muted-foreground"><tr><th className="px-3 py-2 font-medium">Request</th><th className="px-3 py-2 font-medium">Project / BOM pin</th><th className="px-3 py-2 font-medium">Availability</th><th className="px-3 py-2 font-medium">Cost</th><th className="px-3 py-2 font-medium">Sourcing</th><th className="px-3 py-2 font-medium">Action</th></tr></thead><tbody>{rows.map((row) => <tr key={row.request} className="border-t"><td className="px-3 py-3 font-mono text-xs">{row.request}<span className="mt-1 block font-sans text-muted-foreground">{row.submitted}</span></td><td className="px-3 py-3"><span className="block font-medium">{row.project}</span><span className="text-xs text-muted-foreground">{row.bomRevision}</span></td><td className="px-3 py-3"><Badge variant={analysisVariant(row.availability)}>{analysisLabel(row.availability)}</Badge></td><td className="px-3 py-3"><Badge variant={analysisVariant(row.cost)}>{analysisLabel(row.cost)}</Badge></td><td className="px-3 py-3"><Badge variant={analysisVariant(row.sourcing)}>{analysisLabel(row.sourcing)}</Badge></td><td className="px-3 py-3"><Button type="button" size="sm" variant="outline" disabled title="Requires the separately accepted protected Procurement contract">{reviewDecisionLabel("ALLOW_FOR_HARDWARE_SELECTION")}</Button></td></tr>)}</tbody></table></div>}
   </Card>;
 }
