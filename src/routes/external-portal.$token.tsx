@@ -38,13 +38,14 @@ export function ExternalPortalWorkspace() {
 function ClientRequirementCard({ access, unavailableReason }: { access: { state: "ACTIVE" | "EXPIRED" | "REVOKED" | "NO_ACCESS"; expiresAt: string | null; accessScope: unknown }; unavailableReason: string }) {
   const submit = useServerFn(submitClientRequirement);
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [selectedParameters, setSelectedParameters] = useState<Array<{ id: string; value: string }>>([]);
   const [title, setTitle] = useState("");
   const [customerReference, setCustomerReference] = useState("");
   const [description, setDescription] = useState("");
   const requestKey = useRef<string | null>(null);
   const stateLabel = access.state === "NO_ACCESS" ? "No granted client requirement access" : access.state === "ACTIVE" ? "Access verified" : access.state === "EXPIRED" ? "Access expired" : "Access revoked";
   const detail = access.state === "ACTIVE" ? `Your permitted requirement scope is active${access.expiresAt ? ` until ${new Date(access.expiresAt).toLocaleDateString()}` : ""}.` : access.state === "EXPIRED" ? "The permitted requirement access has expired. Ask your SSM One contact for a renewed, scoped invitation." : access.state === "REVOKED" ? "The permitted requirement access is no longer active. Ask your SSM One contact if access should be restored." : "No client-requirement scope has been granted to this workspace.";
-  const clearDraft = () => { requestKey.current = null; setTitle(""); setCustomerReference(""); setDescription(""); };
+  const clearDraft = () => { requestKey.current = null; setTitle(""); setCustomerReference(""); setDescription(""); setSelectedParameters([]); setWizardOpen(false); };
   const submitDraft = async () => {
     if (!protectedIntakeAvailability.available || access.state !== "ACTIVE") return;
     const scope = access.accessScope as { opportunityIds?: unknown; customerIds?: unknown } | null;
@@ -63,10 +64,25 @@ function ClientRequirementCard({ access, unavailableReason }: { access: { state:
   };
   const canDraft = access.state === "ACTIVE";
   const disabled = !protectedIntakeAvailability.available || !canDraft;
-  return <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><FileText className="size-4" />Client requirements</CardTitle><CardDescription>{detail}</CardDescription></CardHeader><CardContent className="space-y-4"><div className="flex items-center gap-2 text-sm font-medium"><ShieldAlert className="size-4 text-muted-foreground" />{stateLabel}</div><Button variant="outline" disabled={!canDraft} onClick={() => setWizardOpen(true)}>7-Step Guided Wizard</Button><div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-medium text-muted-foreground">Requirement title</p><input disabled={!canDraft} value={title} onChange={(event) => setTitle(event.target.value)} className="mt-1 flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm disabled:opacity-50" placeholder="Requirement title" /></div><div><p className="text-xs font-medium text-muted-foreground">Customer reference</p><input disabled={!canDraft} value={customerReference} onChange={(event) => setCustomerReference(event.target.value)} className="mt-1 flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm disabled:opacity-50" placeholder="Customer reference" /></div></div><div><p className="text-xs font-medium text-muted-foreground">Requirement detail</p><Textarea disabled={!canDraft} value={description} onChange={(event) => setDescription(event.target.value)} className="mt-1" placeholder="Requirement detail" /></div><p className="text-sm text-muted-foreground">{disabled && canDraft ? "Draft stays on this page until submission is available. " : ""}{unavailableReason}</p><div className="flex gap-2"><Button disabled={disabled} onClick={() => void submitDraft()}>Submit client requirement</Button><Button variant="outline" disabled={!canDraft} onClick={clearDraft}>Start new draft</Button></div><GuidedRequirementWizardDialog
+  return <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><FileText className="size-4" />Client requirements</CardTitle><CardDescription>{detail}</CardDescription></CardHeader><CardContent className="space-y-4"><div className="flex items-center gap-2 text-sm font-medium"><ShieldAlert className="size-4 text-muted-foreground" />{stateLabel}</div><Button variant="outline" disabled={!canDraft} onClick={() => setWizardOpen(true)}>7-Step Guided Wizard</Button><div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-medium text-muted-foreground">Requirement title</p><input disabled={!canDraft} value={title} onChange={(event) => setTitle(event.target.value)} className="mt-1 flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm disabled:opacity-50" placeholder="Requirement title" /></div><div><p className="text-xs font-medium text-muted-foreground">Customer reference</p><input disabled={!canDraft} value={customerReference} onChange={(event) => setCustomerReference(event.target.value)} className="mt-1 flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm disabled:opacity-50" placeholder="Customer reference" /></div></div><div><p className="text-xs font-medium text-muted-foreground">Requirement detail</p><Textarea disabled={!canDraft} value={description} onChange={(event) => setDescription(event.target.value)} className="mt-1" placeholder="Requirement detail" /></div><p className="text-sm text-muted-foreground">{disabled && canDraft ? "Draft stays on this page until submission is available. " : ""}{unavailableReason}</p><div className="flex gap-2"><Button disabled={disabled} onClick={() => void submitDraft()}>Submit client requirement</Button><Button variant="outline" disabled={!canDraft} onClick={clearDraft}>Start new draft</Button></div>{canDraft && selectedParameters.length > 0 && (
+    <details className="rounded-md border p-3">
+      <summary className="cursor-pointer text-sm font-medium">
+        Selected wizard parameters ({selectedParameters.length})
+      </summary>
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+        {selectedParameters.map(({ id, value }) => (
+          <div key={id} className="contents">
+            <dt className="font-medium">{id}</dt>
+            <dd className="whitespace-pre-wrap break-words">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  )}<GuidedRequirementWizardDialog
     open={canDraft && wizardOpen}
     onOpenChange={setWizardOpen}
     onApplyDraft={(fields) => {
+      setSelectedParameters(fields.selectedParameters);
       setTitle((current) => current.trim() ? current : fields.proposedName ?? "");
       setDescription((current) => current.trim() ? current : fields.requirementSummary);
     }}
