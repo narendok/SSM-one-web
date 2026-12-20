@@ -98,7 +98,6 @@ function EnquiriesPage() {
       />
       <EnquiryDetail
         enquiry={sales.data?.enquiries.find((item) => item.id === selectedEnquiryId) ?? null}
-        departments={sales.data?.departments ?? []}
         linkedOpportunity={
           sales.data?.opportunities.find((opportunity) => opportunity.enquiry_id === selectedEnquiryId) ??
           null
