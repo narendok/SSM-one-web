@@ -8,6 +8,7 @@ export const clientRequirementIntakeSchema = z.object({
   requestKey: z.string().uuid(),
   title: boundedText(240),
   description: boundedText(12_000),
+  guidedParameters: z.array(z.object({ id: z.string().regex(/^INT-\d{4}$/), value: boundedText(2000) })).max(1000).optional(),
   customerReference: z.string().trim().max(240).nullable(),
 });
 

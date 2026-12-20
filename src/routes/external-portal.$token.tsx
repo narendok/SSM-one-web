@@ -59,7 +59,7 @@ function ClientRequirementCard({ access, unavailableReason }: { access: { state:
     const [opportunityId] = opportunityIds;
     const [customerId] = customerIds;
     requestKey.current = clientRequirementRequestKey(requestKey.current);
-    try { await submit({ data: { opportunityId, customerId, requestKey: requestKey.current, title, customerReference: customerReference || null, description } }); toast.success("Client requirement submitted"); clearDraft(); }
+    try { await submit({ data: { opportunityId, customerId, requestKey: requestKey.current, title, customerReference: customerReference || null, description, guidedParameters: selectedParameters } }); toast.success("Client requirement submitted"); clearDraft(); }
     catch (error: any) { toast.error(error?.message ?? "Could not submit the requirement."); }
   };
   const canDraft = access.state === "ACTIVE";
