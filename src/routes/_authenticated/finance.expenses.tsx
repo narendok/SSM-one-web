@@ -32,6 +32,9 @@ export const Route = createFileRoute("/_authenticated/finance/expenses")({
 
 function ExpensesPage() {
   const [open, setOpen] = useState(false);
+  const [from, setFrom] = useState("");
+  const [through, setThrough] = useState("");
+  const invalidRange = Boolean(from && through && from > through);
   const qc = useQueryClient();
   const {
     data: expenses = [],
@@ -39,14 +42,22 @@ function ExpensesPage() {
     isError,
     refetch,
   } = useQuery({
-    queryKey: ["quick_expenses"],
+    queryKey: ["quick_expenses", from, through],
+    enabled: !invalidRange,
     queryFn: async () => {
-      const { data, error } = await supabase
+      let query = supabase
         .from("quick_expenses")
         .select(
           "id,expense_number,category,description,amount,currency,status,is_rd,created_at,finance_reviewed_at",
         )
         .order("created_at", { ascending: false });
+      if (from) query = query.gte("created_at", new Date(`${from}T00:00:00`).toISOString());
+      if (through) {
+        const nextDay = new Date(`${through}T00:00:00`);
+        nextDay.setDate(nextDay.getDate() + 1);
+        query = query.lt("created_at", nextDay.toISOString());
+      }
+      const { data, error } = await query;
       if (error) throw error;
       return data;
     },
@@ -64,6 +75,37 @@ function ExpensesPage() {
           <Plus className="h-4 w-4" /> New expense
         </Button>
       </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="space-y-1">
+          <Label htmlFor="expense-from">Created from</Label>
+          <Input
+            id="expense-from"
+            type="date"
+            value={from}
+            onChange={(event) => setFrom(event.target.value)}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="expense-through">Created through</Label>
+          <Input
+            id="expense-through"
+            type="date"
+            value={through}
+            onChange={(event) => setThrough(event.target.value)}
+          />
+        </div>
+        {(from || through) && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              setFrom("");
+              setThrough("");
+            }}
+          >
+            Clear dates
+          </Button>
+        )}
+      </div>
       <Card className="overflow-x-auto">
         <Table>
           <TableHeader>
@@ -79,7 +121,13 @@ function ExpensesPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {isPending || isError ? (
+            {invalidRange ? (
+              <TableRow>
+                <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
+                  The through date must be on or after the from date.
+                </TableCell>
+              </TableRow>
+            ) : isPending || isError ? (
               <TableRow>
                 <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
                   {isPending ? (
@@ -97,7 +145,9 @@ function ExpensesPage() {
             ) : expenses.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
-                  No expense requests yet
+                  {from || through
+                    ? "No expense requests in this date range."
+                    : "No expense requests yet"}
                 </TableCell>
               </TableRow>
             ) : (
