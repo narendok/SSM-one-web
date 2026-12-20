@@ -10,6 +10,7 @@ import {
   savePhase9Record,
 } from "@/lib/phase9.functions";
 import { useAuth } from "@/hooks/useAuth";
+import { Link } from "@tanstack/react-router";
 import { PermissionGate } from "@/components/PermissionGate";
 import { phase9WritePermissions, type Phase9Table } from "@/lib/phase9-permissions";
 import { Card } from "@/components/ui/card";
@@ -190,7 +191,14 @@ export function Phase9ListPage({
                 <TableRow key={String(record.id)} className={record.id === savedComplaintId ? "bg-primary/5" : undefined}>
                   {config.columns.map((column) => (
                     <TableCell key={column.key}>
-                      {column.key === "dispatch_number" || column.key === "shipped_serial"
+                      {column.key === "dispatch_number" && typeof record.dispatch_id === "string" &&
+                        typeof record.dispatch_number === "string" && record.dispatch_number !== "Unavailable"
+                        ? <PermissionGate permission="production.view" fallback={record.dispatch_number}>
+                          <Link className="text-primary hover:underline" to="/production/dispatch" search={{ shipment: record.dispatch_id }}>
+                            {record.dispatch_number}
+                          </Link>
+                        </PermissionGate>
+                        : column.key === "dispatch_number" || column.key === "shipped_serial"
                         ? String(record[column.key] ?? "—")
                         : String(record[column.key] ?? "—").replaceAll("_", " ")}
                     </TableCell>

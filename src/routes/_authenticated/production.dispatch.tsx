@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { z } from "zod";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Package, Send, Truck } from "lucide-react";
@@ -37,7 +38,10 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 export const Route = createFileRoute("/_authenticated/production/dispatch")({
-  component: DispatchPage,
+  validateSearch: (search: Record<string, unknown>) => ({
+    shipment: z.string().uuid().optional().catch(undefined).parse(search.shipment),
+  }),
+  component: () => <PermissionGate permission="production.view"><DispatchPage /></PermissionGate>,
   head: () => ({
     meta: [
       { title: "Production dispatch — SSM One" },
@@ -54,6 +58,7 @@ export const Route = createFileRoute("/_authenticated/production/dispatch")({
 });
 const sb = supabase as any;
 function DispatchPage() {
+  const { shipment } = Route.useSearch();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [savedDispatchId, setSavedDispatchId] = useState<string | null>(null);
@@ -63,14 +68,16 @@ function DispatchPage() {
     isError,
     refetch,
   } = useQuery({
-    queryKey: ["production_dispatches"],
+    queryKey: ["production_dispatches", shipment ?? "all"],
     queryFn: async () => {
-      const { data, error } = await sb
+      let query = sb
         .from("production_dispatches")
         .select(
           "*, customer:customers(name), units:production_dispatch_units(production_unit:production_units(serial_number))",
         )
         .order("created_at", { ascending: false });
+      if (shipment) query = query.eq("id", shipment);
+      const { data, error } = await query;
       if (error) throw error;
       return data as any[];
     },
@@ -90,6 +97,7 @@ function DispatchPage() {
           Create dispatch
         </Button>
       </div>
+      {shipment && <Button asChild variant="link" className="px-0"><Link to="/production/dispatch" search={{ shipment: undefined }}>Show all dispatches</Link></Button>}
       <div className="grid gap-3 sm:grid-cols-3">
         <Metric
           icon={<Truck />}
@@ -149,7 +157,7 @@ function DispatchPage() {
             ) : dispatches.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
-                  No production dispatches yet.
+                  {shipment ? "This production dispatch is unavailable." : "No production dispatches yet."}
                 </TableCell>
               </TableRow>
             ) : (
