@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Search, ShoppingCart, PackageCheck, IndianRupee, AlarmClock } from "lucide-react";
+import { Plus, Search, ShoppingCart, PackageCheck, Banknote, AlarmClock } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import { PODetailView } from "@/components/procurement/PODetailView";
 import { CreateGRNDialog } from "@/components/procurement/CreateGRNDialog";
 import {
   fetchPurchaseOrders,
-  inr,
+  formatPoAmount,
   isOverdue,
   PO_STATUSES,
   poPendingQty,
@@ -52,7 +52,12 @@ function OrdersPage() {
   const stats = useMemo(() => {
     const open = orders.filter((o) => o.status === "DRAFT" || o.status === "SENT" || o.status === "PARTIALLY_RECEIVED");
     const pendingInward = orders.filter((o) => o.status === "SENT" || o.status === "PARTIALLY_RECEIVED");
-    const value = open.reduce((s, o) => s + Number(o.total_amount ?? 0), 0);
+    const values = new Map<string, number>();
+    for (const order of open) {
+      values.set(order.currency, (values.get(order.currency) ?? 0) + Number(order.total_amount ?? 0));
+    }
+    const value = Array.from(values).sort(([a], [b]) => a.localeCompare(b))
+      .map(([currency, amount]) => formatPoAmount(amount, currency)).join(" · ");
     const overdue = orders.filter(isOverdue);
     return { open: open.length, pendingInward: pendingInward.length, value, overdue: overdue.length };
   }, [orders]);
@@ -84,7 +89,7 @@ function OrdersPage() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard icon={<ShoppingCart className="h-4 w-4" />} label="Open POs" value={isLoading || isError ? "—" : String(stats.open)} />
         <StatCard icon={<PackageCheck className="h-4 w-4" />} label="Pending inwarding" value={isLoading || isError ? "—" : String(stats.pendingInward)} />
-        <StatCard icon={<IndianRupee className="h-4 w-4" />} label="Open PO value" value={isLoading || isError ? "—" : inr(stats.value)} />
+        <StatCard icon={<Banknote className="h-4 w-4" />} label="Open PO value" value={isLoading || isError ? "—" : (stats.value || "—")} />
         <StatCard icon={<AlarmClock className="h-4 w-4" />} label="Overdue deliveries" value={isLoading || isError ? "—" : String(stats.overdue)} danger={!isError && stats.overdue > 0} />
       </div>
 
@@ -134,7 +139,7 @@ function OrdersPage() {
                 <TableCell><Badge variant={statusVariant(o.status)}>{statusLabel(o.status)}</Badge></TableCell>
                 <TableCell className="text-right">{o.items?.length ?? 0}</TableCell>
                 <TableCell className="text-right">{poPendingQty(o) || "—"}</TableCell>
-                <TableCell className="text-right">{inr(o.total_amount)}</TableCell>
+                <TableCell className="text-right">{formatPoAmount(o.total_amount, o.currency)}</TableCell>
                 <TableCell className={isOverdue(o) ? "text-destructive font-medium" : ""}>{o.expected_delivery_date ?? "—"}</TableCell>
                 <TableCell className="text-muted-foreground">{new Date(o.created_at).toLocaleDateString("en-IN")}</TableCell>
               </TableRow>
