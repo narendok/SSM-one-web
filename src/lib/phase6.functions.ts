@@ -159,6 +159,11 @@ export const savePhase6Record = createServerFn({ method: "POST" })
         if (vendorId && vendorId !== order.vendor_id) throw new Error("The vendor must match the purchase order.");
         vendorId = order.vendor_id;
         currency = order.currency;
+      } else {
+        if (typeof vendorId !== "string" || !vendorId) throw new Error("Select an active vendor.");
+        const { data: vendor, error: vendorError } = await context.supabase.from("vendors")
+          .select("id").eq("id", vendorId).eq("is_active", true).maybeSingle();
+        if (vendorError || !vendor) throw new Error("Select an accessible active vendor.");
       }
       payload = { vendor_id: vendorId, po_id: po_id || null, ...(currency ? { currency } : {}), milestone_type: milestone_type.trim(), amount, due_date, notes, requested_by: context.userId };
     }

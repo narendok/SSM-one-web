@@ -276,6 +276,16 @@ function OperationalDialog({
       return data ?? [];
     },
   });
+  const vendors = useQuery({
+    queryKey: ["payment-milestone-vendors", actorId],
+    enabled: open && paymentMilestone && !values.po_id,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("vendors").select("id,name")
+        .eq("is_active", true).order("name");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
   const selectedOrder = orders.data?.find((order) => order.id === values.po_id);
   const mutation = useMutation({
     mutationFn: () =>
@@ -308,7 +318,19 @@ function OperationalDialog({
           {config.inputs.map((input) => (
             <div className="grid gap-2" key={input.key}>
               <Label htmlFor={`operational-${input.key}`}>{input.label}</Label>
-              {paymentMilestone && input.key === "po_id" ? (
+              {paymentMilestone && input.key === "vendor_id" && !values.po_id ? (
+                <>
+                  <select id="operational-vendor_id" className="h-9 rounded-md border bg-background px-3 text-sm"
+                    value={values.vendor_id ?? ""} disabled={!vendors.isSuccess || mutation.isPending}
+                    onChange={(event) => setValues((current) => ({ ...current, vendor_id: event.target.value }))}>
+                    <option value="">Select a vendor</option>
+                    {vendors.data?.map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.name}</option>)}
+                  </select>
+                  {vendors.isPending && <p role="status">Loading vendors…</p>}
+                  {vendors.isError && <p role="alert">Vendors could not be loaded. <Button variant="link" onClick={() => void vendors.refetch()}>Retry vendors</Button></p>}
+                  {vendors.isSuccess && vendors.data.length === 0 && <p>No active vendors are available.</p>}
+                </>
+              ) : paymentMilestone && input.key === "po_id" ? (
                 <>
                   <Select
                     value={values.po_id || "none"}
@@ -388,7 +410,7 @@ function OperationalDialog({
           <Button
             disabled={
               mutation.isPending ||
-              (paymentMilestone && Boolean(values.po_id) && (!orders.isSuccess || !selectedOrder))
+              (paymentMilestone && (values.po_id ? !orders.isSuccess || !selectedOrder : !vendors.isSuccess || !vendors.data?.some((vendor) => vendor.id === values.vendor_id)))
             }
             onClick={() => mutation.mutate()}
           >

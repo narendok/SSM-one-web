@@ -55,7 +55,7 @@ function PaymentMilestonesPage() {
             { key: "status", label: "Status" },
           ],
           inputs: [
-            { key: "vendor_id", label: "Vendor ID" },
+            { key: "vendor_id", label: "Vendor" },
             { key: "po_id", label: "Purchase order (optional)" },
             { key: "milestone_type", label: "Milestone type" },
             { key: "amount", label: "Amount (GST-exclusive)", type: "number" },
