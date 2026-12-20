@@ -37,18 +37,26 @@ function IncomingQualityPage({ grn }: { grn?: string }) {
       return data ?? [];
     },
   });
+  async function refreshDisposition() {
+    try {
+      await Promise.all(
+        ["incoming_inspections", "inventory_lots", "inventory_lots_summary", "assign_held_lots", "assignable_parts"]
+          .map((key) => qc.invalidateQueries({ queryKey: [key] }, { throwOnError: true })),
+      );
+    } catch {
+      toast.error("Decision saved, but related records could not be refreshed.", {
+        action: { label: "Retry refresh", onClick: () => void refreshDisposition() },
+      });
+    }
+  }
+
   const mutation = useMutation({
     mutationFn: (input: { id: string; status: "HOLD" | "ACCEPTED" | "REJECTED"; findings: string | null }) =>
       updateIncomingInspection({ data: input }),
     onSuccess: async (_, { id }) => {
       setFindings((previous) => ({ ...previous, [id]: "" }));
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ["incoming_inspections"] }),
-        qc.invalidateQueries({ queryKey: ["inventory_lots"] }),
-        qc.invalidateQueries({ queryKey: ["inventory_lots_summary"] }),
-        qc.invalidateQueries({ queryKey: ["assign_held_lots"] }),
-      ]);
       toast.success("Inspection decision recorded");
+      await refreshDisposition();
     },
     onError: (error: Error) => {
       void qc.invalidateQueries({ queryKey: ["incoming_inspections"] });
