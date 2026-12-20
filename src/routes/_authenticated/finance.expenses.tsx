@@ -87,7 +87,7 @@ function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: 
   });
   const managerRoute = useQuery({
     queryKey: ["expense-manager-route", actorId, expenseId],
-    enabled: Boolean(expenseId && data?.expenses.length),
+    enabled: Boolean(expenseId && !isError && data?.expenses.length === 1),
     queryFn: async () => {
       type ManagerRoute = { manager_name: string | null; route_status: string };
       const client = supabase as unknown as {
@@ -128,13 +128,13 @@ function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: 
           <Link to="/finance/expenses" search={{ expense: undefined }}>Show all expense requests</Link>
         </Button>
       )}
-      {expenseId && expenses.length === 1 && (
+      {expenseId && !isError && expenses.length === 1 && (
         <div className="text-sm text-muted-foreground">
           {managerRoute.isPending && <p>Checking reporting manager…</p>}
           {managerRoute.isError && <p role="alert">Reporting manager could not be verified.{" "}
             <Button type="button" variant="link" onClick={() => void managerRoute.refetch()}>Retry</Button>
           </p>}
-          {managerRoute.data && (
+          {!managerRoute.isError && managerRoute.data && (
             <p>Reporting manager{" "}
               {managerRoute.data.route_status === "ASSIGNED"
                 ? managerRoute.data.manager_name || "Assigned"
@@ -146,8 +146,8 @@ function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: 
         </div>
       )}
       {!expenseId && <ExpenseReviewQueue actorId={actorId} />}
-      {expenseId && expenses.length === 1 && <ExpenseReview expenseId={expenseId} actorId={actorId} />}
-      {expenseId && expenses.length === 1 && <ExpenseSettlement expenseId={expenseId} actorId={actorId} /> }
+      {expenseId && !isError && expenses.length === 1 && <ExpenseReview expenseId={expenseId} actorId={actorId} />}
+      {expenseId && !isError && expenses.length === 1 && <ExpenseSettlement expenseId={expenseId} actorId={actorId} /> }
       {!expenseId && <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
           <Label htmlFor="expense-from">Created from</Label>
