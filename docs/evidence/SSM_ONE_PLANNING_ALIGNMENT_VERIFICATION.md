@@ -88,3 +88,7 @@ Sales can load and edit the commercial revision for a selected requirement. Cust
 ### Sales feasibility handover from the saved specification
 
 The opportunity's existing feasibility dialog now submits the current saved Master Specification and verified enquiry revision to the atomic handover. It confirms the requirement, reviewer assignments and notification receipt before showing success. The control stays unavailable when the authenticated capability or pending receipt grant is absent. The pending activation retains the existing receipt-scope checks. Disposable PostgreSQL verified the protected readback and differentiated Sales from a technical caller. Fifty-nine focused application tests passed with two skipped and the local build passed. Hosted caller acceptance and activation remain pending.
+
+### Assigned feasibility responses in Tasks
+
+A technical reviewer can open their own current revision-bound Sales review in Tasks and record the verdict, findings, assumptions and risks. The application uses the installed response writer and the exact receipt to confirm the save. The reviewer queue itself is pending SQL. Disposable PostgreSQL verified that a Sales user without the assignment sees no review, an assigned engineering caller sees the pinned review, and the response and audit receipt can be read back after save. Forty-three focused tests passed with two skipped and the local build passed. Hosted activation and signed-in acceptance remain pending.

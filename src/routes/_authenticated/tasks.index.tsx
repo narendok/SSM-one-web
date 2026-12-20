@@ -1,3 +1,4 @@
+import { MyFeasibilityReviews } from "@/components/sales/MyFeasibilityReviews";
 import { MyDirectPilotReviews } from "@/components/sales/MyDirectPilotReviews";
 import { useAuth } from "@/hooks/useAuth";
 import { createFileRoute } from "@tanstack/react-router";
@@ -43,6 +44,7 @@ function TasksPage() {
           move work between stages.
         </p>
       </div>
+      {user && <MyFeasibilityReviews key={user.id} actorId={user.id} />}
       {user && <MyDirectPilotReviews key={user.id} actorId={user.id} />}
       <TaskBoard />
     </div>
