@@ -2,6 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PermissionGate } from "@/components/PermissionGate";
 import { OperationalListPage } from "@/components/phase6/OperationalListPage";
 export const Route = createFileRoute("/_authenticated/finance/payment-plans")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    status: ["APPROVED", "BLOCKED", "PAID", "CANCELLED"].includes(String(search.status))
+      ? String(search.status)
+      : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Payment milestones — SSM One" },
@@ -15,7 +20,13 @@ export const Route = createFileRoute("/_authenticated/finance/payment-plans")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  component: () => (
+  component: PaymentMilestonesPage,
+});
+
+function PaymentMilestonesPage() {
+  const { status } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  return (
     <PermissionGate
       permission="finance.view"
       fallback={
@@ -25,6 +36,10 @@ export const Route = createFileRoute("/_authenticated/finance/payment-plans")({
       }
     >
       <OperationalListPage
+        status={status}
+        onStatusChange={(value) =>
+          void navigate({ search: { status: value || undefined }, replace: true })
+        }
         config={{
           title: "Payment milestones",
           description:
@@ -59,5 +74,5 @@ export const Route = createFileRoute("/_authenticated/finance/payment-plans")({
         }}
       />
     </PermissionGate>
-  ),
-});
+  );
+}

@@ -28,6 +28,7 @@ export function departmentAccessLabel(label: string) {
 }
 
 export type DashboardMetric = {
+  paymentStatus?: "APPROVED" | "BLOCKED";
   label: string;
   value: number | null;
   detail: string;
@@ -371,8 +372,8 @@ export async function fetchDepartmentDashboard(department: DashboardDepartment):
     return {
       metrics: [
         { label: "Expense requests", value: expenseRequests, detail: "Requests visible in the expense register" },
-        { label: "Blocked milestones", value: blockedMilestones, detail: "Payment milestones in blocked status", tone: blockedMilestones ? "attention" : "default" },
-        { label: "Approved milestones", value: approvedMilestones, detail: "Payment milestones marked approved" },
+        { label: "Blocked milestones", paymentStatus: "BLOCKED", value: blockedMilestones, detail: "Payment milestones in blocked status", tone: blockedMilestones ? "attention" : "default" },
+        { label: "Approved milestones", paymentStatus: "APPROVED", value: approvedMilestones, detail: "Payment milestones marked approved" },
       ],
       actions: [
         { label: "Expense requests", detail: "Open the scoped expense register.", to: "/finance/expenses" },

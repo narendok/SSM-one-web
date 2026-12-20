@@ -45,7 +45,15 @@ export type OperationalConfig = {
     decisions: { value: string; label: string; tone?: "default" | "outline" | "destructive" }[];
   };
 };
-export function OperationalListPage({ config }: { config: OperationalConfig }) {
+export function OperationalListPage({
+  config,
+  status,
+  onStatusChange,
+}: {
+  config: OperationalConfig;
+  status?: string;
+  onStatusChange?: (value: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<Record<string, unknown> | null>(null);
   const queryClient = useQueryClient();
@@ -55,15 +63,17 @@ export function OperationalListPage({ config }: { config: OperationalConfig }) {
     isError,
     refetch,
   } = useQuery({
-    queryKey: [config.table],
+    queryKey: [config.table, status],
     queryFn: async () => {
       if (config.table === "payment_milestones") {
-        const { data, error } = await supabase
+        let query = supabase
           .from("payment_milestones")
           .select(
             "id,vendor_id,po_id,milestone_type,amount,currency,due_date,status,purchase_order:purchase_orders!payment_milestones_po_id_fkey(po_number),vendor:vendors!payment_milestones_vendor_id_fkey(name)",
           )
           .order("created_at", { ascending: false });
+        if (status) query = query.eq("status", status);
+        const { data, error } = await query;
         if (error) throw error;
         return (data ?? []).map((record): Record<string, unknown> => ({
           ...record,
@@ -100,6 +110,26 @@ export function OperationalListPage({ config }: { config: OperationalConfig }) {
           </Button>
         </PermissionGate>
       </div>
+      {config.table === "payment_milestones" && onStatusChange && (
+        <div className="max-w-xs space-y-1">
+          <Label htmlFor="milestone-status">Milestone status</Label>
+          <Select
+            value={status || "all"}
+            onValueChange={(value) => onStatusChange(value === "all" ? "" : value)}
+          >
+            <SelectTrigger id="milestone-status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All statuses</SelectItem>
+              <SelectItem value="APPROVED">Approved</SelectItem>
+              <SelectItem value="BLOCKED">Blocked</SelectItem>
+              <SelectItem value="PAID">Paid</SelectItem>
+              <SelectItem value="CANCELLED">Cancelled</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      )}
       <Card className="overflow-x-auto">
         <Table>
           <TableHeader>
