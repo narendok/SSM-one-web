@@ -1,14 +1,16 @@
 /** @vitest-environment jsdom */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { ProjectAnalysisSummary } from "./ProjectAnalysisSummary";
 import type { Project } from "@/lib/projects";
 const reads = vi.hoisted(() => ({ tasks: vi.fn(), departments: vi.fn() }));
 vi.mock("@/lib/tasks", async importOriginal => ({ ...await importOriginal<typeof import("@/lib/tasks")>(), fetchTasks: reads.tasks, fetchCanonicalDepartments: reads.departments }));
 vi.mock("./ProjectOperationalTabs", () => ({ ProjectRequirementContext: () => <p>Linked baseline context</p> }));
+vi.mock("./ProjectApprovedBaseline", () => ({ ProjectApprovedBaseline: () => <p>Approved internal source</p> }));
 const project = { id: "project-one", project_stage: "PILOT", health_status: "GREEN", priority: "medium", requirement_baseline_id: null } as Project;
-function mount(record = project) { return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ProjectAnalysisSummary project={record} /></QueryClientProvider>); }
+function mount(record = project) { return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ProjectAnalysisSummary project={record} actorId="project-owner" /></QueryClientProvider>); }
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 it("groups by canonical department and preserves the same task identity and review status", async () => {
   reads.departments.mockResolvedValue([{ id: "dep-1", name: "Hardware" }, { id: "dep-2", name: "Software" }]);
@@ -48,4 +50,16 @@ it.each(["javascript:alert(1)", "data:text/html,test", "https://user:password@ex
   expect(screen.queryByRole("link", { name: "Open design reference" })).toBeNull();
   expect(screen.getByText("Design reference unavailable")).toBeTruthy();
   expect(screen.getByText(/Revision not recorded/)).toBeTruthy();
+});
+
+it("keeps the internal approved source and handover out of client preview", async () => {
+  reads.departments.mockResolvedValue([]);
+  reads.tasks.mockResolvedValue([]);
+  const user = userEvent.setup();
+  mount({ ...project, requirement_baseline_id: "baseline-one" });
+  expect(screen.getByText("Approved internal source")).toBeTruthy();
+  expect(screen.getByText("Linked baseline context")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Client preview" }));
+  expect(screen.queryByText("Approved internal source")).toBeNull();
+  expect(screen.queryByText("Linked baseline context")).toBeNull();
 });

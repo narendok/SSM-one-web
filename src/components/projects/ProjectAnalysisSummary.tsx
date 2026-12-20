@@ -1,3 +1,4 @@
+import { ProjectApprovedBaseline } from "./ProjectApprovedBaseline";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -103,7 +104,7 @@ const defaultDepartmentProfiles = [
   },
 ];
 
-export function ProjectAnalysisSummary({ project }: { project: Project }) {
+export function ProjectAnalysisSummary({ project, actorId }: { project: Project; actorId?: string }) {
   const [viewMode, setViewMode] = useState<"internal" | "client">("internal");
   const [diagramMode, setDiagramMode] = useState<"concept" | "diagram">("concept");
   const [taskDeptFilter, setTaskDeptFilter] = useState("all");
@@ -211,7 +212,14 @@ export function ProjectAnalysisSummary({ project }: { project: Project }) {
       )}
 
       {/* Linked baseline context */}
-      <ProjectRequirementContext projectId={project.id} baselineId={project.requirement_baseline_id} />
+      {viewMode === "internal" && (
+        <>
+          <ProjectRequirementContext projectId={project.id} baselineId={project.requirement_baseline_id} />
+          {actorId && project.requirement_baseline_id && (
+            <ProjectApprovedBaseline projectId={project.id} actorId={actorId} />
+          )}
+        </>
+      )}
 
       {/* Recorded project context */}
       <Card className="flex flex-wrap items-center justify-between gap-2 p-3" aria-label="Recorded project context">

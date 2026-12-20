@@ -64,7 +64,7 @@ function ProjectDetailPage() {
   const { projectId } = Route.useParams();
   const { tab } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const { role } = useAuth();
+  const { role, user } = useAuth();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [activeTab, setActiveTab] = useState(tab === "analysis" ? "overview" : (tab ?? "overview"));
@@ -177,7 +177,7 @@ function ProjectDetailPage() {
         </TabsList>
 
         <TabsContent value="overview" className="pt-4 space-y-5">
-          <ProjectAnalysisSummary project={project} />
+          <ProjectAnalysisSummary project={project} actorId={user?.id} />
           <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <SnapshotCard
               icon={GitPullRequest}
