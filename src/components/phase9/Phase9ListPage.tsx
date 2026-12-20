@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { savePhase9Record } from "@/lib/phase9.functions";
+import { useAuth } from "@/hooks/useAuth";
 import { PermissionGate } from "@/components/PermissionGate";
 import { phase9WritePermissions, type Phase9Table } from "@/lib/phase9-permissions";
 import { Card } from "@/components/ui/card";
@@ -169,7 +170,22 @@ function CreateDialog({
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
 }) {
+  const { user } = useAuth();
   const [values, setValues] = useState<Record<string, string>>({});
+  const isComplaint = config.table === "customer_complaints";
+  const dispatches = useQuery({
+    queryKey: ["complaint-dispatches", user?.id],
+    enabled: Boolean(open && isComplaint && user),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("production_dispatches")
+        .select("id,dispatch_number")
+        .eq("status", "DISPATCHED")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
   const mutation = useMutation({
     mutationFn: () => {
       const payload = Object.fromEntries(
@@ -196,12 +212,48 @@ function CreateDialog({
         <div className="grid gap-4 py-2">
           {config.inputs.map((input) => (
             <div className="grid gap-2" key={input.key}>
-              <Label>
+              <Label htmlFor={`phase9-${input.key}`}>
                 {input.label}
                 {input.required ? " *" : ""}
               </Label>
-              {input.type === "textarea" ? (
+              {isComplaint && input.key === "dispatch_id" ? (
+                <>
+                  <Select
+                    value={values.dispatch_id || "none"}
+                    onValueChange={(value) =>
+                      setValues((current) => ({
+                        ...current,
+                        dispatch_id: value === "none" ? "" : value,
+                      }))
+                    }
+                  >
+                    <SelectTrigger id="phase9-dispatch_id" disabled={!dispatches.isSuccess}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No dispatch</SelectItem>
+                      {dispatches.data?.map((dispatch) => (
+                        <SelectItem key={dispatch.id} value={dispatch.id}>
+                          {dispatch.dispatch_number}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {dispatches.isPending && (
+                    <p className="text-sm text-muted-foreground">Loading completed dispatches…</p>
+                  )}
+                  {dispatches.isError && (
+                    <p className="text-sm text-muted-foreground">
+                      Dispatches could not be loaded.{" "}
+                      <Button variant="link" onClick={() => void dispatches.refetch()}>
+                        Retry
+                      </Button>
+                    </p>
+                  )}
+                </>
+              ) : input.type === "textarea" ? (
                 <Textarea
+                  id={`phase9-${input.key}`}
                   value={values[input.key] ?? ""}
                   onChange={(e) => setValues({ ...values, [input.key]: e.target.value })}
                 />
@@ -210,7 +262,7 @@ function CreateDialog({
                   value={values[input.key] ?? ""}
                   onValueChange={(value) => setValues({ ...values, [input.key]: value })}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id={`phase9-${input.key}`}>
                     <SelectValue placeholder={`Select ${input.label.toLowerCase()}`} />
                   </SelectTrigger>
                   <SelectContent>
@@ -223,6 +275,7 @@ function CreateDialog({
                 </Select>
               ) : (
                 <Input
+                  id={`phase9-${input.key}`}
                   type={input.type ?? "text"}
                   value={values[input.key] ?? ""}
                   onChange={(e) => setValues({ ...values, [input.key]: e.target.value })}
@@ -237,7 +290,12 @@ function CreateDialog({
           </Button>
           <Button
             disabled={
-              mutation.isPending || config.inputs.some((i) => i.required && !values[i.key]?.trim())
+              mutation.isPending ||
+              config.inputs.some((i) => i.required && !values[i.key]?.trim()) ||
+              (isComplaint &&
+                Boolean(values.dispatch_id) &&
+                (!dispatches.isSuccess ||
+                  !dispatches.data.some((item) => item.id === values.dispatch_id)))
             }
             onClick={() => mutation.mutate()}
           >
