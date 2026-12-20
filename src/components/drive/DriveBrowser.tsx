@@ -616,7 +616,7 @@ export function DriveBrowser({ projectId = null, departmentId = null, initialNod
         onOpenChange={(o) => !o && setRevisionsFor(null)}
         onChanged={refresh}
       />}
-      <ShareNodeDialog node={shareFor} onOpenChange={(o) => !o && setShareFor(null)} />
+      {shareFor && <ShareNodeDialog key={shareFor.id} node={shareFor} onOpenChange={(o) => !o && setShareFor(null)} />}
        </>}
     </div>
   );
