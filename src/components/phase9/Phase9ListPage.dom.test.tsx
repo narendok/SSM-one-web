@@ -17,6 +17,7 @@ const mock = vi.hoisted(() => ({
   eolApproved: false,
   save: vi.fn(),
   dispatchById: vi.fn(),
+  shippedUnits: vi.fn(),
 }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "service-reviewer" } }) }));
 vi.mock("@/components/PermissionGate", () => ({
@@ -49,6 +50,8 @@ vi.mock("@/integrations/supabase/client", () => ({
           }),
         }),
       }),
+    } : table === "production_dispatch_units" ? {
+      select: () => ({ eq: mock.shippedUnits }),
     } : ({
       select: () => ({
         eq: (field: string, status: string) => ({
@@ -212,6 +215,17 @@ it("records receipt, starts analysis and requires disposition before closing a r
 
 it("prefills the verified dispatch in a new service complaint", async () => {
   mock.save.mockResolvedValue({ id: "complaint" });
+  mock.shippedUnits.mockResolvedValue({
+    data: [{
+      production_unit_id: "unit-1",
+      unit: {
+        serial_number: "SER-1",
+        firmware_reference: "FW-R1",
+        work_order: { work_order_number: "WO-1" },
+      },
+    }],
+    error: null,
+  });
   const close = vi.fn();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -221,7 +235,10 @@ it("prefills the verified dispatch in a new service complaint", async () => {
           ...config,
           table: "customer_complaints",
           columns: [],
-          inputs: [{ key: "dispatch_id", label: "Dispatch (optional)" }],
+          inputs: [
+            { key: "dispatch_id", label: "Dispatch (optional)" },
+            { key: "production_unit_id", label: "Shipped unit" },
+          ],
         }}
         dispatchHandoffId="dispatch-1"
         onDispatchHandoffClosed={close}
@@ -232,9 +249,22 @@ it("prefills the verified dispatch in a new service complaint", async () => {
   expect(mock.dispatchById).toHaveBeenCalledWith("status", "DISPATCHED", "id", "dispatch-1");
   expect(screen.getByText("AWB-001")).toBeTruthy();
   expect(screen.getByText("2026-09-23")).toBeTruthy();
+  const unit = screen.getByRole("combobox", { name: "Shipped unit" });
+  await waitFor(() => expect(unit.hasAttribute("disabled")).toBe(false));
+  expect(mock.shippedUnits).toHaveBeenCalledWith("dispatch_id", "dispatch-1");
+  const scrollIntoView = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  try {
+    fireEvent.keyDown(unit, { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: "SER-1" }));
+  } finally {
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+  }
+  expect(screen.getByText("WO-1")).toBeTruthy();
+  expect(screen.getByText("FW-R1")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(mock.save).toHaveBeenCalledWith({
-    data: { table: "customer_complaints", payload: { dispatch_id: "dispatch-1" } },
+    data: { table: "customer_complaints", payload: { dispatch_id: "dispatch-1", production_unit_id: "unit-1" } },
   }));
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
 });
