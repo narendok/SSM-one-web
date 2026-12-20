@@ -92,13 +92,15 @@ function DispatchPage() {
             Dispatch only packaged units with an approved finished-goods release.
           </p>
         </div>
-        <Button onClick={() => setOpen(true)}>
-          <Send />
-          Create dispatch
-        </Button>
+        {!shipment && <PermissionGate permission="production.approve">
+          <Button onClick={() => setOpen(true)}>
+            <Send />
+            Create dispatch
+          </Button>
+        </PermissionGate>}
       </div>
       {shipment && <Button asChild variant="link" className="px-0"><Link to="/production/dispatch" search={{ shipment: undefined }}>Show all dispatches</Link></Button>}
-      <div className="grid gap-3 sm:grid-cols-3">
+      {!shipment && <div className="grid gap-3 sm:grid-cols-3">
         <Metric
           icon={<Truck />}
           label="Dispatched"
@@ -111,7 +113,7 @@ function DispatchPage() {
         <Metric
           icon={<Package />}
           label="Drafts"
-          value={dispatches.filter((item) => item.status === "DRAFT").length}
+          value={isPending || isError ? null : dispatches.filter((item) => item.status === "DRAFT").length}
         />
         <Metric
           icon={<Send />}
@@ -124,7 +126,7 @@ function DispatchPage() {
                   .reduce((sum, item) => sum + (item.units?.length ?? 0), 0)
           }
         />
-      </div>
+      </div>}
       <Card className="overflow-x-auto">
         <Table>
           <TableHeader>
@@ -202,7 +204,7 @@ function DispatchPage() {
             : "Dispatch saved. Its reference will appear once the register refreshes."}
         </p>
       )}
-      {open && (
+      {open && !shipment && (
         <CreateDispatch
           open={open}
           onClose={() => setOpen(false)}
