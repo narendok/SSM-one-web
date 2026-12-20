@@ -1,3 +1,4 @@
+import { lotStockBucket } from "@/lib/inventory";
 import { useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search, Package, Repeat2, AlertTriangle, XCircle, CheckCircle2, ArrowUpDown, Box, Factory, FolderTree, MapPin, FolderKanban, Activity, X, Layers, Cpu, ShieldCheck } from "lucide-react";
@@ -126,9 +127,7 @@ export function InventoryView({ categorySlug, title, subtitle }: Props) {
         if (!item.component_id) continue;
         const curr = map.get(item.component_id) ?? { released: 0, held: 0, rejected: 0 };
         const qty = Number(item.quantity_available ?? 0);
-        if (item.quality_status === "HOLD") curr.held += qty;
-        else if (item.quality_status === "REJECTED" || item.quality_status === "QUARANTINED") curr.rejected += qty;
-        else curr.released += qty;
+        curr[lotStockBucket(item.quality_status)] += qty;
         map.set(item.component_id, curr);
       }
       return map;

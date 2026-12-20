@@ -94,7 +94,13 @@ export interface WireHarnessSpecs {
   cross_tags?: ("Electrical" | "Mechanical")[];
 }
 
-export type LotQualityStatus = "AVAILABLE" | "HOLD" | "REJECTED" | "QUARANTINED";
+export type LotQualityStatus = "AVAILABLE" | "HOLD" | "QUALITY_HOLD" | "REJECTED" | "QUARANTINED";
+
+export function lotStockBucket(status: string | null): "released" | "held" | "rejected" {
+  if (status === "AVAILABLE") return "released";
+  if (status === "REJECTED" || status === "QUARANTINED") return "rejected";
+  return "held";
+}
 
 export interface ComponentStockBreakdown {
   totalQuantity: number;

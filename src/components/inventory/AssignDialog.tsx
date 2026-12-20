@@ -1,3 +1,4 @@
+import { lotStockBucket } from "@/lib/inventory";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -71,11 +72,11 @@ export function AssignDialog({ open, onOpenChange, components, onSaved }: Props)
       const { data, error } = await (supabase as any)
         .from("inventory_lots")
         .select("component_id, location_id, quality_status, quantity_available")
-        .in("component_id", partIds)
-        .in("quality_status", ["HOLD", "REJECTED", "QUARANTINED"]);
+        .in("component_id", partIds);
       if (error) return new Map();
       const map = new Map<string, number>();
       for (const item of (data ?? [])) {
+        if (lotStockBucket(item.quality_status) === "released") continue;
         const key = `${item.component_id}::${item.location_id ?? "none"}`;
         map.set(key, (map.get(key) ?? 0) + Number(item.quantity_available ?? 0));
       }

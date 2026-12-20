@@ -46,6 +46,7 @@ function IncomingQualityPage({ grn }: { grn?: string }) {
         qc.invalidateQueries({ queryKey: ["incoming_inspections"] }),
         qc.invalidateQueries({ queryKey: ["inventory_lots"] }),
         qc.invalidateQueries({ queryKey: ["inventory_lots_summary"] }),
+        qc.invalidateQueries({ queryKey: ["assign_held_lots"] }),
       ]);
       toast.success("Inspection decision recorded");
     },
