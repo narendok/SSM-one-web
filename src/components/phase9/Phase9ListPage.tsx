@@ -67,6 +67,7 @@ export function Phase9ListPage({
   onDispatchHandoffClosed?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [savedComplaintId, setSavedComplaintId] = useState<string | null>(null);
   const [warrantyClaim, setWarrantyClaim] = useState<WarrantyReviewClaim | null>(null);
   const [activeReturn, setActiveReturn] = useState<ReturnReviewRecord | null>(null);
   const isReturnRegister = config.table === "customer_returns";
@@ -139,6 +140,7 @@ export function Phase9ListPage({
       return data as Record<string, unknown>[];
     },
   });
+  const savedComplaintCode = data.find((record) => record.id === savedComplaintId)?.complaint_code;
   return (
     <section className="space-y-5 p-4 md:p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -185,7 +187,7 @@ export function Phase9ListPage({
               </TableRow>
             ) : data.length ? (
               data.map((record) => (
-                <TableRow key={String(record.id)}>
+                <TableRow key={String(record.id)} className={record.id === savedComplaintId ? "bg-primary/5" : undefined}>
                   {config.columns.map((column) => (
                     <TableCell key={column.key}>
                       {column.key === "dispatch_number" || column.key === "shipped_serial"
@@ -291,6 +293,13 @@ export function Phase9ListPage({
             onSaved={() => void queryClient.invalidateQueries({ queryKey: [config.table] })}
           />
         )}
+        {savedComplaintId && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {savedComplaintCode
+              ? `Complaint ${String(savedComplaintCode)} registered.`
+              : "Complaint saved. Its reference will appear once the register refreshes."}
+          </p>
+        )}
         <CreateDialog
           key={dispatchHandoffId ?? config.table}
           config={config}
@@ -300,7 +309,10 @@ export function Phase9ListPage({
             setOpen(next);
             if (!next && dispatchHandoffId) onDispatchHandoffClosed?.();
           }}
-          onSaved={() => queryClient.invalidateQueries({ queryKey: [config.table] })}
+          onSaved={(id) => {
+            if (config.table === "customer_complaints") setSavedComplaintId(id);
+            void queryClient.invalidateQueries({ queryKey: [config.table] });
+          }}
         />
       </PermissionGate>
     </section>
@@ -317,7 +329,7 @@ function CreateDialog({
   initialDispatchId?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSaved: () => void;
+  onSaved: (id: string) => void;
 }) {
   const { user } = useAuth();
   const [values, setValues] = useState<Record<string, string>>((): Record<string, string> => initialDispatchId ? { dispatch_id: initialDispatchId } : {});
@@ -397,10 +409,10 @@ function CreateDialog({
       );
       return savePhase9Record({ data: { table: config.table, payload } });
     },
-    onSuccess: () => {
+    onSuccess: (record) => {
       toast.success("Record saved");
       setValues({});
-      onSaved();
+      onSaved(record.id);
       onOpenChange(false);
     },
     onError: (error: Error) => toast.error(error.message),
