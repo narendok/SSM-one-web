@@ -33,3 +33,14 @@ Two integration gaps remain in the local wizard: applying a draft remounts the p
 The guided intake and proposal-row review are synced through c572eed. The proposal catalogue currently exposes SOR and Contract Review. PRS and DVP&R previews already exist, with explicit R&D or Production responsibility rules. The current project document resolver deliberately reports unavailable until the accepted assigned-person backend contract can establish access.
 
 The Planning baseline requires early PRS and DVP review drafts from the same selected scope, before client sign-off and project start. This needs an authorized pre-project source and responsibility path. Acceptance must show both draft types rendered against the same immutable specification revision, the client reviewing the exact row set, and the resulting sign-off staying bound to that revision when a newer draft exists. DVP results and evidence remain a separate later state.
+
+### Follow-on implementation checkpoint
+
+Source synced through f5435ac. The latest production build passed in the isolated checkout.
+
+- Sales proposal drafts retain guided parameter rows with the Master Specification revision and carry them through amendments. The external review register displays a descriptive revision reference and confirms response writes. The exact signed revision and pre-project PRS/DVP authorization remain open.
+- Finance now has date, classification and status filters, pagination and page subtotals on expense requests. Payment milestones link to visible purchase orders, inherit their currency and open from dashboard status counts. PO print and email use saved order notes and currency. Structured approved terms, posted ledger totals and signed-in approval remain open.
+- Vault provides internal portal links, unavailable-file feedback, external link confirmation and per-file sharing defaults. The generic upload path verifies archived history and the expected current version. Atomic backend revision, approved-client exact-revision sharing and scoped Operations Lead bulk actions remain open.
+- Account-switch behavior for the Finance register passed a local DOM test with a warm cache. Local preview responded on Login, Finance, Sales and Dashboard routes. Browser automation failed during startup, so this checkpoint has no signed-in browser acceptance.
+
+Full local regression at this checkpoint passed all 110 files with 792 tests passed and 2 skipped using two workers.
