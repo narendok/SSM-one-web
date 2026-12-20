@@ -738,6 +738,7 @@ DECLARE
   v_actor_id uuid := auth.uid(); v_requirement public.customer_requirements%ROWTYPE;
   v_revision public.customer_requirement_revisions%ROWTYPE; v_master_version public.master_specification_versions%ROWTYPE;
   v_commercial public.sales_commercial_records%ROWTYPE; v_prior public.sales_baseline_approval_requests%ROWTYPE;
+  v_client_signoff jsonb;
   v_baseline public.requirement_baselines%ROWTYPE; v_payload_canonical jsonb; v_payload_hash text;
   v_master_version_id uuid; v_source_opportunity_id uuid; v_source_customer_id uuid; v_source_version_number integer;
   v_workstreams jsonb; v_required_department_ids uuid[]; v_review_count integer; v_unresolved_conditions integer;
@@ -772,8 +773,27 @@ BEGIN
   WHERE review.source_revision_id = v_revision.id
   ORDER BY review.id
   FOR UPDATE;
-  SELECT version.* INTO v_master_version FROM public.master_specification_versions version JOIN public.master_specifications specification ON specification.id = version.specification_id WHERE version.id = v_master_version_id AND version.version_number = v_source_version_number AND specification.opportunity_id = v_requirement.opportunity_id AND specification.customer_id = v_requirement.customer_id FOR KEY SHARE;
-  IF NOT FOUND THEN RAISE EXCEPTION 'Pinned Master Specification version is unavailable for the immutable requirement revision'; END IF;
+  SELECT version.* INTO v_master_version FROM public.master_specification_versions version JOIN public.master_specifications specification ON specification.id = version.specification_id WHERE version.id = v_master_version_id AND version.version_number = v_source_version_number AND specification.opportunity_id = v_requirement.opportunity_id AND specification.customer_id = v_requirement.customer_id AND specification.current_version = version.version_number AND specification.status NOT IN ('archived', 'superseded') FOR SHARE OF specification;
+  IF NOT FOUND THEN RAISE EXCEPTION 'The pinned Master Specification must still be current before baseline approval'; END IF;
+  -- Sign-off is captured on the issued version. A new draft requires its own
+  -- client decision. Historical sign-offs remain available for existing baselines.
+  SELECT jsonb_build_object(
+    'review_id', signoff.id,
+    'contact_id', signoff.contact_id,
+    'signed_by', signoff.signed_by,
+    'signed_at', signoff.signed_at
+  ) INTO v_client_signoff
+  FROM public.sales_client_baseline_reviews signoff
+  WHERE signoff.specification_version_id = v_master_version.id
+    AND signoff.opportunity_id = v_requirement.opportunity_id
+    AND signoff.customer_id = v_requirement.customer_id
+    AND signoff.signed_at IS NOT NULL
+    AND signoff.signed_by = signoff.recipient_user_id
+  ORDER BY signoff.signed_at, signoff.id
+  LIMIT 1;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Client sign-off is required for the exact Master Specification revision';
+  END IF;
   v_workstreams := v_revision.requirement_data #> '{source,applicable_workstreams}';
   IF jsonb_typeof(v_workstreams) IS DISTINCT FROM 'array' OR jsonb_array_length(v_workstreams) = 0 OR EXISTS (SELECT 1 FROM jsonb_array_elements(v_workstreams) AS workstream(value) WHERE jsonb_typeof(workstream.value) <> 'string' OR trim(both '"' FROM workstream.value::text) NOT IN ('HARDWARE', 'FIRMWARE', 'MECHANICAL', 'TEST', 'MANUFACTURING')) THEN RAISE EXCEPTION 'Master Specification workstreams are missing, null, non-string, unknown, or incomplete; applicability is TBC'; END IF;
   SELECT array_agg(department.id ORDER BY department.id) INTO v_required_department_ids FROM public.departments department WHERE department.code = ANY(ARRAY(SELECT jsonb_array_elements_text(v_workstreams)));
@@ -788,10 +808,10 @@ BEGIN
   IF NOT FOUND OR v_commercial.status IS DISTINCT FROM 'customer_authorized' OR v_commercial.customer_authorized_at IS NULL OR NULLIF(btrim(coalesce(v_commercial.authorization_reference, '')), '') IS NULL THEN RAISE EXCEPTION 'Verified customer commercial authorization is required before baseline approval'; END IF;
   INSERT INTO public.requirement_baselines (requirement_id, baseline_number, revision_number, requirement_snapshot, commercial_snapshot, status, approved_by) VALUES (
     v_requirement.id, NULL, v_revision.revision_number,
-    jsonb_build_object('requirement_id', v_requirement.id, 'requirement_number', v_requirement.requirement_number, 'title', v_requirement.title, 'source_revision_id', v_revision.id, 'source_revision_number', v_revision.revision_number, 'requirement_data', v_revision.requirement_data, 'master_specification_version_id', v_master_version.id, 'master_specification_version_number', v_master_version.version_number, 'applicable_workstreams', v_workstreams, 'feasibility_reviews', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', review.id, 'department_id', review.department_id, 'reviewer_user_id', review.reviewer_user_id, 'status', review.status, 'findings', review.findings, 'assumptions', review.assumptions, 'risks', review.risks, 'reviewed_at', review.reviewed_at, 'source_revision_id', review.source_revision_id, 'master_specification_version_id', review.master_specification_version_id) ORDER BY review.department_id), '[]'::jsonb) FROM public.requirement_feasibility_reviews review WHERE review.source_revision_id = v_revision.id AND review.department_id = ANY(v_required_department_ids))),
+    jsonb_build_object('requirement_id', v_requirement.id, 'requirement_number', v_requirement.requirement_number, 'title', v_requirement.title, 'source_revision_id', v_revision.id, 'source_revision_number', v_revision.revision_number, 'requirement_data', v_revision.requirement_data, 'master_specification_version_id', v_master_version.id, 'master_specification_version_number', v_master_version.version_number, 'applicable_workstreams', v_workstreams, 'client_signoff', v_client_signoff, 'feasibility_reviews', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', review.id, 'department_id', review.department_id, 'reviewer_user_id', review.reviewer_user_id, 'status', review.status, 'findings', review.findings, 'assumptions', review.assumptions, 'risks', review.risks, 'reviewed_at', review.reviewed_at, 'source_revision_id', review.source_revision_id, 'master_specification_version_id', review.master_specification_version_id) ORDER BY review.department_id), '[]'::jsonb) FROM public.requirement_feasibility_reviews review WHERE review.source_revision_id = v_revision.id AND review.department_id = ANY(v_required_department_ids))),
     jsonb_build_object('id', v_commercial.id, 'requirement_id', v_commercial.requirement_id, 'quotation_reference', v_commercial.quotation_reference, 'currency', v_commercial.currency, 'quoted_amount', v_commercial.quoted_amount, 'status', v_commercial.status, 'customer_authorized_at', v_commercial.customer_authorized_at, 'authorization_reference', v_commercial.authorization_reference, 'notes', v_commercial.notes), 'active', v_actor_id
   ) RETURNING * INTO v_baseline;
-  INSERT INTO public.activity_log (actor_user_id, module_key, entity_type, entity_id, action, summary, after_data) VALUES (v_actor_id, 'sales', 'requirement_baseline', v_baseline.id, 'approved', 'Approved immutable requirement baseline.', jsonb_build_object('requirement_id', v_requirement.id, 'source_revision_id', v_revision.id, 'source_revision_number', v_revision.revision_number, 'master_specification_version_id', v_master_version.id, 'master_specification_version_number', v_master_version.version_number, 'commercial_record_id', v_commercial.id, 'request_key', p_request_key, 'baseline_number', v_baseline.baseline_number));
+  INSERT INTO public.activity_log (actor_user_id, module_key, entity_type, entity_id, action, summary, after_data) VALUES (v_actor_id, 'sales', 'requirement_baseline', v_baseline.id, 'approved', 'Approved immutable requirement baseline.', jsonb_build_object('requirement_id', v_requirement.id, 'source_revision_id', v_revision.id, 'source_revision_number', v_revision.revision_number, 'master_specification_version_id', v_master_version.id, 'master_specification_version_number', v_master_version.version_number, 'commercial_record_id', v_commercial.id, 'client_signoff', v_client_signoff, 'request_key', p_request_key, 'baseline_number', v_baseline.baseline_number));
   INSERT INTO public.sales_baseline_approval_requests (request_key, requested_by, requirement_id, source_revision_id, master_specification_version_id, payload_hash, payload_canonical, baseline_id) VALUES (p_request_key, v_actor_id, v_requirement.id, v_revision.id, v_master_version.id, v_payload_hash, v_payload_canonical, v_baseline.id);
   RETURN v_baseline.id;
 END;
@@ -923,6 +943,17 @@ BEGIN
     AND baseline.requirement_snapshot #>> '{master_specification_version_id}' = v_receipt.master_specification_version_id::text
     AND baseline.requirement_snapshot #>> '{master_specification_version_number}' = v_master_version.version_number::text
     AND baseline.requirement_snapshot -> 'requirement_data' = v_revision.requirement_data
+    AND EXISTS (
+      SELECT 1 FROM public.sales_client_baseline_reviews signoff
+      WHERE signoff.specification_version_id = v_master_version.id
+        AND signoff.opportunity_id = v_requirement.opportunity_id
+        AND signoff.customer_id = v_requirement.customer_id
+        AND signoff.signed_at IS NOT NULL
+        AND baseline.requirement_snapshot #>> '{client_signoff,review_id}' = signoff.id::text
+        AND baseline.requirement_snapshot #>> '{client_signoff,contact_id}' = signoff.contact_id::text
+        AND baseline.requirement_snapshot #>> '{client_signoff,signed_by}' = signoff.signed_by::text
+        AND (baseline.requirement_snapshot #>> '{client_signoff,signed_at}')::timestamptz = signoff.signed_at
+    )
     AND baseline.requirement_snapshot -> 'applicable_workstreams' = v_master_version.specification_data -> 'workstreams'
     AND baseline.commercial_snapshot #>> '{requirement_id}' = v_receipt.requirement_id::text
     AND baseline.commercial_snapshot #>> '{id}' IS NOT NULL
@@ -982,6 +1013,7 @@ BEGIN
     AND audit.after_data #>> '{master_specification_version_id}' = v_receipt.master_specification_version_id::text
     AND audit.after_data #>> '{master_specification_version_number}' = v_master_version.version_number::text
     AND audit.after_data #>> '{commercial_record_id}' = v_baseline.commercial_snapshot #>> '{id}'
+    AND audit.after_data->'client_signoff' = v_baseline.requirement_snapshot->'client_signoff'
     AND audit.after_data #>> '{request_key}' = v_receipt.request_key::text;
   IF v_audit_count <> 1 THEN
     RAISE EXCEPTION 'Positive scoped baseline receipt graph is unavailable or incomplete';

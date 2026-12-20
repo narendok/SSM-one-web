@@ -56,3 +56,7 @@ The pending SQL package issues a recipient-bound review of the current Master Sp
 ### Sales issuance and Client Portal sign-off
 
 Sales Customer Inputs can issue the current saved specification revision to an eligible client contact and show its sign-off status. The Client Portal displays the server-frozen scope in PRS/DVP views and requires explicit confirmation before sending the review and revision IDs together. The controls depend on the pending authenticated RPC definitions. Local PostgreSQL acceptance covered scoped recipient discovery, and the client DOM regression covered explicit confirmation and exact-revision submission. Hosted signed-in acceptance, final baseline locking and Project Start remain pending.
+
+### Signed baseline approval
+
+The pending baseline approval transaction now requires the client sign-off for the current pinned Master Specification revision in addition to feasibility and commercial authorization. It preserves the sign-off in the approved baseline and audit record. The sign-off package must be installed before activating baseline approval. The disposable PostgreSQL test exercised unsigned denial, superseded-source denial, signed approval, replay, and historical receipt verification. This remains local fixture evidence. Application approval activation, hosted caller acceptance, and the separate Project Start transaction are pending.
