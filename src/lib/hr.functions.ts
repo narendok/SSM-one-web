@@ -160,7 +160,43 @@ export const submitPublicJobApplication = createServerFn({ method: "POST" }).inp
 
 export const getPublicApplicationStatus = createServerFn({ method: "GET" }).inputValidator((data) => publicApplicationStatusSchema.parse(data)).handler(async ({ data }) => { const { supabaseAdmin: sb } = await import("@/integrations/supabase/client.server"); const { data: result, error } = await sb.rpc("get_public_application_status", { _status_token: data.statusToken }); if (error) throw new Error("Could not check the application status."); const application = Array.isArray(result) ? result[0] : null; return application ? { roleTitle: application.role_title, stage: application.stage, status: application.status, submittedAt: application.submitted_at } : null; });
 
-export const updateApplicationPipeline = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator((data) => applicationPipelineSchema.parse(data)).handler(async ({ data, context }) => { const sb = context.supabase as any; await requireRecruitment(sb, context.userId); const { data: application, error } = await sb.from("hr_applications").update({ stage: data.stage, status: data.status }).eq("id", data.applicationId).select("id,candidate:hr_candidates(full_name)").single(); if (error || !application) throw new Error(error?.message ?? "Could not update the candidate stage."); await logActivity(sb, context.userId, "job_application", application.id, "pipeline_updated", `Updated candidate stage to ${data.stage}`, { stage: data.stage, status: data.status }); return { id: application.id }; });
+export const updateApplicationPipeline = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data) => applicationPipelineSchema.parse(data))
+  .handler(async ({ data, context }) => {
+    const sb = context.supabase;
+    await requireRecruitment(sb, context.userId);
+    const terminal = ["hired", "rejected", "withdrawn"];
+    if (terminal.includes(data.stage) ? data.status !== data.stage : terminal.includes(data.status)) {
+      throw new Error("Candidate stage and status must agree.");
+    }
+
+    const { data: current, error: readError } = await sb.from("hr_applications")
+      .select("id,stage,status").eq("id", data.applicationId).maybeSingle();
+    if (readError || !current) throw new Error("Could not load the current candidate stage.");
+    if (current.stage === data.stage && current.status === data.status) return { id: current.id };
+    if (terminal.includes(current.stage) || terminal.includes(current.status)) {
+      throw new Error("A completed candidate decision cannot be changed from the pipeline.");
+    }
+    if (data.stage === "hired") {
+      const { data: offer, error: offerError } = await sb.from("hr_offers")
+        .select("id,status").eq("application_id", current.id).maybeSingle();
+      if (offerError || offer?.status !== "accepted") {
+        throw new Error("Record the candidate's accepted offer before marking them hired.");
+      }
+    }
+
+    const { data: application, error } = await sb.from("hr_applications")
+      .update({ stage: data.stage, status: data.status })
+      .eq("id", current.id).eq("stage", current.stage).eq("status", current.status)
+      .select("id,stage,status").maybeSingle();
+    if (error || !application || application.stage !== data.stage || application.status !== data.status) {
+      throw new Error("Candidate stage could not be confirmed. Refresh the pipeline before retrying.");
+    }
+    await logActivity(sb, context.userId, "job_application", application.id, "pipeline_updated",
+      "Updated candidate stage", { stage: data.stage, status: data.status });
+    return { id: application.id };
+  });
 
 export const getCandidateResumeUrl = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator((data) => candidateResumeSchema.parse(data)).handler(async ({ data, context }) => { const sb = context.supabase as any; await requireRecruitment(sb, context.userId); const { data: candidate, error } = await sb.from("hr_candidates").select("resume_storage_path").eq("id", data.candidateId).maybeSingle(); if (error || !candidate?.resume_storage_path) throw new Error("No resume is available for this candidate."); const { supabaseAdmin } = await import("@/integrations/supabase/client.server"); const { data: signed, error: signedError } = await supabaseAdmin.storage.from("project-drive").createSignedUrl(candidate.resume_storage_path, 60); if (signedError || !signed?.signedUrl) throw new Error("Could not prepare the resume for viewing."); return { url: signed.signedUrl }; });
 

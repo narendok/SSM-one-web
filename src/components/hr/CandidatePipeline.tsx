@@ -95,9 +95,9 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
                     <TableCell>{application.posting?.title ?? "—"}</TableCell>
                     <TableCell>{new Date(application.submitted_at).toLocaleDateString()}</TableCell>
                     <TableCell>
-                      <Select value={application.stage} onValueChange={(stage) => void changeStage(application, stage)} disabled={updatingId === application.id}>
+                      <Select value={application.stage} onValueChange={(stage) => void changeStage(application, stage)} disabled={updatingId === application.id || TERMINAL_STATUSES.has(application.status) || TERMINAL_STATUSES.has(application.stage)}>
                         <SelectTrigger className="w-[144px]"><SelectValue /></SelectTrigger>
-                        <SelectContent>{STAGES.map((stage) => <SelectItem key={stage} value={stage}>{displayLabel(stage)}</SelectItem>)}</SelectContent>
+                        <SelectContent>{STAGES.map((stage) => <SelectItem key={stage} value={stage} disabled={stage === "hired" && offer?.status !== "accepted"}>{displayLabel(stage)}</SelectItem>)}</SelectContent>
                       </Select>
                     </TableCell>
                     <TableCell><Badge variant={application.status === "active" ? "secondary" : "outline"}>{displayLabel(application.status)}</Badge></TableCell>
