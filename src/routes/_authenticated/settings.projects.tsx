@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/hooks/useAuth";
-import { fetchProjects, type Project } from "@/lib/projects";
+import type { Project } from "@/lib/projects";
 import { SettingsNav } from "@/components/SettingsNav";
 
 export const Route = createFileRoute("/_authenticated/settings/projects")({
@@ -24,9 +24,19 @@ const sb = supabase as any;
 
 function ProjectsSettings() {
   const qc = useQueryClient();
-  const { role, employeeStatus, loading } = useAuth();
+  const { user, role, employeeStatus, loading } = useAuth();
   const isAdmin = !loading && role === "admin" && employeeStatus !== "SUSPENDED" && employeeStatus !== "EXITED";
-  const { data: projects = [], isLoading, isError, refetch } = useQuery({ queryKey: ["projects"], queryFn: fetchProjects });
+  const [statusFilter, setStatusFilter] = useState("all");
+  const { data: projects = [], isLoading, isError, refetch } = useQuery({
+    queryKey: ["projects", "settings", user?.id],
+    enabled: Boolean(user?.id),
+    queryFn: async () => {
+      const { data, error } = await supabase.from("projects").select("*").order("status").order("name");
+      if (error) throw error;
+      return (data ?? []) as Project[];
+    },
+  });
+  const visibleProjects = statusFilter === "all" ? projects : projects.filter((project) => project.status === statusFilter);
   const [editing, setEditing] = useState<Project | null>(null);
   const [creating, setCreating] = useState(false);
 
@@ -66,11 +76,19 @@ function ProjectsSettings() {
         <p className="text-xs text-muted-foreground">Read-only — only admins can edit projects.</p>
       )}
 
-      {isLoading ? <p role="status" className="text-muted-foreground">Loading…</p> : isError ? <p role="alert">Projects could not be loaded. <Button variant="link" onClick={() => void refetch()}>Retry projects</Button></p> : projects.length === 0 ? (
-        <Card className="p-8 text-center text-muted-foreground">No projects yet.</Card>
+      <label className="block max-w-xs space-y-1 text-sm font-medium">
+        <span>Project status</span>
+        <select className="h-9 w-full rounded-md border bg-background px-3" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+          <option value="all">All projects</option>
+          <option value="active">Active</option>
+          <option value="archived">Archived</option>
+        </select>
+      </label>
+      {isLoading ? <p role="status" className="text-muted-foreground">Loading…</p> : isError ? <p role="alert">Projects could not be loaded. <Button variant="link" onClick={() => void refetch()}>Retry projects</Button></p> : visibleProjects.length === 0 ? (
+        <Card className="p-8 text-center text-muted-foreground">{projects.length ? "No projects match this status." : "No projects yet."}</Card>
       ) : (
         <div className="space-y-2">
-          {projects.map((p) => (
+          {visibleProjects.map((p) => (
             <Card key={p.id} className="p-3 flex items-center gap-3">
               <span className="w-3 h-10 rounded-sm flex-shrink-0" style={{ background: p.color }} />
               <div className="flex-1 min-w-0">
