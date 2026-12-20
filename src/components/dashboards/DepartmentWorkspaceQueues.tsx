@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { departmentTaskFocus, tasksForDepartment, type DashboardDepartment } from "@/lib/department-dashboard";
 import { OPEN_TASK_STATUSES, fetchTasks } from "@/lib/tasks";
+import { useAuth } from "@/hooks/useAuth";
 import { Badge } from "@/components/ui/badge";
 
 const sb = supabase as any;
@@ -20,12 +21,14 @@ type QueueItem = {
 };
 
 function useDepartmentQueues(department: DashboardDepartment) {
+  const { user } = useAuth();
   const tasks = useQuery({
-    queryKey: ["department_workspace_tasks", department],
+    queryKey: ["department_workspace_tasks", department, user?.id],
     queryFn: () => fetchTasks(),
+    enabled: Boolean(user?.id),
   });
   const purchaseRequests = useQuery({
-    queryKey: ["department_workspace_purchase_requests", department],
+    queryKey: ["department_workspace_purchase_requests", department, user?.id],
     queryFn: async () => {
       const { data, error } = await sb
         .from("purchase_requests")
@@ -36,10 +39,10 @@ function useDepartmentQueues(department: DashboardDepartment) {
       if (error) throw error;
       return data ?? [];
     },
-    enabled: department === "procurement",
+    enabled: Boolean(user?.id) && department === "procurement",
   });
   const gates = useQuery({
-    queryKey: ["department_workspace_gates", department],
+    queryKey: ["department_workspace_gates", department, user?.id],
     queryFn: async () => {
       const { data, error } = await sb
         .from("project_stage_gates")
@@ -50,7 +53,7 @@ function useDepartmentQueues(department: DashboardDepartment) {
       if (error) throw error;
       return data ?? [];
     },
-    enabled: department === "rnd" || department === "production" || department === "operations",
+    enabled: Boolean(user?.id) && (department === "rnd" || department === "production" || department === "operations"),
   });
 
   const departmentTasks = useMemo(() => {
@@ -75,16 +78,16 @@ function useDepartmentQueues(department: DashboardDepartment) {
   ], [gates.data, purchaseRequests.data]);
 
   return {
-    tasks: departmentTasks,
+    taskQuery: tasks,
+    approvalQuery: department === "procurement" ? purchaseRequests : gates,
     todayPriorities: departmentTaskFocus(departmentTasks, "today"),
     overdueTasks: departmentTaskFocus(departmentTasks, "overdue"),
     approvals,
-    isLoading: tasks.isLoading || purchaseRequests.isLoading || gates.isLoading,
   };
 }
 
 export function DepartmentWorkspaceQueues({ department }: { department: DashboardDepartment }) {
-  const { tasks, todayPriorities, overdueTasks, approvals, isLoading } = useDepartmentQueues(department);
+  const { taskQuery, approvalQuery, todayPriorities, overdueTasks, approvals } = useDepartmentQueues(department);
 
   return (
     <div className="grid gap-4 xl:grid-cols-[1.2fr_0.8fr]">
@@ -94,7 +97,8 @@ export function DepartmentWorkspaceQueues({ department }: { department: Dashboar
           <CardDescription>Urgent, high-priority, blocked, and due-today work visible to this department.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          {isLoading ? <Loading /> : todayPriorities.length === 0 ? <Empty label="No urgent, blocked, high-priority, or due-today tasks are visible." /> : todayPriorities.slice(0, 5).map((task) => (
+          {taskQuery.isError && <QueueError cached={Boolean(taskQuery.data)} retry={() => void taskQuery.refetch()} />}
+          {taskQuery.isLoading ? <Loading /> : taskQuery.isError && !taskQuery.data ? null : todayPriorities.length === 0 ? <Empty label="No urgent, blocked, high-priority, or due-today tasks are visible." /> : todayPriorities.slice(0, 5).map((task) => (
             <Link key={task.id} to="/tasks" search={{ assignee: undefined, task: task.id }} className="flex flex-col gap-2 border-b pb-3 last:border-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between hover:text-primary">
               <div className="min-w-0"><p className="truncate text-sm font-medium">{task.title}</p><p className="mt-1 text-xs text-muted-foreground">{task.assigneeName ?? "Unassigned"}{task.projectCode ? ` · ${task.projectCode}` : ""}{task.dueDate ? ` · Due ${task.dueDate}` : " · No due date"}</p></div>
               <div className="flex shrink-0 flex-wrap gap-1"><PriorityBadge priority={task.priority} />{task.status === "blocked" && <Badge variant="destructive">Blocked</Badge>}</div>
@@ -110,7 +114,7 @@ export function DepartmentWorkspaceQueues({ department }: { department: Dashboar
           <CardDescription>Open department work that needs recovery.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          {isLoading ? <Loading /> : overdueTasks.length === 0 ? <Empty label="No past-due tasks are visible." /> : overdueTasks.slice(0, 4).map((task) => (
+          {taskQuery.isLoading ? <Loading /> : taskQuery.isError && !taskQuery.data ? <p className="text-sm text-muted-foreground">Past-due tasks are unavailable.</p> : overdueTasks.length === 0 ? <Empty label="No past-due tasks are visible." /> : overdueTasks.slice(0, 4).map((task) => (
             <Link key={task.id} to="/tasks" search={{ assignee: undefined, task: task.id }} className="block border-b pb-3 last:border-0 last:pb-0 hover:text-primary"><p className="text-sm font-medium">{task.title}</p><p className="mt-1 text-xs text-muted-foreground">Due {task.dueDate} · {task.assigneeName ?? "Unassigned"}</p></Link>
           ))}
           <Button asChild variant="outline" className="w-full"><Link to="/tasks" search={{ assignee: undefined, task: undefined }}>Review pending tasks <ExternalLink className="size-4" /></Link></Button>
@@ -123,7 +127,8 @@ export function DepartmentWorkspaceQueues({ department }: { department: Dashboar
           <CardDescription>Review each item in its established controlled workflow.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          {isLoading ? <Loading /> : approvals.length === 0 ? <Empty label="No pending approvals or gates are visible to you." /> : approvals.slice(0, 4).map((item) => (
+          {approvalQuery.isError && <QueueError cached={Boolean(approvalQuery.data)} retry={() => void approvalQuery.refetch()} />}
+          {approvalQuery.isLoading ? <Loading /> : approvalQuery.isError && !approvalQuery.data ? null : approvals.length === 0 ? <Empty label="No pending approvals or gates are visible to you." /> : approvals.slice(0, 4).map((item) => (
             <Link key={item.id} to={item.to} className="block border-b pb-3 last:border-0 last:pb-0 hover:text-primary">
               <p className="text-sm font-medium">{item.label}</p>
               <p className="mt-1 text-xs text-muted-foreground">{item.detail} · {item.status.replaceAll("_", " ")}</p>
@@ -135,6 +140,13 @@ export function DepartmentWorkspaceQueues({ department }: { department: Dashboar
 
     </div>
   );
+}
+
+function QueueError({ cached, retry }: { cached: boolean; retry: () => void }) {
+  return <p role="alert" className="text-sm text-muted-foreground">
+    {cached ? "Queue refresh failed. Showing the last loaded data." : "This queue could not be loaded."}
+    <Button type="button" variant="link" onClick={retry}>Retry</Button>
+  </p>;
 }
 
 function Loading() {
