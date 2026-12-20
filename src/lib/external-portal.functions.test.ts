@@ -15,7 +15,7 @@ vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth:
 const { adminFrom } = vi.hoisted(() => ({ adminFrom: vi.fn() }));
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from: adminFrom } }));
 
-import { acceptExternalInvitation, respondToExternalReview } from "./external-portal.functions";
+import { acceptExternalInvitation, getExternalPortal, respondToExternalReview } from "./external-portal.functions";
 
 function respond(saved: { id: string } | null) {
   const eq = vi.fn().mockReturnThis();
@@ -133,4 +133,24 @@ it("links the verified recipient and stamps invitation acceptance", async () => 
   expect(bindUnassigned).toHaveBeenCalledWith("user_id", null);
   expect(contactUpdate).toHaveBeenCalledWith(expect.objectContaining({ user_id: "account", portal_enabled: true }));
   expect(stamp).toHaveBeenCalledWith("id", "access");
+});
+
+it("reports a failed document read instead of returning an empty workspace", async () => {
+  const rpc = vi.fn();
+  const load = getExternalPortal as unknown as (input: unknown) => Promise<unknown>;
+  const from = (table: string) => {
+    const query = {
+      select: () => query,
+      eq: () => query,
+      maybeSingle: async () => ({ data: { id: "contact" }, error: null }),
+      order: async () => table === "external_share_snapshots"
+        ? { data: null, error: { message: "read failed" } }
+        : { data: [], error: null },
+    };
+    return query;
+  };
+  await expect(load({
+    context: { userId: "client", supabase: { from, rpc } },
+  })).rejects.toThrow("The external workspace could not be loaded");
+  expect(rpc).not.toHaveBeenCalled();
 });

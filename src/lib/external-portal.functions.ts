@@ -45,7 +45,7 @@ export const getExternalPortal = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { data: contact, error } = await context.supabase.from("external_contacts").select("id,full_name,external_party_id,external_parties(display_name)").eq("user_id", context.userId).eq("active", true).eq("portal_enabled", true).maybeSingle();
     if (error || !contact) throw new Error("External portal access is not active.");
-    const [{ data: shares }, { data: transmittals }, { data: reviews }, { data: uploads }, { data: rooms }, { data: portalAccess }] = await Promise.all([
+    const results = await Promise.all([
       context.supabase.from("external_share_snapshots").select("id,snapshot_code,source_entity_type,permission,expires_at,share_mode").order("created_at", { ascending: false }),
       context.supabase.from("external_transmittals").select("id,transmittal_number,purpose,status,due_date").order("created_at", { ascending: false }),
       context.supabase.from("external_review_requests").select("id,request_type,revision_reference,status,due_date,response,updated_at").order("created_at", { ascending: false }),
@@ -53,6 +53,11 @@ export const getExternalPortal = createServerFn({ method: "GET" })
       context.supabase.from("external_data_rooms").select("id,room_code,title,description,expires_at").order("created_at", { ascending: false }),
       context.supabase.from("external_portal_access").select("id,portal_type,access_scope,expires_at,is_active,deactivated_at,invitation_revoked_at").eq("external_contact_id", contact.id).order("created_at", { ascending: false }),
     ]);
+    if (results.some((result) => result.error)) {
+      throw new Error("The external workspace could not be loaded. Try again.");
+    }
+    const [{ data: shares }, { data: transmittals }, { data: reviews },
+      { data: uploads }, { data: rooms }, { data: portalAccess }] = results;
     await context.supabase.rpc("external_log_access", { _entity_type: "external_portal", _entity_id: contact.id, _event_type: "PORTAL_OPENED", _metadata: {} });
     const access = (portalAccess ?? []).find((item: any) => item.portal_type === "CLIENT_REQUIREMENTS");
     const requirementAccess = access ? {
