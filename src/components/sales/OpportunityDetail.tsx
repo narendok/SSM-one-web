@@ -642,6 +642,11 @@ export function OpportunityDetail({
                     </Button>
                   )}
                 </section>
+                {actorId && linkedRequirements
+                  .filter((requirement) => requirement.customer_id === opportunity.customer?.id)
+                  .map((requirement) => (
+                    <SubmittedRequirementRows key={requirement.id} actorId={actorId} requirement={requirement} />
+                  ))}
                 {reviewSource && actorId && version.data && (
                   <SalesBaselineReview
                     key={version.data.id}
@@ -802,5 +807,49 @@ export function OpportunityDetail({
         employees={employees}
       />
     </>
+  );
+}
+
+function SubmittedRequirementRows({ actorId, requirement }: {
+  actorId: string;
+  requirement: CustomerRequirement;
+}) {
+  const [open, setOpen] = useState(false);
+  const revision = useQuery({
+    queryKey: ["sales-client-requirement-rows", actorId, requirement.id, requirement.current_revision],
+    enabled: open,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("customer_requirement_revisions")
+        .select("requirement_data").eq("requirement_id", requirement.id)
+        .eq("revision_number", requirement.current_revision).maybeSingle();
+      if (error) throw error;
+      const payload = data?.requirement_data;
+      if (!payload || typeof payload !== "object" || Array.isArray(payload)) return [];
+      const parsed = masterSpecificationDraftSchema.shape.guidedParameters.safeParse(payload.guidedParameters);
+      return parsed.success ? parsed.data ?? [] : [];
+    },
+  });
+  return (
+    <details className="rounded-md border p-3" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="cursor-pointer font-medium">
+        {requirement.requirement_number} · {requirement.title} · Rev {requirement.current_revision}
+      </summary>
+      {open && revision.isPending && <p role="status">Loading submitted parameters…</p>}
+      {open && revision.isError && (
+        <p role="alert">Submitted parameters could not be loaded.{" "}
+          <Button variant="link" onClick={() => void revision.refetch()}>Retry</Button>
+        </p>
+      )}
+      {revision.isSuccess && (revision.data.length > 0 ? (
+        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+          {revision.data.map(({ id, value }, index) => (
+            <div key={id + "-" + index} className="contents">
+              <dt className="font-medium">{id}</dt>
+              <dd className="whitespace-pre-wrap break-words">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : <p className="mt-2 text-sm text-muted-foreground">No guided parameters are available for this revision.</p>)}
+    </details>
   );
 }
