@@ -1,4 +1,30 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PermissionGate } from "@/components/PermissionGate";
 import { Phase9ListPage } from "@/components/phase9/Phase9ListPage";
-export const Route = createFileRoute("/_authenticated/customer-service/warranty")({ component: () => <PermissionGate permission="customer_service.view"><Phase9ListPage config={{eyebrow:"Customer service",title:"Warranty claims",description:"Review warranty eligibility using linked customer and unit records with human approval.",table:"customer_warranty_claims",columns:[{key:"claim_code",label:"Claim"},{key:"claim_summary",label:"Summary"},{key:"eligibility_status",label:"Eligibility"},{key:"status",label:"Status"}],inputs:[{key:"claim_summary",label:"Claim summary",type:"textarea",required:true},{key:"eligibility_status",label:"Eligibility",required:true,options:[{value:"REVIEW_REQUIRED",label:"Review required"},{value:"IN_WARRANTY",label:"In warranty"},{value:"OUT_OF_WARRANTY",label:"Out of warranty"}]}],createLabel:"Register warranty claim"}} /></PermissionGate> });
+export const Route = createFileRoute("/_authenticated/customer-service/warranty")({
+  component: () => (
+    <PermissionGate permission="customer_service.view">
+      <Phase9ListPage
+        config={{
+          eyebrow: "Customer service",
+          title: "Warranty claims",
+          description:
+            "Review warranty eligibility using linked customer and unit records with human approval.",
+          table: "customer_warranty_claims",
+          columns: [
+            { key: "claim_code", label: "Claim" },
+            { key: "claim_summary", label: "Summary" },
+            { key: "complaint_code", label: "Complaint" },
+            { key: "eligibility_status", label: "Eligibility" },
+            { key: "status", label: "Status" },
+          ],
+          inputs: [
+            { key: "claim_summary", label: "Claim summary", type: "textarea", required: true },
+            { key: "complaint_id", label: "Complaint (optional)" },
+          ],
+          createLabel: "Register warranty claim",
+        }}
+      />
+    </PermissionGate>
+  ),
+});

@@ -29,6 +29,19 @@ export const savePhase9Record = createServerFn({ method: "POST" })
       }
       payload = { title: title.trim(), description: description.trim(), severity, response_due_date, closure_due_date, dispatch_id: typeof dispatch_id === "string" ? dispatch_id.trim() || null : null, customer_id: customerId };
     }
+    if (data.table === "customer_warranty_claims" && !data.id) {
+      const { claim_summary, complaint_id } = payload;
+      if (typeof claim_summary !== "string" || !claim_summary.trim()) throw new Error("Enter a claim summary.");
+      let source: { customer_id: string | null; production_unit_id: string | null } | null = null;
+      if (complaint_id) {
+        if (typeof complaint_id !== "string") throw new Error("Select an accessible complaint.");
+        const { data: complaint, error: readError } = await context.supabase.from("customer_complaints")
+          .select("customer_id,production_unit_id").eq("id", complaint_id).maybeSingle();
+        if (readError || !complaint) throw new Error("Select an accessible complaint.");
+        source = complaint;
+      }
+      payload = { claim_summary: claim_summary.trim(), complaint_id: complaint_id || null, customer_id: source?.customer_id ?? null, production_unit_id: source?.production_unit_id ?? null };
+    }
     const query = data.id
       ? (supabaseAdmin.from(data.table) as any).update(data.payload).eq("id", data.id)
       : (supabaseAdmin.from(data.table) as any).insert({ ...payload, created_by: context.userId });

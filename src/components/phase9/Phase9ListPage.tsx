@@ -76,6 +76,20 @@ export function Phase9ListPage({ config }: { config: Phase9Config }) {
             record.dispatch?.dispatch_number ?? (record.dispatch_id ? "Unavailable" : null),
         }));
       }
+      if (config.table === "customer_warranty_claims") {
+        const { data, error } = await supabase
+          .from("customer_warranty_claims")
+          .select(
+            "id,claim_code,claim_summary,complaint_id,eligibility_status,status,complaint:customer_complaints!customer_warranty_claims_complaint_id_fkey(complaint_code)",
+          )
+          .order("created_at", { ascending: false });
+        if (error) throw error;
+        return (data ?? []).map((claim): Record<string, unknown> => ({
+          ...claim,
+          complaint_code:
+            claim.complaint?.complaint_code ?? (claim.complaint_id ? "Unavailable" : null),
+        }));
+      }
       const { data, error } = await sb
         .from(config.table)
         .select(["id", ...config.columns.map((column) => column.key)].join(","))
@@ -186,6 +200,18 @@ function CreateDialog({
       return data ?? [];
     },
   });
+  const complaints = useQuery({
+    queryKey: ["warranty-complaints", user?.id],
+    enabled: Boolean(open && config.table === "customer_warranty_claims" && user),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("customer_complaints")
+        .select("id,complaint_code,title")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
   const mutation = useMutation({
     mutationFn: () => {
       const payload = Object.fromEntries(
@@ -216,7 +242,42 @@ function CreateDialog({
                 {input.label}
                 {input.required ? " *" : ""}
               </Label>
-              {isComplaint && input.key === "dispatch_id" ? (
+              {config.table === "customer_warranty_claims" && input.key === "complaint_id" ? (
+                <>
+                  <Select
+                    value={values.complaint_id || "none"}
+                    onValueChange={(value) =>
+                      setValues((current) => ({
+                        ...current,
+                        complaint_id: value === "none" ? "" : value,
+                      }))
+                    }
+                  >
+                    <SelectTrigger id="phase9-complaint_id" disabled={!complaints.isSuccess}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No complaint</SelectItem>
+                      {complaints.data?.map((complaint) => (
+                        <SelectItem key={complaint.id} value={complaint.id}>
+                          {complaint.complaint_code} · {complaint.title}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {complaints.isError && (
+                    <p role="alert" className="text-sm text-muted-foreground">
+                      Complaints could not be loaded.{" "}
+                      <Button variant="link" onClick={() => void complaints.refetch()}>
+                        Retry
+                      </Button>
+                    </p>
+                  )}
+                  <p className="text-sm text-muted-foreground">
+                    New claims start in Review required.
+                  </p>
+                </>
+              ) : isComplaint && input.key === "dispatch_id" ? (
                 <>
                   <Select
                     value={values.dispatch_id || "none"}
