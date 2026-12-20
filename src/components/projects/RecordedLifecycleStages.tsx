@@ -1,3 +1,6 @@
+import { ProjectStageWorkActions } from "./ProjectStageWorkActions";
+import { readProjectStageWorkAvailability } from "@/lib/project-stage-work.functions";
+import { useServerFn } from "@tanstack/react-start";
 import { ProjectStageDraft } from "./ProjectStageDraft";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +19,13 @@ export function RecordedLifecycleStages({
   actorId: string;
   departmentId?: string | null;
 }) {
+  const readAvailability = useServerFn(readProjectStageWorkAvailability);
+  const availability = useQuery({
+    queryKey: ["project-stage-work-availability", actorId, projectId],
+    queryFn: () => readAvailability({ data: { projectId } }),
+    refetchOnMount: "always",
+    retry: false,
+  });
   const stages = useQuery({
     queryKey: ["recorded-lifecycle-stages", actorId, projectId],
     retry: false,
@@ -24,7 +34,7 @@ export function RecordedLifecycleStages({
       const { data, error } = await supabase
         .from("project_process_stage_records")
         .select(
-          "id,status,completed_at,lifecycle_template_version,predecessor_record_id,owner_employee_id,reviewer_employee_id,stage:company_process_stages(stage_code,title,sort_order),owner:employees!project_process_stage_records_owner_employee_id_fkey(display_name),reviewer:employees!project_process_stage_records_reviewer_employee_id_fkey(display_name)",
+          "id,status,updated_at,completed_at,lifecycle_template_version,predecessor_record_id,owner_employee_id,reviewer_employee_id,stage:company_process_stages(stage_code,title,sort_order),owner:employees!project_process_stage_records_owner_employee_id_fkey(display_name),reviewer:employees!project_process_stage_records_reviewer_employee_id_fkey(display_name)",
         )
         .eq("project_id", projectId);
       if (error) throw error;
@@ -144,6 +154,29 @@ export function RecordedLifecycleStages({
                       })}
                     </ul>
                   )}
+                  {availability.isFetchedAfterMount &&
+                    !availability.isError &&
+                    availability.data && (
+                      <ProjectStageWorkActions
+                        key={record.updated_at}
+                        projectId={projectId}
+                        recordId={record.id}
+                        status={record.status}
+                        updatedAt={record.updated_at}
+                        hasReviewer={Boolean(record.reviewer_employee_id)}
+                        readyToStart={
+                          dependencies.isSuccess &&
+                          [...predecessors].every((id) =>
+                            ["HANDED_OVER", "COMPLETE"].includes(
+                              visibleStages.get(id)?.status ?? "",
+                            ),
+                          )
+                        }
+                        onSaved={async () => {
+                          await stages.refetch();
+                        }}
+                      />
+                    )}
                 </li>
               );
             })}

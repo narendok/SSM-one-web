@@ -118,3 +118,7 @@ The Lifecycle page now lists project-scoped stage records in canonical order, wi
 ### Initial project stages from an active lifecycle template
 
 The recorded stage view can request a draft from an active template revision of the owning department when no stage records are visible. The existing database action enforces department and project access and writes the draft stages and linked tasks. The application requires explicit confirmation and verifies the actor-bound generation receipt before refreshing the stage and task registers. Nine focused tests and the local build passed. Hosted caller authorization, actual template availability and signed-in acceptance remain to be verified.
+
+### Starting and submitting recorded lifecycle stages
+
+The Lifecycle list offers Start for a pending stage once recorded predecessors finish, and Submit for review for work in progress with an active assigned reviewer and a note. The pending protected action verifies project authority, record freshness, status and prerequisites and saves the transition with its audit record. Disposable PostgreSQL verified predecessor denial, stale submission rejection, start replay and the review transition. Nine focused tests and the build passed. Hosted activation and signed-in acceptance remain pending. Reviewer decisions, evidence-backed completion and gated handover are separate steps.
