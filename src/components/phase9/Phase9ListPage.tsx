@@ -61,6 +61,20 @@ export function Phase9ListPage({ config }: { config: Phase9Config }) {
   } = useQuery({
     queryKey: [config.table],
     queryFn: async () => {
+      if (config.table === "customer_complaints") {
+        const { data, error } = await supabase
+          .from("customer_complaints")
+          .select(
+            "id,complaint_code,title,severity,status,response_due_date,closure_due_date,dispatch_id,dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number)",
+          )
+          .order("created_at", { ascending: false });
+        if (error) throw error;
+        return (data ?? []).map((record): Record<string, unknown> => ({
+          ...record,
+          dispatch_number:
+            record.dispatch?.dispatch_number ?? (record.dispatch_id ? "Unavailable" : null),
+        }));
+      }
       const { data, error } = await sb
         .from(config.table)
         .select(["id", ...config.columns.map((column) => column.key)].join(","))

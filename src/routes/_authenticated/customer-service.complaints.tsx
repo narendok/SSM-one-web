@@ -14,6 +14,7 @@ export const Route = createFileRoute("/_authenticated/customer-service/complaint
           columns: [
             { key: "complaint_code", label: "Complaint" },
             { key: "title", label: "Title" },
+            { key: "dispatch_number", label: "Dispatch" },
             { key: "severity", label: "Severity" },
             { key: "status", label: "Status" },
             { key: "response_due_date", label: "Response due" },
@@ -33,6 +34,7 @@ export const Route = createFileRoute("/_authenticated/customer-service/complaint
                 { value: "CRITICAL", label: "Critical" },
               ],
             },
+            { key: "dispatch_id", label: "Dispatch ID (optional)" },
             { key: "response_due_date", label: "Response due", type: "date" },
             { key: "closure_due_date", label: "Closure due", type: "date" },
           ],
