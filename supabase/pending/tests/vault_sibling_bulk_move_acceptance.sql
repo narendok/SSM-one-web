@@ -19,6 +19,8 @@ UPDATE public.drive_nodes SET parent_id = '00000000-0000-4000-8000-000000000010'
 WHERE id IN ('00000000-0000-4000-8000-000000000091','00000000-0000-4000-8000-000000000093');
 UPDATE public.drive_nodes SET metadata = '{"sales_structured_docx":true}'
 WHERE id = '00000000-0000-4000-8000-000000000093';
+INSERT INTO public.drive_nodes(id, department_id, node_type, parent_id, slug)
+VALUES ('00000000-0000-4000-8000-000000000094','00000000-0000-4000-8000-000000000060','FILE','00000000-0000-4000-8000-000000000010','COLLISION');
 \ir ../20261106_vault_sibling_bulk_move.sql
 SET ROLE authenticated;
 SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000062';
@@ -44,6 +46,12 @@ BEGIN
     RAISE EXCEPTION 'Controlled file moved' USING ERRCODE = '22023';
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM <> 'Controlled Sales document locations cannot be changed by bulk move' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM public.move_drive_sibling_files(ARRAY[first_file,'00000000-0000-4000-8000-000000000094']::uuid[],source_id,destination_id);
+    RAISE EXCEPTION 'Duplicate name did not abort batch' USING ERRCODE = '22023';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'The destination already has a file or folder with a selected name' THEN RAISE; END IF;
   END;
   IF (SELECT parent_id FROM public.drive_nodes WHERE id = first_file) <> source_id
   THEN RAISE EXCEPTION 'Rejected batch left a partially moved file'; END IF;
