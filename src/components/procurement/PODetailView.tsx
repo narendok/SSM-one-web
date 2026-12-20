@@ -3,6 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Printer, Send, PackageCheck, Mail, Copy, CircleSlash, Undo2 } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { PermissionGate } from "@/components/PermissionGate";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -145,6 +147,9 @@ export function PODetailView({
                   {po.po_number}
                   <Badge variant={statusVariant(po.status)}>{statusLabel(po.status)}</Badge>
                 </DialogTitle>
+                <PermissionGate permission="finance.view">
+                  <Link className="text-sm text-primary underline" to="/finance/payment-plans" search={{ order: po.id, status: undefined }}>View payment milestones</Link>
+                </PermissionGate>
               </DialogHeader>
 
               <div className="grid gap-2 sm:grid-cols-3 text-sm">

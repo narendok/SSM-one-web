@@ -52,10 +52,12 @@ export type OperationalConfig = {
 export function OperationalListPage({
   config,
   status,
+  purchaseOrderId,
   onStatusChange,
 }: {
   config: OperationalConfig;
   status?: string;
+  purchaseOrderId?: string;
   onStatusChange?: (value: string) => void;
 }) {
   const { user } = useAuth();
@@ -64,6 +66,7 @@ export function OperationalListPage({
       key={user.id}
       config={config}
       status={status}
+      purchaseOrderId={purchaseOrderId}
       onStatusChange={onStatusChange}
       actorId={user.id}
     />
@@ -73,11 +76,13 @@ export function OperationalListPage({
 function OperationalRegister({
   config,
   status,
+  purchaseOrderId,
   onStatusChange,
   actorId,
 }: {
   config: OperationalConfig;
   status?: string;
+  purchaseOrderId?: string;
   onStatusChange?: (value: string) => void;
   actorId: string;
 }) {
@@ -90,7 +95,7 @@ function OperationalRegister({
     isError,
     refetch,
   } = useQuery({
-    queryKey: [config.table, actorId, status],
+    queryKey: [config.table, actorId, status, purchaseOrderId],
     queryFn: async () => {
       if (config.table === "payment_milestones") {
         let query = supabase
@@ -100,6 +105,7 @@ function OperationalRegister({
           )
           .order("created_at", { ascending: false });
         if (status) query = query.eq("status", status);
+        if (purchaseOrderId) query = query.eq("po_id", purchaseOrderId);
         const { data, error } = await query;
         if (error) throw error;
         return (data ?? []).map((record): Record<string, unknown> => ({

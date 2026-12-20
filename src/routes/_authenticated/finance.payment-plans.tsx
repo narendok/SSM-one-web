@@ -1,8 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { z } from "zod";
 import { PermissionGate } from "@/components/PermissionGate";
 import { OperationalListPage } from "@/components/phase6/OperationalListPage";
 export const Route = createFileRoute("/_authenticated/finance/payment-plans")({
   validateSearch: (search: Record<string, unknown>) => ({
+    order: z.string().uuid().optional().catch(undefined).parse(search.order),
     status: ["APPROVED", "BLOCKED", "PAID", "CANCELLED"].includes(String(search.status))
       ? String(search.status)
       : undefined,
@@ -24,7 +26,7 @@ export const Route = createFileRoute("/_authenticated/finance/payment-plans")({
 });
 
 function PaymentMilestonesPage() {
-  const { status } = Route.useSearch();
+  const { order, status } = Route.useSearch();
   const navigate = Route.useNavigate();
   return (
     <PermissionGate
@@ -35,10 +37,12 @@ function PaymentMilestonesPage() {
         </p>
       }
     >
+      {order && <Link className="block px-4 pt-4 text-sm text-primary underline" to="/finance/payment-plans" search={{ order: undefined, status: undefined }}>Show all payment milestones</Link>}
       <OperationalListPage
+        purchaseOrderId={order}
         status={status}
         onStatusChange={(value) =>
-          void navigate({ search: { status: value || undefined }, replace: true })
+          void navigate({ search: { order, status: value || undefined }, replace: true })
         }
         config={{
           title: "Payment milestones",
