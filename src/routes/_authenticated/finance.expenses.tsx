@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
 import { departmentDashboardKey } from "@/lib/department-dashboard";
 import { formatMoney } from "@/lib/procurement";
 import { createExpense } from "@/lib/phase6.functions";
@@ -34,6 +35,11 @@ export const Route = createFileRoute("/_authenticated/finance/expenses")({
 const expensePageSize = 50;
 
 function ExpensesPage() {
+  const { user } = useAuth();
+  return user ? <ExpenseRegister key={user.id} actorId={user.id} /> : null;
+}
+
+function ExpenseRegister({ actorId }: { actorId: string }) {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
   const [from, setFrom] = useState("");
@@ -43,7 +49,7 @@ function ExpensesPage() {
   const invalidRange = Boolean(from && through && from > through);
   const qc = useQueryClient();
   const { data, isPending, isError, refetch } = useQuery({
-    queryKey: ["quick_expenses", from, through, classification, status, page],
+    queryKey: ["quick_expenses", actorId, from, through, classification, status, page],
     enabled: !invalidRange,
     queryFn: async () => {
       let query = supabase

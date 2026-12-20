@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, CircleAlert, Plus, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { reviewPhase6Record, savePhase6Record } from "@/lib/phase6.functions";
+import { useAuth } from "@/hooks/useAuth";
 import { departmentDashboardKey } from "@/lib/department-dashboard";
 import { PermissionGate } from "@/components/PermissionGate";
 import { Card } from "@/components/ui/card";
@@ -55,6 +56,29 @@ export function OperationalListPage({
   status?: string;
   onStatusChange?: (value: string) => void;
 }) {
+  const { user } = useAuth();
+  return user ? (
+    <OperationalRegister
+      key={user.id}
+      config={config}
+      status={status}
+      onStatusChange={onStatusChange}
+      actorId={user.id}
+    />
+  ) : null;
+}
+
+function OperationalRegister({
+  config,
+  status,
+  onStatusChange,
+  actorId,
+}: {
+  config: OperationalConfig;
+  status?: string;
+  onStatusChange?: (value: string) => void;
+  actorId: string;
+}) {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<Record<string, unknown> | null>(null);
   const queryClient = useQueryClient();
@@ -64,7 +88,7 @@ export function OperationalListPage({
     isError,
     refetch,
   } = useQuery({
-    queryKey: [config.table, status],
+    queryKey: [config.table, actorId, status],
     queryFn: async () => {
       if (config.table === "payment_milestones") {
         let query = supabase
@@ -204,6 +228,7 @@ export function OperationalListPage({
       </Card>
       <PermissionGate permission={writePermission}>
         <OperationalDialog
+          actorId={actorId}
           config={config}
           open={open}
           onOpenChange={setOpen}
@@ -223,11 +248,13 @@ export function OperationalListPage({
   );
 }
 function OperationalDialog({
+  actorId,
   config,
   open,
   onOpenChange,
   onSaved,
 }: {
+  actorId: string;
   config: OperationalConfig;
   open: boolean;
   onOpenChange: (value: boolean) => void;
@@ -236,7 +263,7 @@ function OperationalDialog({
   const [values, setValues] = useState<Record<string, string>>({});
   const paymentMilestone = config.table === "payment_milestones";
   const orders = useQuery({
-    queryKey: ["payment-milestone-purchase-orders"],
+    queryKey: ["payment-milestone-purchase-orders", actorId],
     enabled: open && paymentMilestone,
     queryFn: async () => {
       const { data, error } = await supabase
