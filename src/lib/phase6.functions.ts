@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
@@ -50,7 +51,11 @@ export const createExpense = createServerFn({ method: "POST" })
 
 export const updateIncomingInspection = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { id: string; status: "ACCEPTED" | "ACCEPTED_WITH_DEVIATION" | "HOLD" | "REJECTED" | "REINSPECTION_REQUIRED"; findings?: string | null }) => input)
+  .inputValidator((input) => z.object({
+    id: z.string().uuid(),
+    status: z.enum(["ACCEPTED", "ACCEPTED_WITH_DEVIATION", "HOLD", "REJECTED", "REINSPECTION_REQUIRED"]),
+    findings: z.string().trim().max(2000).nullish(),
+  }).parse(input))
   .handler(async ({ data, context }) => {
     await requirePermission(context, "quality.edit");
     const { error } = await context.supabase.rpc("decide_incoming_inspection", {
@@ -59,6 +64,15 @@ export const updateIncomingInspection = createServerFn({ method: "POST" })
       _findings: data.findings ?? undefined,
     });
     if (error) throw new Error("Could not record the incoming-inspection decision.");
+    const { data: saved, error: readError } = await context.supabase.from("incoming_inspections")
+      .select("id,status,findings,disposition_at")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (readError || !saved || saved.status !== data.status ||
+      (saved.findings?.trim() || null) !== (data.findings || null)) {
+      throw new Error("The inspection decision could not be confirmed. Refresh the lot before retrying.");
+    }
+    return saved;
   });
 
 type Phase6ReviewType = "purchase_request" | "quotation" | "delivery_revision" | "rtv" | "expense" | "payment_milestone";

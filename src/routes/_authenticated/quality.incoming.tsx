@@ -44,11 +44,15 @@ function IncomingQualityPage({ grn }: { grn?: string }) {
       setFindings((previous) => ({ ...previous, [id]: "" }));
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["incoming_inspections"] }),
-        qc.invalidateQueries({ queryKey: ["stores_inventory"] }),
+        qc.invalidateQueries({ queryKey: ["inventory_lots"] }),
+        qc.invalidateQueries({ queryKey: ["inventory_lots_summary"] }),
       ]);
       toast.success("Inspection decision recorded");
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error: Error) => {
+      void qc.invalidateQueries({ queryKey: ["incoming_inspections"] });
+      toast.error(error.message);
+    },
   });
 
   return (
@@ -90,7 +94,7 @@ function IncomingQualityPage({ grn }: { grn?: string }) {
                     <PermissionGate permission="quality.edit">
                       <div className="min-w-56 space-y-2">
                         <Label htmlFor={`findings-${item.id}`}>Inspection findings</Label>
-                        <Textarea id={`findings-${item.id}`} rows={2} value={note}
+                        <Textarea id={`findings-${item.id}`} rows={2} maxLength={2000} value={note}
                           disabled={mutation.isPending}
                           onChange={(event) => setFindings((previous) => ({ ...previous, [item.id]: event.target.value }))} />
                         <div className="flex flex-wrap gap-2">
