@@ -103,6 +103,11 @@ function EnquiriesPage() {
           sales.data?.opportunities.find((opportunity) => opportunity.enquiry_id === selectedEnquiryId) ??
           null
         }
+        onOpenOpportunity={(opportunity) => {
+          setSelectedEnquiryId(null);
+          setOpportunityView("overview");
+          setOpportunityDetail(opportunity);
+        }}
         onOpenChange={(open) => !open && setSelectedEnquiryId(null)}
       />
       <OpportunityDetail
