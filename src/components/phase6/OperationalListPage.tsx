@@ -87,6 +87,7 @@ function OperationalRegister({
   actorId: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [savedMilestoneId, setSavedMilestoneId] = useState<string | null>(null);
   const [selected, setSelected] = useState<Record<string, unknown> | null>(null);
   const queryClient = useQueryClient();
   const {
@@ -149,6 +150,11 @@ function OperationalRegister({
           </Button>
         </PermissionGate>
       </div>
+      {savedMilestoneId && status && !data.some((record) => record.id === savedMilestoneId) && onStatusChange && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Milestone saved. <Button variant="link" onClick={() => onStatusChange("")}>Show all statuses</Button>
+        </p>
+      )}
       {config.table === "payment_milestones" && onStatusChange && (
         <div className="max-w-xs space-y-1">
           <Label htmlFor="milestone-status">Milestone status</Label>
@@ -203,7 +209,7 @@ function OperationalRegister({
               </TableRow>
             ) : (
               data.map((record) => (
-                <TableRow key={String(record.id)}>
+                <TableRow key={String(record.id)} className={record.id === savedMilestoneId ? "bg-primary/5" : undefined}>
                   {config.columns.map((column) => (
                     <TableCell key={column.key}>
                       {column.key === "purchase_order_number" && typeof record.po_id === "string" &&
@@ -245,7 +251,10 @@ function OperationalRegister({
           config={config}
           open={open}
           onOpenChange={setOpen}
-          onSaved={refresh}
+          onSaved={(id) => {
+            if (config.table === "payment_milestones") setSavedMilestoneId(id);
+            refresh();
+          }}
         />}
         {config.review && selected && (
           <ReviewDialog
@@ -273,7 +282,7 @@ function OperationalDialog({
   config: OperationalConfig;
   open: boolean;
   onOpenChange: (value: boolean) => void;
-  onSaved: () => void;
+  onSaved: (id: string) => void;
 }) {
   const [values, setValues] = useState<Record<string, string>>((): Record<string, string> => initialPurchaseOrderId ? { po_id: initialPurchaseOrderId } : {});
   const paymentMilestone = config.table === "payment_milestones";
@@ -314,10 +323,10 @@ function OperationalDialog({
           ),
         },
       }),
-    onSuccess: () => {
+    onSuccess: (record) => {
       toast.success("Record saved");
       setValues({});
-      onSaved();
+      onSaved(record.id);
       onOpenChange(false);
     },
     onError: (error: Error) => toast.error(error.message),
