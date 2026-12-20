@@ -10,6 +10,8 @@ const mock = vi.hoisted(() => ({
   notes: null as string | null,
   decide: vi.fn(),
   canEdit: true,
+  serializedReturn: false,
+  eolScope: vi.fn(),
   save: vi.fn(),
 }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "service-reviewer" } }) }));
@@ -28,7 +30,20 @@ vi.mock("@/lib/phase9.functions", () => ({
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
-    from: (table: string) => ({
+    from: (table: string) => table === "production_unit_tests" ? {
+      select: () => ({
+        eq: (field: string, unit: string) => ({
+          ilike: (kindField: string, kind: string) => ({
+            gte: (dateField: string, date: string) => {
+              mock.eolScope(field, unit, kindField, kind, dateField, date);
+              return { order: () => ({ order: () => ({ limit: () => ({
+                maybeSingle: async () => ({ data: { result: "PASS", tested_at: "2026-09-27T12:00:00Z", approved_at: null }, error: null }),
+              }) }) }) };
+            },
+          }),
+        }),
+      }),
+    } : ({
       select: () => ({
         eq: vi.fn(() => ({ order: async () => ({ data: [{ id: 'dispatch-1', dispatch_number: 'DSP-1' }], error: null }) })),
         order: async () => ({
@@ -44,6 +59,7 @@ vi.mock("@/integrations/supabase/client", () => ({
                   {
                     id: "return",
                     return_code: "RMA-1",
+                    ...(mock.serializedReturn ? { production_unit_id: "rma-unit", received_date: "2026-09-26" } : {}),
                     status: returnFixture.status,
                     disposition: returnFixture.disposition,
                   },
@@ -83,6 +99,8 @@ afterEach(() => {
   mock.eligibility = "REVIEW_REQUIRED";
   mock.notes = null;
   mock.canEdit = true;
+  mock.serializedReturn = false;
+  mock.eolScope.mockClear();
   mock.decide.mockReset();
 });
 
@@ -206,4 +224,19 @@ it("shows the saved unit firmware reference and distinguishes missing and inacce
   expect(screen.getByText("FW-R2")).toBeTruthy();
   expect(screen.getByText("Not recorded")).toBeTruthy();
   expect(screen.getAllByText("Unavailable")).toHaveLength(2);
+});
+
+it("shows same-unit EOL results separately from approval", async () => {
+  returnFixture.status = "ANALYSIS";
+  mock.serializedReturn = true;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Phase9ListPage config={{ ...config, table: "customer_returns",
+        columns: [{ key: "return_code", label: "Return" }] }} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Update return" }));
+  expect(await screen.findByText("PASS · 2026-09-27 UTC · Approval pending")).toBeTruthy();
+  expect(mock.eolScope).toHaveBeenCalledWith("production_unit_id", "rma-unit", "test_type", "EOL", "tested_at", "2026-09-26");
 });

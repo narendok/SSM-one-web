@@ -211,6 +211,8 @@ export function Phase9ListPage({
                                 id: String(record.id),
                                 code: String(record.return_code),
                                 requiresSerial: Boolean(record.production_unit_id),
+                                unitId: typeof record.production_unit_id === "string" ? record.production_unit_id : null,
+                                receivedDate: typeof record.received_date === "string" ? record.received_date : null,
                                 status: String(record.status),
                               })
                             }
@@ -689,7 +691,7 @@ function ReturnProgressDialog({
   onClose,
   onSaved,
 }: {
-  record: { id: string; code: string; status: string; requiresSerial: boolean };
+  record: { id: string; code: string; status: string; requiresSerial: boolean; unitId: string | null; receivedDate: string | null };
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -699,6 +701,25 @@ function ReturnProgressDialog({
   const receiving = record.status === "EXPECTED";
   const closing = record.status === "ANALYSIS";
   const label = receiving ? "Record receipt" : closing ? "Close return" : "Start analysis";
+  const { user } = useAuth();
+  const showRetest = closing && Boolean(record.unitId && record.receivedDate && user);
+  const retest = useQuery({
+    queryKey: ["return-eol-evidence", user?.id, record.id, record.unitId, record.receivedDate],
+    enabled: showRetest,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("production_unit_tests")
+        .select("result,tested_at,approved_at")
+        .eq("production_unit_id", record.unitId!)
+        .ilike("test_type", "EOL")
+        .gte("tested_at", record.receivedDate!)
+        .order("tested_at", { ascending: false })
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
   const mutation = useMutation({
     mutationFn: () =>
       advanceCustomerReturn({
@@ -747,6 +768,23 @@ function ReturnProgressDialog({
               </>
             )}
           </div>
+        )}
+        {showRetest && (
+          <section aria-label="End-of-line test evidence" className="rounded-md border p-3 text-sm">
+            <h3 className="font-medium">Latest EOL test since receipt date</h3>
+            {retest.isPending && <p>Loading EOL test evidence…</p>}
+            {retest.isError && (
+              <p role="alert">EOL evidence is unavailable.
+                <Button variant="link" onClick={() => void retest.refetch()}>Retry</Button>
+              </p>
+            )}
+            {retest.isSuccess && (retest.data ? (
+              <p>{retest.data.result} · {retest.data.tested_at.slice(0, 10)} UTC · {
+                retest.data.approved_at ? "Approval recorded" : "Approval pending"
+              }</p>
+            ) : <p>No accessible EOL test recorded since receipt.</p>)}
+            <p className="text-muted-foreground">Verify repair and release approval before return shipment.</p>
+          </section>
         )}
         {closing && (
           <div className="space-y-2">
