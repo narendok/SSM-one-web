@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { savePhase6Record } from "@/lib/phase6.functions";
 import { OperationalListPage, type OperationalConfig } from "./OperationalListPage";
 
 const state = vi.hoisted(() => ({
@@ -23,11 +24,15 @@ vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     from: (table: string) => ({
       select: () => ({
-        eq: () => ({ order: async () => ({
+        eq: () => Object.assign((async () => ({ data: [], error: null }))(), { order: async () => ({
           data: [{ id: "vendor-a", name: "Vendor A" }, { id: "vendor-b", name: "Vendor B" }],
           error: null,
         }) }),
-        neq: () => ({ order: async () => ({ data: [], error: null }) }),
+        neq: () => ({ order: async () => ({
+          data: [{ id: "po-1", po_number: "PO-001", vendor_id: "vendor-a", currency: "INR",
+            notes: "Payment terms: 30 days", approved_at: "2026-09-25", expected_delivery_date: null }],
+          error: null,
+        }) }),
         order: async () => {
           const actor = state.actor;
           if (table === "payment_milestones") state.reads.push(actor);
@@ -62,6 +67,7 @@ afterEach(() => {
   state.reads.length = 0;
   state.canEdit = false;
   state.milestoneStatus = "DRAFT";
+  vi.mocked(savePhase6Record).mockReset();
 });
 
 it("fetches fresh register data on account switch even with a warm query cache", async () => {
@@ -137,4 +143,30 @@ it("clears amount and due date when the standalone vendor changes", async () => 
   expect(amount.value).toBe("");
   expect(dueDate.value).toBe("");
   expect(save.disabled).toBe(true);
+});
+it("pins a new milestone to the purchase order opened from Procurement", async () => {
+  state.canEdit = true;
+  vi.mocked(savePhase6Record).mockResolvedValue({ id: "milestone-1" });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <OperationalListPage purchaseOrderId="po-1" config={{
+        ...config,
+        inputs: [
+          { key: "vendor_id", label: "Vendor" },
+          { key: "po_id", label: "Purchase order" },
+          { key: "milestone_type", label: "Milestone type" },
+          { key: "amount", label: "Amount", type: "number" },
+        ],
+      }} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: /new/i }));
+  expect(await screen.findByText("Approved PO notes and terms")).toBeTruthy();
+  expect((screen.getByRole("combobox", { name: "Purchase order" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Milestone type"), { target: { value: "Advance" } });
+  fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "100" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(savePhase6Record).toHaveBeenCalledExactlyOnceWith({
+    data: { table: "payment_milestones", payload: expect.objectContaining({ po_id: "po-1", amount: 100 }) },
+  }));
 });
