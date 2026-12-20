@@ -107,4 +107,17 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.get_expense_review(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_expense_review(uuid) TO authenticated;
+CREATE FUNCTION public.list_my_expense_reviews(p_offset integer DEFAULT 0)
+RETURNS TABLE(expense_id uuid, expense_number text, next_stage text)
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path = public, pg_temp AS $$
+  SELECT expense.id, expense.expense_number, review.next_stage
+  FROM public.quick_expenses expense
+  CROSS JOIN LATERAL public.get_expense_review(expense.id) review
+  WHERE auth.uid() IS NOT NULL AND upper(expense.status) = 'SUBMITTED'
+    AND expense.requester_id <> auth.uid() AND review.next_stage IS NOT NULL
+  ORDER BY expense.created_at, expense.id
+  LIMIT 21 OFFSET GREATEST(p_offset, 0)
+$$;
+REVOKE ALL ON FUNCTION public.list_my_expense_reviews(integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.list_my_expense_reviews(integer) TO authenticated;
 COMMIT;

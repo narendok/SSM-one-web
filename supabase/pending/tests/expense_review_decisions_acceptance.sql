@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 -- Disposable PostgreSQL only.
 \ir expense_manager_route_acceptance.sql
-ALTER TABLE public.quick_expenses ADD COLUMN status text NOT NULL DEFAULT 'SUBMITTED',
+ALTER TABLE public.quick_expenses ADD COLUMN expense_number text NOT NULL DEFAULT 'EXP-FIXTURE', ADD COLUMN created_at timestamptz NOT NULL DEFAULT now(), ADD COLUMN status text NOT NULL DEFAULT 'SUBMITTED',
   ADD COLUMN finance_notes text, ADD COLUMN finance_reviewed_at timestamptz, ADD COLUMN finance_reviewed_by uuid;
 UPDATE public.employees SET reporting_manager_user_id = '00000000-0000-4000-8000-000000000095'
 WHERE user_id = '00000000-0000-4000-8000-000000000062';
@@ -34,6 +34,12 @@ EXCEPTION WHEN raise_exception THEN
 END;
 $$;
 SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000095';
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.list_my_expense_reviews(0) WHERE next_stage = 'MANAGER')
+  THEN RAISE EXCEPTION 'Assigned review was not discoverable'; END IF;
+END;
+$$;
 SELECT pg_temp.review_expense('MANAGER');
 DO $$
 BEGIN
@@ -44,6 +50,12 @@ EXCEPTION WHEN raise_exception THEN
 END;
 $$;
 SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000050';
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.list_my_expense_reviews(0) WHERE next_stage = 'FINANCE')
+  THEN RAISE EXCEPTION 'Assigned review was not discoverable'; END IF;
+END;
+$$;
 SELECT pg_temp.review_expense('FINANCE');
 SELECT pg_temp.review_expense('FINANCE');
 RESET ROLE;

@@ -144,6 +144,7 @@ function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: 
           )}
         </div>
       )}
+      {!expenseId && <ExpenseReviewQueue actorId={actorId} />}
       {expenseId && expenses.length === 1 && <ExpenseReview expenseId={expenseId} actorId={actorId} />}
       {!expenseId && <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
@@ -483,6 +484,7 @@ function ExpenseReview({ expenseId, actorId }: { expenseId: string; actorId: str
       setNote("");
       await Promise.all([
         review.refetch(),
+        qc.invalidateQueries({ queryKey: ["my-expense-reviews"] }),
         qc.invalidateQueries({ queryKey: ["quick_expenses"] }),
         qc.invalidateQueries({ queryKey: departmentDashboardKey("finance") }),
       ]);
@@ -515,6 +517,49 @@ function ExpenseReview({ expenseId, actorId }: { expenseId: string; actorId: str
           </div>
         </>
       )}
+    </Card>
+  );
+}
+
+function ExpenseReviewQueue({ actorId }: { actorId: string }) {
+  const [page, setPage] = useState(0);
+  const size = 20;
+  type AssignedReview = { expense_id: string; expense_number: string; next_stage: ExpenseReviewStage };
+  const queue = useQuery({
+    queryKey: ["my-expense-reviews", actorId, page],
+    queryFn: async () => {
+      const client = supabase as unknown as {
+        rpc(name: "list_my_expense_reviews", args: { p_offset: number }): PromiseLike<{
+          data: AssignedReview[] | null; error: { code?: string; message: string } | null;
+        }>;
+      };
+      const { data, error } = await client.rpc("list_my_expense_reviews", { p_offset: page * size });
+      if (error?.code === "PGRST202") return [];
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  if (queue.isPending) return <p className="text-sm text-muted-foreground">Checking assigned expense reviews…</p>;
+  if (queue.isError) return <p role="alert">Assigned expense reviews could not be loaded. <Button variant="link" onClick={() => void queue.refetch()}>Retry</Button></p>;
+  const rows = queue.data ?? [];
+  if (!rows.length && !page) return null;
+  return (
+    <Card className="space-y-2 p-4">
+      <h2 className="font-medium">My expense reviews</h2>
+      <ul className="space-y-1 text-sm">
+        {rows.slice(0, size).map((row) => (
+          <li key={row.expense_id}>
+            <Link className="underline underline-offset-2" to="/finance/expenses" search={{ expense: row.expense_id }}>
+              {row.expense_number}
+            </Link>{" "}
+            <span className="text-muted-foreground">{row.next_stage === "MANAGER" ? "Manager review" : "Finance review"}</span>
+          </li>
+        ))}
+      </ul>
+      {(page > 0 || rows.length > size) && <nav aria-label="Assigned review pages" className="flex gap-2">
+        <Button variant="outline" size="sm" disabled={!page} onClick={() => setPage(page - 1)}>Previous</Button>
+        <Button variant="outline" size="sm" disabled={rows.length <= size} onClick={() => setPage(page + 1)}>Next</Button>
+      </nav>}
     </Card>
   );
 }
