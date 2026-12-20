@@ -146,7 +146,7 @@ export function ProjectBomReview({ project }: { project: Project }) {
       <div className="flex gap-3"><ShieldAlert className="mt-0.5 size-5 text-warning" aria-hidden="true" /><div><p className="font-medium">Procurement review contract awaiting activation</p><p className="mt-1 text-sm text-muted-foreground">{projectBomReviewContractState.submitDisabledReason}</p><p className="mt-2 text-xs text-muted-foreground">The planned review records MPN, availability, cost, sourcing, lead time, and alternates. A reviewer can allow a handoff for Hardware selection or deny it; neither action approves a part, releases a BOM, orders material, or changes stock. Unknown values remain TBC.</p></div></div>
     </Card>}
 
-    <ProcurementReviewQueue key={requestId ?? "pending"} review={submittedReview.data} />
+    {submittedReview.data && <ProcurementReviewQueue key={requestId} review={submittedReview.data} readOnly />}
     {requestId && submittedReview.isPending && <p>Loading the submitted review…</p>}
     {submittedReview.isError && (
       <p role="alert">The request was recorded, but the review could not be loaded.{" "}
