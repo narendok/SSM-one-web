@@ -303,8 +303,21 @@ export function DriveBrowser({ projectId = null, departmentId = null, initialNod
               <DropdownMenuItem onClick={() => downloadNode(node)}>
                 <Download className="h-4 w-4 mr-2" /> Download
               </DropdownMenuItem>
+              <DropdownMenuItem disabled={isRestrictedFolder} onClick={async () => {
+                const url = new URL("/drive", window.location.origin);
+                url.searchParams.set("node", node.id);
+                if (node.department_id) url.searchParams.set("department", node.department_id);
+                try {
+                  await navigator.clipboard.writeText(url.toString());
+                  toast.success("Portal link copied. Recipients need existing access.");
+                } catch {
+                  toast.error("Could not copy the portal link.");
+                }
+              }}>
+                <Link2 className="h-4 w-4 mr-2" /> Copy portal link
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setShareFor(node)} disabled={isRestrictedFolder}>
-                <Link2 className="h-4 w-4 mr-2" /> Share link
+                <Link2 className="h-4 w-4 mr-2" /> Manage external links
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setRevisionsFor(node)}>
                 <History className="h-4 w-4 mr-2" /> Versions (v{node.current_version})
