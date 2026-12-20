@@ -37,10 +37,12 @@ function ExpensesPage() {
   const [page, setPage] = useState(0);
   const [from, setFrom] = useState("");
   const [through, setThrough] = useState("");
+  const [classification, setClassification] = useState("");
+  const [status, setStatus] = useState("");
   const invalidRange = Boolean(from && through && from > through);
   const qc = useQueryClient();
   const { data, isPending, isError, refetch } = useQuery({
-    queryKey: ["quick_expenses", from, through, page],
+    queryKey: ["quick_expenses", from, through, classification, status, page],
     enabled: !invalidRange,
     queryFn: async () => {
       let query = supabase
@@ -58,6 +60,12 @@ function ExpensesPage() {
         nextDay.setDate(nextDay.getDate() + 1);
         query = query.lt("created_at", nextDay.toISOString());
       }
+      if (classification) query = query.eq("is_rd", classification === "rd");
+      if (status.trim())
+        query = query.ilike(
+          "status",
+          status.trim().replace(/[\\%_]/g, "\\      const { data, count, error } = await query;"),
+        );
       const { data, count, error } = await query;
       if (error) throw error;
       return { expenses: data ?? [], count };
@@ -111,16 +119,47 @@ function ExpensesPage() {
             }}
           />
         </div>
-        {(from || through) && (
+        <div className="space-y-1">
+          <Label htmlFor="expense-classification">Classification</Label>
+          <select
+            id="expense-classification"
+            className="block h-9 rounded-md border bg-background px-3 text-sm"
+            value={classification}
+            onChange={(event) => {
+              setClassification(event.target.value);
+              setPage(0);
+            }}
+          >
+            <option value="">All classifications</option>
+            <option value="rd">R&D</option>
+            <option value="operational">Operational</option>
+          </select>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="expense-status">Status</Label>
+          <Input
+            id="expense-status"
+            placeholder="Exact status"
+            maxLength={48}
+            value={status}
+            onChange={(event) => {
+              setStatus(event.target.value);
+              setPage(0);
+            }}
+          />
+        </div>
+        {(from || through || classification || status) && (
           <Button
             variant="outline"
             onClick={() => {
               setFrom("");
               setThrough("");
+              setClassification("");
+              setStatus("");
               setPage(0);
             }}
           >
-            Clear dates
+            Clear filters
           </Button>
         )}
       </div>
@@ -128,7 +167,7 @@ function ExpensesPage() {
         <Card className="space-y-2 p-4">
           <h2 className="font-medium">Page request amounts</h2>
           <p className="text-sm text-muted-foreground">
-            {expenses.length} loaded requests. Amounts include every request status.
+            {expenses.length} loaded requests matching the selected filters.
           </p>
           <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium">
             {Array.from(loadedTotals)
@@ -178,8 +217,8 @@ function ExpensesPage() {
             ) : expenses.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
-                  {from || through
-                    ? "No expense requests in this date range."
+                  {from || through || classification || status
+                    ? "No expense requests match these filters."
                     : "No expense requests yet"}
                 </TableCell>
               </TableRow>
