@@ -7,7 +7,7 @@ import { EnquiryDetail } from "@/components/sales/EnquiryDetail";
 import { OpportunityDetail } from "@/components/sales/OpportunityDetail";
 import { EnquiryDialog, OpportunityDialog } from "@/components/sales/SalesIntakeDialogs";
 import { ProposalDetail } from "@/routes/_authenticated/sales";
-import type { MasterSpecificationSummary, SalesEnquiry, SalesOpportunity } from "@/lib/sales";
+import type { MasterSpecificationSummary, SalesOpportunity } from "@/lib/sales";
 import { salesOverviewQueryOptions } from "@/lib/sales-overview-query";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -33,7 +33,7 @@ function EnquiriesPage() {
   const sales = useQuery(salesOverviewQueryOptions(user?.id ?? null));
   const [newEnquiryOpen, setNewEnquiryOpen] = useState(false);
   const [newProposalOpen, setNewProposalOpen] = useState(false);
-  const [detail, setDetail] = useState<SalesEnquiry | null>(null);
+  const [selectedEnquiryId, setSelectedEnquiryId] = useState<string | null>(null);
   const [opportunityView, setOpportunityView] = useState<"overview" | "feasibility" | "handover">(
     "overview",
   );
@@ -67,7 +67,7 @@ function EnquiriesPage() {
         reviews={sales.data?.feasibilityReviews ?? []}
         onNew={() => setNewEnquiryOpen(true)}
         onNewProposal={() => setNewProposalOpen(true)}
-        onOpenEnquiry={setDetail}
+        onOpenEnquiry={(item) => setSelectedEnquiryId(item.id)}
         onOpenOpportunity={(item) => {
           setOpportunityView("overview");
           setOpportunityDetail(item);
@@ -83,6 +83,7 @@ function EnquiriesPage() {
       />
       <EnquiryDialog
         open={newEnquiryOpen}
+          onSaved={setSelectedEnquiryId}
         onOpenChange={setNewEnquiryOpen}
         customers={sales.data?.customers ?? []}
         contacts={sales.data?.contacts ?? []}
@@ -96,13 +97,13 @@ function EnquiriesPage() {
         enquiries={sales.data?.enquiries ?? []}
       />
       <EnquiryDetail
-        enquiry={detail}
+        enquiry={sales.data?.enquiries.find((item) => item.id === selectedEnquiryId) ?? null}
         departments={sales.data?.departments ?? []}
         linkedOpportunity={
-          sales.data?.opportunities.find((opportunity) => opportunity.enquiry_id === detail?.id) ??
+          sales.data?.opportunities.find((opportunity) => opportunity.enquiry_id === selectedEnquiryId) ??
           null
         }
-        onOpenChange={(open) => !open && setDetail(null)}
+        onOpenChange={(open) => !open && setSelectedEnquiryId(null)}
       />
       <OpportunityDetail
         actorId={user?.id}

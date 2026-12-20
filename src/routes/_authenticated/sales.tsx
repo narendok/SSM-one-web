@@ -15,7 +15,6 @@ import { StructuredPreviewExitDialog } from "@/components/lifecycle/StructuredPr
 import {
   type CustomerRequirement,
   type MasterSpecificationSummary,
-  type SalesEnquiry,
   type SalesOpportunity,
 } from "@/lib/sales";
 import { supabase } from "@/integrations/supabase/client";
@@ -75,7 +74,7 @@ function SalesRoute() {
 
 function SalesDashboardPage() {
   const [dialog, setDialog] = useState<"enquiry" | null>(null);
-  const [enquiryDetail, setEnquiryDetail] = useState<SalesEnquiry | null>(null);
+  const [selectedEnquiryId, setSelectedEnquiryId] = useState<string | null>(null);
   const [showExistingRecords, setShowExistingRecords] = useState(false);
   const [detail, setDetail] = useState<SalesDetail | null>(null);
   const [documentDetail, setDocumentDetail] = useState<SalesDetail | null>(null);
@@ -109,16 +108,17 @@ function SalesDashboardPage() {
             </CardContent>
           </Card>
         )}
-        <SalesDashboard customers={sales.data?.customers ?? []} enquiries={sales.data?.enquiries ?? []} opportunities={sales.data?.opportunities ?? []} clientProjects={sales.data?.clientProjects ?? null} tickets={sales.data?.supportTickets ?? null} tasks={salesTasks.isError ? null : salesTasks.data ?? null} onOpenEnquiry={setEnquiryDetail} />
+        <SalesDashboard customers={sales.data?.customers ?? []} enquiries={sales.data?.enquiries ?? []} opportunities={sales.data?.opportunities ?? []} clientProjects={sales.data?.clientProjects ?? null} tickets={sales.data?.supportTickets ?? null} tasks={salesTasks.isError ? null : salesTasks.data ?? null} onOpenEnquiry={(item) => setSelectedEnquiryId(item.id)} />
         <div><Button type="button" variant="outline" onClick={() => setShowExistingRecords((value) => !value)}>{showExistingRecords ? "Hide existing records" : "Existing records"}</Button>{showExistingRecords && <Card className="mt-3"><CardHeader><CardTitle>Opportunities</CardTitle><CardDescription>Existing records remain available here; opening a proposal keeps its established history and document controls.</CardDescription></CardHeader><CardContent className="space-y-3">{sales.data?.opportunities.map((item) => <div key={item.id} className="flex items-start justify-between gap-3 border-l-2 border-primary/30 pl-3"><div><p className="font-medium">{item.opportunity_number} · {item.name}</p><p className="mt-1 text-xs text-muted-foreground">{item.customer?.legal_name ?? "Customer pending"}</p></div><div className="flex items-center gap-2"><Badge variant="outline">{item.stage.replaceAll("_", " ")}</Badge>{sales.data?.masterSpecifications.find((specification) => specification.opportunity_id === item.id) && <Button size="sm" variant="outline" onClick={() => { const specification = sales.data?.masterSpecifications.find((candidate) => candidate.opportunity_id === item.id); if (specification) setDetail({ opportunity: item, specification }); }}>Open</Button>}</div></div>)}</CardContent></Card>}</div>
         <EnquiryDialog
           open={dialog === "enquiry"}
+          onSaved={setSelectedEnquiryId}
           onOpenChange={(open) => !open && setDialog(null)}
           customers={sales.data?.customers ?? []}
           contacts={sales.data?.contacts ?? []}
           employees={sales.data?.employees ?? []}
         />
-        <EnquiryDetail enquiry={enquiryDetail} departments={sales.data?.departments ?? []} onOpenChange={(open) => !open && setEnquiryDetail(null)} />
+        <EnquiryDetail enquiry={sales.data?.enquiries.find((item) => item.id === selectedEnquiryId) ?? null} departments={sales.data?.departments ?? []} onOpenChange={(open) => !open && setSelectedEnquiryId(null)} />
         <ProposalDetail
           detail={detail}
           requirements={sales.data?.requirements ?? []}

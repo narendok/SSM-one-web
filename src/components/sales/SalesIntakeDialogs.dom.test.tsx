@@ -212,10 +212,11 @@ it("saves only the active wizard draft and clears it after the proposal closes",
 it("saves the guided New Enquiry as an enquiry only", async () => {
   const queryClient = new QueryClient();
   const close = vi.fn();
+  const onSaved = vi.fn();
   createEnquiry.mockResolvedValue({ id: "enquiry-1" });
   render(
     <QueryClientProvider client={queryClient}>
-      <EnquiryDialog open onOpenChange={close} customers={[]} contacts={[]} employees={[]} />
+      <EnquiryDialog open onOpenChange={close} onSaved={onSaved} customers={[]} contacts={[]} employees={[]} />
     </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole("button", { name: "7-Step Guided Wizard" }));
@@ -234,6 +235,7 @@ it("saves the guided New Enquiry as an enquiry only", async () => {
   expect(summary.value.length).toBeGreaterThan(2);
   fireEvent.submit(summary.form!);
   await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+  await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith("enquiry-1"));
   expect(createEnquiry).toHaveBeenCalledExactlyOnceWith({
     data: expect.objectContaining({ requirementSummary: summary.value.trim() }),
   });

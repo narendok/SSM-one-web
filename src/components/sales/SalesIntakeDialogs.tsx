@@ -19,7 +19,7 @@ import type { GuidedMasterSpecFields } from "@/lib/guided-requirement-bridge";
 const NONE = "none";
 const refresh = (queryClient: ReturnType<typeof useQueryClient>) => queryClient.invalidateQueries({ queryKey: ["sales_overview"] });
 
-export function EnquiryDialog({ open, onOpenChange, customers, contacts, employees }: { open: boolean; onOpenChange: (open: boolean) => void; customers: SalesCustomer[]; contacts: SalesContact[]; employees: Array<{ user_id: string; display_name: string | null; official_email: string | null }> }) {
+export function EnquiryDialog({ open, onOpenChange, customers, contacts, employees, onSaved }: { open: boolean; onOpenChange: (open: boolean) => void; customers: SalesCustomer[]; contacts: SalesContact[]; employees: Array<{ user_id: string; display_name: string | null; official_email: string | null }>; onSaved?: (id: string) => void }) {
   const create = useServerFn(createSalesEnquiry);
   const queryClient = useQueryClient();
   const [customerId, setCustomerId] = useState(NONE);
@@ -56,8 +56,12 @@ export function EnquiryDialog({ open, onOpenChange, customers, contacts, employe
     const requirementSummary = String(form.get("requirementSummary") ?? "").trim();
     if (requirementSummary.length < 3) return toast.error("Add a concise requirement summary.");
     submitLock.current = true; setIsSubmitting(true); try {
-      await create({ data: { enquiryNumber: null, customerId: customerId === NONE ? null : customerId, contactId: contactId === NONE ? null : contactId, source, enquiryDate: String(form.get("enquiryDate")), requirementSummary, application: blank(form, "application"), productType: blank(form, "productFamily"), estimatedVolume: blank(form, "estimatedVolume"), expectedTimeline: blank(form, "expectedTimeline"), priority, salesOwnerUserId: null, nextAction: blank(form, "nextAction"), nextActionDate: blank(form, "nextActionDate") } });
-      await refresh(queryClient); toast.success("Enquiry created"); onOpenChange(false);
+      const saved = await create({ data: { enquiryNumber: null, customerId: customerId === NONE ? null : customerId, contactId: contactId === NONE ? null : contactId, source, enquiryDate: String(form.get("enquiryDate")), requirementSummary, application: blank(form, "application"), productType: blank(form, "productFamily"), estimatedVolume: blank(form, "estimatedVolume"), expectedTimeline: blank(form, "expectedTimeline"), priority, salesOwnerUserId: null, nextAction: blank(form, "nextAction"), nextActionDate: blank(form, "nextActionDate") } });
+      toast.success("Enquiry created");
+      onOpenChange(false);
+      await queryClient.invalidateQueries({ queryKey: ["sales_overview"] }, { throwOnError: true })
+        .then(() => onSaved?.(saved.id))
+        .catch(() => toast.error("Enquiry saved, but Sales records could not be refreshed."));
     } catch (cause) { toast.error(cause instanceof Error ? cause.message : "Could not create enquiry."); } finally { submitLock.current = false; setIsSubmitting(false); }
   }
 
