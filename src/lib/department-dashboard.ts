@@ -164,7 +164,7 @@ export function departmentTaskFocus(tasks: ProjectTask[], focus: DepartmentTaskF
 export function departmentQuickView(tasks: ProjectTask[], department: DashboardDepartment, today = new Date().toISOString().slice(0, 10)): DepartmentQuickView {
   const scopedTasks = tasksForDepartment(tasks, department).filter((task) => OPEN_TASK_STATUSES.includes(task.status));
   return {
-    today: scopedTasks.filter((task) => task.priority === "urgent" || task.priority === "high" || task.due_date === today || task.status === "blocked").length,
+    today: scopedTasks.filter((task) => isTodayTask(task, today)).length,
     priority: scopedTasks.filter((task) => task.priority === "urgent" || task.priority === "high").length,
     pending: scopedTasks.length,
   };

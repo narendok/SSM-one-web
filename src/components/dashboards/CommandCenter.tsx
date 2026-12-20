@@ -46,8 +46,8 @@ export function CommandCenter() {
   const conciseChecklist = groupedTasks.today.slice(0, 5);
   const quickView = {
     today: groupedTasks.today.length,
-    priority: filteredTasks.filter((task) => task.priority === "urgent" || task.priority === "high").length,
-    pending: filteredTasks.length,
+    priority: groupedTasks.today.filter((task) => task.priority === "urgent" || task.priority === "high").length,
+    pending: groupedTasks.today.length + groupedTasks.later.length,
   };
 
   return <div className="mx-auto max-w-7xl space-y-6">
