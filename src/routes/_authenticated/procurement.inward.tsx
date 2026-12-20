@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { PermissionGate } from "@/components/PermissionGate";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CreateGRNDialog } from "@/components/procurement/CreateGRNDialog";
@@ -45,13 +46,14 @@ function InwardPage() {
               <TableHead>Received items</TableHead>
               <TableHead className="text-right">Units</TableHead>
               <TableHead>Date</TableHead>
+              <TableHead>Quality</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {isError && <TableRow><TableCell colSpan={7} className="py-8 text-center text-muted-foreground">Goods receipt notes could not be loaded. <Button variant="link" onClick={() => void refetch()}>Retry</Button></TableCell></TableRow>}
-            {isLoading && <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">Loading…</TableCell></TableRow>}
+            {isError && <TableRow><TableCell colSpan={8} className="py-8 text-center text-muted-foreground">Goods receipt notes could not be loaded. <Button variant="link" onClick={() => void refetch()}>Retry</Button></TableCell></TableRow>}
+            {isLoading && <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">Loading…</TableCell></TableRow>}
             {!isLoading && !isError && grns.length === 0 && (
-              <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">Nothing received yet</TableCell></TableRow>
+              <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">Nothing received yet</TableCell></TableRow>
             )}
             {grns.map((g) => (
               <TableRow key={g.id}>
@@ -79,6 +81,13 @@ function InwardPage() {
                   {(g.items ?? []).reduce((s, i) => s + i.quantity_received, 0)}
                 </TableCell>
                 <TableCell className="text-muted-foreground">{new Date(g.created_at).toLocaleDateString("en-IN")}</TableCell>
+                <TableCell>
+                  <PermissionGate permission="quality.view">
+                    <Button asChild variant="link" size="sm">
+                      <Link to="/quality/incoming" search={{ grn: g.id }}>View inspections</Link>
+                    </Button>
+                  </PermissionGate>
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
