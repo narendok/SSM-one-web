@@ -68,11 +68,7 @@ export function Phase9ListPage({
 }) {
   const [open, setOpen] = useState(false);
   const [warrantyClaim, setWarrantyClaim] = useState<WarrantyReviewClaim | null>(null);
-  const [activeReturn, setActiveReturn] = useState<{
-    id: string;
-    code: string;
-    status: string;
-  } | null>(null);
+  const [activeReturn, setActiveReturn] = useState<ReturnReviewRecord | null>(null);
   const isReturnRegister = config.table === "customer_returns";
   const isWarrantyRegister = config.table === "customer_warranty_claims";
   const queryClient = useQueryClient();
@@ -324,7 +320,7 @@ function CreateDialog({
   onSaved: () => void;
 }) {
   const { user } = useAuth();
-  const [values, setValues] = useState<Record<string, string>>(() => initialDispatchId ? { dispatch_id: initialDispatchId } : {});
+  const [values, setValues] = useState<Record<string, string>>((): Record<string, string> => initialDispatchId ? { dispatch_id: initialDispatchId } : {});
   const [dispatchNumber, setDispatchNumber] = useState("");
   const [searchedDispatchNumber, setSearchedDispatchNumber] = useState("");
   const isComplaint = config.table === "customer_complaints";
@@ -754,7 +750,7 @@ function ReturnProgressDialog({
   onClose,
   onSaved,
 }: {
-  record: { id: string; code: string; status: string; requiresSerial: boolean; unitId: string | null; receivedDate: string | null };
+  record: ReturnReviewRecord;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -994,3 +990,5 @@ function ReturnProgressDialog({
     </Dialog>
   );
 }
+
+type ReturnReviewRecord = { id: string; code: string; status: string; requiresSerial: boolean; unitId: string | null; receivedDate: string | null };

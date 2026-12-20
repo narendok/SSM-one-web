@@ -4,7 +4,7 @@ import { PermissionGate } from "@/components/PermissionGate";
 import { Phase9ListPage } from "@/components/phase9/Phase9ListPage";
 export const Route = createFileRoute("/_authenticated/customer-service/")({
   validateSearch: (search: Record<string, unknown>) => ({
-    dispatch: z.string().uuid().catch(undefined).optional().parse(search.dispatch),
+    dispatch: z.string().uuid().optional().catch(undefined).parse(search.dispatch),
   }),
   component: ServiceDesk,
 });
@@ -16,7 +16,7 @@ function ServiceDesk() {
     <PermissionGate permission="customer_service.view">
       <Phase9ListPage
         dispatchHandoffId={dispatch}
-        onDispatchHandoffClosed={() => void navigate({ search: {}, replace: true })}
+        onDispatchHandoffClosed={() => void navigate({ search: { dispatch: undefined }, replace: true })}
         config={{
           eyebrow: "Customer service",
           title: "Customer service desk",
