@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Phase9ListPage, type Phase9Config } from "./Phase9ListPage";
 
@@ -10,6 +10,7 @@ const mock = vi.hoisted(() => ({
   notes: null as string | null,
   decide: vi.fn(),
   canEdit: true,
+  save: vi.fn(),
 }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "service-reviewer" } }) }));
 vi.mock("@/components/PermissionGate", () => ({
@@ -23,12 +24,13 @@ vi.mock("@/lib/phase9.functions", () => ({
     return { id: data.returnId, status: data.step.status };
   }),
   recordWarrantyEligibility: mock.decide,
-  savePhase9Record: vi.fn(),
+  savePhase9Record: mock.save,
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     from: (table: string) => ({
       select: () => ({
+        eq: vi.fn(() => ({ order: async () => ({ data: [{ id: 'dispatch-1', dispatch_number: 'DSP-1' }], error: null }) })),
         order: async () => ({
           data:
             table === "customer_returns"
@@ -150,4 +152,30 @@ it("records receipt, starts analysis and requires disposition before closing a r
   expect(await screen.findByText("CLOSED")).toBeTruthy();
   expect(screen.getByText("Returned to supplier after inspection")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Update return" })).toBeNull();
+});
+
+it("prefills the verified dispatch in a new service complaint", async () => {
+  mock.save.mockResolvedValue({ id: "complaint" });
+  const close = vi.fn();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Phase9ListPage
+        config={{
+          ...config,
+          table: "customer_complaints",
+          columns: [],
+          inputs: [{ key: "dispatch_id", label: "Dispatch (optional)" }],
+        }}
+        dispatchHandoffId="dispatch-1"
+        onDispatchHandoffClosed={close}
+      />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText("DSP-1")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(mock.save).toHaveBeenCalledWith({
+    data: { table: "customer_complaints", payload: { dispatch_id: "dispatch-1" } },
+  }));
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
 });

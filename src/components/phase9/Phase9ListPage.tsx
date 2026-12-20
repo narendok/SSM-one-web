@@ -55,7 +55,15 @@ export type Phase9Config = {
   inputs: InputConfig[];
   createLabel?: string;
 };
-export function Phase9ListPage({ config }: { config: Phase9Config }) {
+export function Phase9ListPage({
+  config,
+  dispatchHandoffId,
+  onDispatchHandoffClosed,
+}: {
+  config: Phase9Config;
+  dispatchHandoffId?: string;
+  onDispatchHandoffClosed?: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const [warrantyClaim, setWarrantyClaim] = useState<{ id: string; code: string } | null>(null);
   const [activeReturn, setActiveReturn] = useState<{
@@ -268,10 +276,14 @@ export function Phase9ListPage({ config }: { config: Phase9Config }) {
           />
         )}
         <CreateDialog
-          key={config.table}
+          key={dispatchHandoffId ?? config.table}
           config={config}
-          open={open}
-          onOpenChange={setOpen}
+          initialDispatchId={dispatchHandoffId}
+          open={open || Boolean(dispatchHandoffId)}
+          onOpenChange={(next) => {
+            setOpen(next);
+            if (!next && dispatchHandoffId) onDispatchHandoffClosed?.();
+          }}
           onSaved={() => queryClient.invalidateQueries({ queryKey: [config.table] })}
         />
       </PermissionGate>
@@ -280,17 +292,19 @@ export function Phase9ListPage({ config }: { config: Phase9Config }) {
 }
 function CreateDialog({
   config,
+  initialDispatchId,
   open,
   onOpenChange,
   onSaved,
 }: {
   config: Phase9Config;
+  initialDispatchId?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
 }) {
   const { user } = useAuth();
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [values, setValues] = useState<Record<string, string>>(() => initialDispatchId ? { dispatch_id: initialDispatchId } : {});
   const isComplaint = config.table === "customer_complaints";
   const dispatches = useQuery({
     queryKey: ["complaint-dispatches", user?.id],
@@ -455,6 +469,12 @@ function CreateDialog({
                       ))}
                     </SelectContent>
                   </Select>
+                  {dispatches.isSuccess && values.dispatch_id &&
+                    !dispatches.data.some((item) => item.id === values.dispatch_id) && (
+                      <p role="alert" className="text-sm text-destructive">
+                        This dispatch is unavailable. Select an accessible completed dispatch or clear the selection.
+                      </p>
+                    )}
                   {dispatches.isPending && (
                     <p className="text-sm text-muted-foreground">Loading completed dispatches…</p>
                   )}

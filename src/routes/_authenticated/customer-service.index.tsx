@@ -1,10 +1,22 @@
+import { z } from "zod";
 import { createFileRoute } from "@tanstack/react-router";
 import { PermissionGate } from "@/components/PermissionGate";
 import { Phase9ListPage } from "@/components/phase9/Phase9ListPage";
 export const Route = createFileRoute("/_authenticated/customer-service/")({
-  component: () => (
+  validateSearch: (search: Record<string, unknown>) => ({
+    dispatch: z.string().uuid().catch(undefined).optional().parse(search.dispatch),
+  }),
+  component: ServiceDesk,
+});
+
+function ServiceDesk() {
+  const { dispatch } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  return (
     <PermissionGate permission="customer_service.view">
       <Phase9ListPage
+        dispatchHandoffId={dispatch}
+        onDispatchHandoffClosed={() => void navigate({ search: {}, replace: true })}
         config={{
           eyebrow: "Customer service",
           title: "Customer service desk",
@@ -42,5 +54,5 @@ export const Route = createFileRoute("/_authenticated/customer-service/")({
         }}
       />
     </PermissionGate>
-  ),
-});
+  );
+}

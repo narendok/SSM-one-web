@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Package, Send, Truck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { createPhase7Dispatch } from "@/lib/production.functions";
+import { PermissionGate } from "@/components/PermissionGate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -124,12 +125,13 @@ function DispatchPage() {
               <TableHead>Tracking</TableHead>
               <TableHead>Units</TableHead>
               <TableHead>Status</TableHead>
+              <TableHead>Service</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {isPending || isError ? (
               <TableRow>
-                <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
                   {isPending ? (
                     "Loading dispatches…"
                   ) : (
@@ -144,7 +146,7 @@ function DispatchPage() {
               </TableRow>
             ) : dispatches.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
                   No production dispatches yet.
                 </TableCell>
               </TableRow>
@@ -163,6 +165,19 @@ function DispatchPage() {
                   </TableCell>
                   <TableCell>
                     <Badge>{item.status}</Badge>
+                  </TableCell>
+                  <TableCell>
+                    {item.status === "DISPATCHED" && (
+                      <PermissionGate permission="customer_service.view">
+                        <PermissionGate permission="customer_service.edit">
+                          <Button asChild variant="link" size="sm">
+                            <Link to="/customer-service" search={{ dispatch: item.id }}>
+                              Register complaint
+                            </Link>
+                          </Button>
+                        </PermissionGate>
+                      </PermissionGate>
+                    )}
                   </TableCell>
                 </TableRow>
               ))
