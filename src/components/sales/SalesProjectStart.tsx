@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useRef, useState } from "react";
@@ -57,7 +58,16 @@ export function SalesProjectStart({
     },
   });
 
-  if (submission.isSuccess) return <p role="status">{label} project started.</p>;
+  if (submission.isSuccess) return (
+    <div className="space-y-2">
+      <p role="status">{label} project started.</p>
+      <Button asChild variant="outline">
+        <Link to="/projects/$projectId" params={{ projectId: submission.data }} search={{ tab: undefined }}>
+          Open project
+        </Link>
+      </Button>
+    </div>
+  );
   if (eligibility.isError)
     return (
       <p role="alert">

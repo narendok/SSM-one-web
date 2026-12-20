@@ -6,6 +6,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import { SalesProjectStart } from "./SalesProjectStart";
 
 const { read, start } = vi.hoisted(() => ({ read: vi.fn(), start: vi.fn() }));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ params, children }: { params: { projectId: string }; children: import("react").ReactNode }) =>
+    <a href={"/projects/" + params.projectId}>{children}</a>,
+}));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/sales-project-start.functions", () => ({
   readSalesProjectStartEligibility: read,
@@ -57,4 +61,5 @@ it("requires a department, notes and confirmation and retries with the same requ
   });
   expect(start.mock.calls[1]?.[0]).toEqual(first);
   expect((await screen.findByRole("status")).textContent).toMatch(/project started/i);
+  expect(screen.getByRole("link", { name: "Open project" }).getAttribute("href")).toBe("/projects/project-one");
 });
