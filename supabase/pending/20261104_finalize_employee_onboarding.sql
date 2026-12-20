@@ -1,0 +1,36 @@
+BEGIN;
+CREATE FUNCTION public.finalize_employee_onboarding(p_onboarding uuid, p_action text)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_onboarding public.hr_employee_onboardings%ROWTYPE;
+BEGIN
+  IF v_actor IS NULL OR NOT COALESCE(public.can_manage_onboarding(v_actor), false)
+    OR p_action IS NULL OR p_action NOT IN ('welcome_kit_ready','complete') THEN
+    RAISE EXCEPTION 'Onboarding management permission is required';
+  END IF;
+  SELECT * INTO v_onboarding FROM public.hr_employee_onboardings WHERE id = p_onboarding FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Onboarding record is unavailable'; END IF;
+  IF p_action = 'complete' AND v_onboarding.status = 'completed' THEN RETURN 'completed'; END IF;
+  IF p_action = 'welcome_kit_ready' AND v_onboarding.welcome_kit_status = 'ready' THEN RETURN 'ready'; END IF;
+  IF v_onboarding.status <> 'in_progress' THEN RAISE EXCEPTION 'Only an active onboarding can be updated'; END IF;
+
+  IF p_action = 'welcome_kit_ready' THEN
+    IF v_onboarding.welcome_kit_status <> 'pending' THEN RAISE EXCEPTION 'A pending welcome kit is required'; END IF;
+    UPDATE public.hr_employee_onboardings SET welcome_kit_status = 'ready' WHERE id = p_onboarding;
+  ELSE
+    IF v_onboarding.welcome_kit_status NOT IN ('not_required','ready') OR EXISTS (
+      SELECT 1 FROM public.hr_employee_onboarding_items
+      WHERE onboarding_id = p_onboarding AND is_required AND status IS DISTINCT FROM 'completed'
+    ) THEN RAISE EXCEPTION 'Finish required steps and the welcome kit before completing onboarding'; END IF;
+    UPDATE public.hr_employee_onboardings SET status = 'completed', completed_at = now() WHERE id = p_onboarding;
+  END IF;
+  INSERT INTO public.activity_log (actor_user_id, module_key, entity_type, entity_id, action, summary, after_data)
+  VALUES (v_actor, 'hr', 'employee_onboarding', p_onboarding, p_action, 'Recorded onboarding progress.',
+    jsonb_build_object('employee_id', v_onboarding.employee_id));
+  RETURN CASE p_action WHEN 'complete' THEN 'completed' ELSE 'ready' END;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.finalize_employee_onboarding(uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.finalize_employee_onboarding(uuid, text) TO authenticated;
+COMMIT;
