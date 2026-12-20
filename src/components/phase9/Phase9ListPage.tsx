@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import {
   advanceCustomerReturn,
+  recordCustomerReturnShipment,
   recordWarrantyEligibility,
   savePhase9Record,
 } from "@/lib/phase9.functions";
@@ -697,6 +698,8 @@ function ReturnProgressDialog({
 }) {
   const [receivedDate, setReceivedDate] = useState("");
   const [receivedSerial, setReceivedSerial] = useState("");
+  const [repairCompleted, setRepairCompleted] = useState("");
+  const [tracking, setTracking] = useState("");
   const [disposition, setDisposition] = useState("");
   const receiving = record.status === "EXPECTED";
   const closing = record.status === "ANALYSIS";
@@ -708,16 +711,37 @@ function ReturnProgressDialog({
     enabled: showRetest,
     queryFn: async () => {
       const { data, error } = await supabase.from("production_unit_tests")
-        .select("result,tested_at,approved_at")
+        .select("id,result,tested_at,approved_at,approved_by")
         .eq("production_unit_id", record.unitId!)
         .ilike("test_type", "EOL")
         .gte("tested_at", record.receivedDate!)
         .order("tested_at", { ascending: false })
         .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
         .limit(1)
         .maybeSingle();
       if (error) throw error;
       return data;
+    },
+  });
+  const repairTimestamp = repairCompleted ? new Date(repairCompleted) : null;
+  const approvedTest = retest.isSuccess && retest.data?.result === "PASS" && retest.data.approved_at &&
+    retest.data.approved_by && repairTimestamp && Number.isFinite(repairTimestamp.getTime()) &&
+    Date.parse(retest.data.tested_at) >= repairTimestamp.getTime() ? retest.data : null;
+  const shipment = useMutation({
+    mutationFn: () => {
+      if (!approvedTest || !repairTimestamp) throw new Error("An approved post-repair EOL test is required.");
+      return recordCustomerReturnShipment({ data: {
+        returnId: record.id,
+        eolTestId: approvedTest.id,
+        repairCompletedAt: repairTimestamp.toISOString(),
+        tracking: tracking.trim(),
+      } });
+    },
+    onSuccess: () => {
+      toast.success("Return shipment recorded");
+      onSaved();
+      onClose();
     },
   });
   const mutation = useMutation({
@@ -743,7 +767,7 @@ function ReturnProgressDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !mutation.isPending) onClose();
+        if (!open && !mutation.isPending && !shipment.isPending) onClose();
       }}
     >
       <DialogContent>
@@ -783,7 +807,22 @@ function ReturnProgressDialog({
                 retest.data.approved_at ? "Approval recorded" : "Approval pending"
               }</p>
             ) : <p>No accessible EOL test recorded since receipt.</p>)}
-            <p className="text-muted-foreground">Verify repair and release approval before return shipment.</p>
+            <PermissionGate permission="production.approve">
+              <div className="mt-3 space-y-2">
+                <Label htmlFor="return-repair-completed">Repair completed (local time)</Label>
+                <Input id="return-repair-completed" type="datetime-local" value={repairCompleted}
+                  onChange={(event) => setRepairCompleted(event.target.value)} />
+                <Label htmlFor="return-shipment-tracking">Tracking reference</Label>
+                <Input id="return-shipment-tracking" value={tracking} maxLength={200}
+                  onChange={(event) => setTracking(event.target.value)} />
+                {shipment.isError && <p role="alert">{shipment.error.message}</p>}
+                <Button type="button" variant="outline"
+                  disabled={!approvedTest || !tracking.trim() || mutation.isPending || shipment.isPending}
+                  onClick={() => shipment.mutate()}>
+                  Record return shipment
+                </Button>
+              </div>
+            </PermissionGate>
           </section>
         )}
         {closing && (
@@ -798,12 +837,12 @@ function ReturnProgressDialog({
           </div>
         )}
         <DialogFooter>
-          <Button variant="outline" disabled={mutation.isPending} onClick={onClose}>
+          <Button variant="outline" disabled={mutation.isPending || shipment.isPending} onClick={onClose}>
             Cancel
           </Button>
           <Button
             disabled={
-              mutation.isPending || (receiving && (!receivedDate || (record.requiresSerial && !receivedSerial.trim()))) || (closing && !disposition.trim())
+              mutation.isPending || shipment.isPending || (receiving && (!receivedDate || (record.requiresSerial && !receivedSerial.trim()))) || (closing && !disposition.trim())
             }
             onClick={() => mutation.mutate()}
           >

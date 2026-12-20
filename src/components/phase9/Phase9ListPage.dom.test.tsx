@@ -12,6 +12,8 @@ const mock = vi.hoisted(() => ({
   canEdit: true,
   serializedReturn: false,
   eolScope: vi.fn(),
+  ship: vi.fn(),
+  eolApproved: false,
   save: vi.fn(),
 }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "service-reviewer" } }) }));
@@ -26,6 +28,7 @@ vi.mock("@/lib/phase9.functions", () => ({
     return { id: data.returnId, status: data.step.status };
   }),
   recordWarrantyEligibility: mock.decide,
+  recordCustomerReturnShipment: mock.ship,
   savePhase9Record: mock.save,
 }));
 vi.mock("@/integrations/supabase/client", () => ({
@@ -36,9 +39,9 @@ vi.mock("@/integrations/supabase/client", () => ({
           ilike: (kindField: string, kind: string) => ({
             gte: (dateField: string, date: string) => {
               mock.eolScope(field, unit, kindField, kind, dateField, date);
-              return { order: () => ({ order: () => ({ limit: () => ({
-                maybeSingle: async () => ({ data: { result: "PASS", tested_at: "2026-09-27T12:00:00Z", approved_at: null }, error: null }),
-              }) }) }) };
+              return { order: () => ({ order: () => ({ order: () => ({ limit: () => ({
+                maybeSingle: async () => ({ data: { id: "approved-test", result: "PASS", tested_at: "2026-09-27T12:00:00Z", approved_at: mock.eolApproved ? "2026-09-27T13:00:00Z" : null, approved_by: mock.eolApproved ? "qa" : null }, error: null }),
+              }) }) }) }) };
             },
           }),
         }),
@@ -101,6 +104,8 @@ afterEach(() => {
   mock.canEdit = true;
   mock.serializedReturn = false;
   mock.eolScope.mockClear();
+  mock.eolApproved = false;
+  mock.ship.mockReset();
   mock.decide.mockReset();
 });
 
@@ -239,4 +244,28 @@ it("shows same-unit EOL results separately from approval", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Update return" }));
   expect(await screen.findByText("PASS · 2026-09-27 UTC · Approval pending")).toBeTruthy();
   expect(mock.eolScope).toHaveBeenCalledWith("production_unit_id", "rma-unit", "test_type", "EOL", "tested_at", "2026-09-26");
+  expect((screen.getByRole("button", { name: "Record return shipment" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("submits the approved EOL test and tracking for a repaired shipment", async () => {
+  returnFixture.status = "ANALYSIS";
+  mock.serializedReturn = true;
+  mock.eolApproved = true;
+  mock.ship.mockResolvedValue({ id: "return" });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Phase9ListPage config={{ ...config, table: "customer_returns",
+        columns: [{ key: "return_code", label: "Return" }] }} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Update return" }));
+  await screen.findByText("PASS · 2026-09-27 UTC · Approval recorded");
+  fireEvent.change(screen.getByLabelText("Repair completed (local time)"), { target: { value: "2026-09-26T12:00" } });
+  fireEvent.change(screen.getByLabelText("Tracking reference"), { target: { value: "RMA-TRACK" } });
+  fireEvent.click(screen.getByRole("button", { name: "Record return shipment" }));
+  await waitFor(() => expect(mock.ship).toHaveBeenCalledWith({ data: {
+    returnId: "return", eolTestId: "approved-test",
+    repairCompletedAt: new Date("2026-09-26T12:00").toISOString(), tracking: "RMA-TRACK",
+  } }));
 });

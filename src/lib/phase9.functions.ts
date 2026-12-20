@@ -254,3 +254,29 @@ export const advanceCustomerReturn = createServerFn({ method: "POST" })
       );
     return saved;
   });
+
+export const recordCustomerReturnShipment = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data) => z.object({
+    returnId: z.string().uuid(),
+    eolTestId: z.string().uuid(),
+    repairCompletedAt: z.string().datetime(),
+    tracking: z.string().trim().min(1).max(200),
+  }).parse(data))
+  .handler(async ({ data, context }) => {
+    // The pending shipment RPC enforces both permissions and pins the approved test atomically.
+    const client = context.supabase as unknown as {
+      rpc(name: "record_customer_return_shipment", args: {
+        p_return: string; p_eol_test: string; p_repair_completed_at: string; p_tracking: string;
+      }): PromiseLike<{ data: string | null; error: { code?: string; message: string } | null }>;
+    };
+    const { data: id, error } = await client.rpc("record_customer_return_shipment", {
+      p_return: data.returnId,
+      p_eol_test: data.eolTestId,
+      p_repair_completed_at: data.repairCompletedAt,
+      p_tracking: data.tracking,
+    });
+    if (error?.code === "PGRST202") throw new Error("Return shipment recording is unavailable on this environment.");
+    if (error || !id) throw new Error(error?.message ?? "Shipment recording could not be confirmed.");
+    return { id };
+  });
