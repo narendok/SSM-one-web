@@ -43,6 +43,7 @@ export function TaskDrawer({
 
   if (!task) return null;
 
+  const lifecycleManaged = Boolean(task.lifecycle_source_key);
   const dep = findDepartment(task.department);
   const done = checklist.filter((c) => c.is_done).length;
   const pct = checklist.length ? Math.round((done / checklist.length) * 100) : 0;
@@ -55,6 +56,7 @@ export function TaskDrawer({
   }
 
   async function changeStatus(next: TaskStatus) {
+    if (lifecycleManaged) return;
     if (next === "done" && task!.department === "qa") {
       if (!confirm("QA sign-off: confirm this quality task has been verified and can be closed?")) return;
     }
@@ -94,12 +96,18 @@ export function TaskDrawer({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <span className="text-xs text-muted-foreground">Status</span>
-              <Select value={task.status} onValueChange={(v) => changeStatus(v as TaskStatus)}>
+              <Select disabled={lifecycleManaged} value={task.status} onValueChange={(v) => changeStatus(v as TaskStatus)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {TASK_STATUSES.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
                 </SelectContent>
               </Select>
+              {lifecycleManaged && task.project_id && (
+                <Link className="text-xs text-primary underline" to="/projects/$projectId"
+                  params={{ projectId: task.project_id }} search={{ tab: "lifecycle" }}>
+                  Update status in Lifecycle
+                </Link>
+              )}
             </div>
             <div className="space-y-1.5 text-sm">
               <span className="text-xs text-muted-foreground">Details</span>

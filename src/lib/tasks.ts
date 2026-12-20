@@ -49,6 +49,7 @@ export interface ProjectTask {
   title: string;
   description: string | null;
   project_id: string | null;
+  lifecycle_source_key?: string | null;
   department: Department;
   department_id: string | null;
   priority: TaskPriority;

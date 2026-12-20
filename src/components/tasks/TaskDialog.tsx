@@ -31,6 +31,7 @@ export function TaskDialog({
 }) {
   const qc = useQueryClient();
   const [saving, setSaving] = useState(false);
+  const lifecycleManaged = Boolean(task?.lifecycle_source_key);
   const [form, setForm] = useState({
     title: "", description: "", department: "hardware", department_id: NONE, priority: "medium", status: "todo",
     assignee_id: NONE, project_id: projectId ?? NONE, due_date: "", estimated_hours: "",
@@ -73,9 +74,8 @@ export function TaskDialog({
       department: form.department,
       department_id: form.department_id === NONE ? null : form.department_id,
       priority: form.priority,
-      status: form.status,
+      ...(!lifecycleManaged && { status: form.status, project_id: form.project_id === NONE ? null : form.project_id }),
       assignee_id: form.assignee_id === NONE ? null : form.assignee_id,
-      project_id: form.project_id === NONE ? null : form.project_id,
       due_date: form.due_date || null,
       estimated_hours: form.estimated_hours ? Number(form.estimated_hours) : null,
       logged_hours: form.logged_hours ? Number(form.logged_hours) : 0,
@@ -149,17 +149,18 @@ export function TaskDialog({
             </div>
             <div className="space-y-1.5">
               <Label>Status</Label>
-              <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+              <Select disabled={lifecycleManaged} value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {TASK_STATUSES.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
+            {lifecycleManaged && <p className="text-xs text-muted-foreground">Status is updated in the project Lifecycle.</p>}
             {!projectId && (
               <div className="space-y-1.5">
                 <Label>Project</Label>
-                <Select value={form.project_id} onValueChange={(v) => setForm({ ...form, project_id: v })}>
+                <Select disabled={lifecycleManaged} value={form.project_id} onValueChange={(v) => setForm({ ...form, project_id: v })}>
                   <SelectTrigger><SelectValue placeholder="Standalone" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value={NONE}>Standalone (no project)</SelectItem>

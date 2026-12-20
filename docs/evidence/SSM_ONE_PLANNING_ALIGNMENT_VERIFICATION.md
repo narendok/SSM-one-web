@@ -142,3 +142,7 @@ Tasks lists active stage ownership, assigned stage reviews, and pending gated ha
 ### Generated Task status follows governed Lifecycle actions
 
 Starting a stage, submitting it for review, returning it for rework, completing it, and accepting its handover update the matching generated Task in the same transaction. An open gated handover stays in review. The update requires the original task ID, project and template revision lineage. A manual task link keeps its own status. Disposable PostgreSQL verified the start, review, completion and gated handover paths, including the unchanged manual link. Sixteen Task unit tests passed. Hosted SQL activation and signed-in acceptance remain pending.
+
+### Lifecycle stage review governs generated Task status
+
+The Task board, drawer and editor direct generated-task status changes to Project Lifecycle. Task details such as due date remain editable, while the database requires a status change to match the linked stage and preserves the original project and lifecycle lineage. The local SQL fixture rejected early closure and reassignment to a different project, confirmed ordinary Task status edits, and retained the existing stage review and handover behavior. Thirty-one focused Task tests and the local Web build passed. Hosted SQL activation and signed-in acceptance remain pending.

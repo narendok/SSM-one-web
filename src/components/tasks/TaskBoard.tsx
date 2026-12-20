@@ -86,7 +86,7 @@ export function TaskBoard({ projectId, compact = false, assigneeId, taskId, onTa
   }
 
   async function move(task: ProjectTask, status: TaskStatus) {
-    if (readOnly || task.status === status) return;
+    if (readOnly || task.lifecycle_source_key || task.status === status) return;
     if (status === "done" && task.department === "qa") {
       if (!confirm("QA sign-off: confirm this quality task has been verified and can be closed?")) return;
     }
@@ -196,8 +196,8 @@ export function TaskBoard({ projectId, compact = false, assigneeId, taskId, onTa
                 return (
                   <Card
                     key={t.id}
-                    draggable={!readOnly}
-                    onDragStart={() => { if (!readOnly) setDragId(t.id); }}
+                    draggable={!readOnly && !t.lifecycle_source_key}
+                    onDragStart={() => { if (!readOnly && !t.lifecycle_source_key) setDragId(t.id); }}
                     onClick={() => setSelectedTask(t.id)}
                     className="cursor-pointer p-2.5 space-y-1.5 hover:border-primary/50"
                   >

@@ -1,17 +1,50 @@
 -- Pending lifecycle action. Completion and gated handover use separate review controls.
 BEGIN;
+CREATE FUNCTION public.lifecycle_task_status_for_stage(p_stage_status text)
+RETURNS public.task_status LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp AS $$
+  SELECT CASE p_stage_status
+    WHEN 'NOT_STARTED' THEN 'todo'::public.task_status
+    WHEN 'IN_PROGRESS' THEN 'in_progress'::public.task_status
+    WHEN 'IN_REVIEW' THEN 'in_review'::public.task_status
+    WHEN 'COMPLETE' THEN 'done'::public.task_status
+    WHEN 'HANDED_OVER' THEN 'done'::public.task_status
+  END
+$$;
+REVOKE ALL ON FUNCTION public.lifecycle_task_status_for_stage(text) FROM PUBLIC, anon, authenticated;
+
+CREATE FUNCTION public.guard_generated_lifecycle_task_update()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  IF NEW.lifecycle_source_key IS DISTINCT FROM OLD.lifecycle_source_key
+    OR (OLD.lifecycle_source_key IS NOT NULL AND NEW.project_id IS DISTINCT FROM OLD.project_id) THEN
+    RAISE EXCEPTION 'Generated task lineage cannot be changed';
+  END IF;
+  IF OLD.lifecycle_source_key IS NOT NULL AND NEW.status IS DISTINCT FROM OLD.status
+    AND NOT EXISTS (
+      SELECT 1 FROM public.project_process_stage_records stage
+      WHERE stage.linked_task_id = OLD.id AND stage.project_id = OLD.project_id
+        AND OLD.lifecycle_source_key = concat('lifecycle:', stage.lifecycle_template_id, ':',
+          stage.lifecycle_template_version, ':', stage.lifecycle_template_stage_id)
+        AND public.lifecycle_task_status_for_stage(stage.status) = NEW.status
+    ) THEN
+    RAISE EXCEPTION 'Change this task status from the project Lifecycle';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.guard_generated_lifecycle_task_update() FROM PUBLIC, anon, authenticated;
+
+CREATE TRIGGER guard_generated_lifecycle_task_update
+BEFORE UPDATE OF status, project_id, lifecycle_source_key ON public.project_tasks
+FOR EACH ROW EXECUTE FUNCTION public.guard_generated_lifecycle_task_update();
+
 CREATE FUNCTION public.sync_lifecycle_task_status(
   p_record public.project_process_stage_records, p_stage_status text
 ) RETURNS void LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 DECLARE
   v_task_status public.task_status;
 BEGIN
-  v_task_status := CASE p_stage_status
-    WHEN 'IN_PROGRESS' THEN 'in_progress'::public.task_status
-    WHEN 'IN_REVIEW' THEN 'in_review'::public.task_status
-    WHEN 'COMPLETE' THEN 'done'::public.task_status
-    WHEN 'HANDED_OVER' THEN 'done'::public.task_status
-  END;
+  v_task_status := public.lifecycle_task_status_for_stage(p_stage_status);
   IF v_task_status IS NOT NULL AND p_record.linked_task_id IS NOT NULL
     AND p_record.lifecycle_template_id IS NOT NULL AND p_record.lifecycle_template_version IS NOT NULL
     AND p_record.lifecycle_template_stage_id IS NOT NULL THEN

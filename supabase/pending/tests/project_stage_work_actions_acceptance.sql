@@ -56,6 +56,27 @@ END;
 $$;
 SELECT updated_at AS before_start FROM public.project_process_stage_records WHERE id = '00000000-0000-4000-8000-000000000093' \gset
 SET test.stage_before = :'before_start';
+GRANT SELECT, UPDATE ON public.project_tasks TO authenticated;
+SET ROLE authenticated;
+DO $$
+BEGIN
+  UPDATE public.project_tasks SET status = 'done' WHERE id = '00000000-0000-4000-8000-000000000097';
+  RAISE EXCEPTION 'Generated task was closed ahead of review' USING ERRCODE = '22023';
+EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM <> 'Change this task status from the project Lifecycle' THEN RAISE; END IF;
+END;
+$$;
+DO $$
+BEGIN
+  UPDATE public.project_tasks SET project_id = NULL WHERE id = '00000000-0000-4000-8000-000000000097';
+  RAISE EXCEPTION 'Generated task was detached from its project' USING ERRCODE = '22023';
+EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM <> 'Generated task lineage cannot be changed' THEN RAISE; END IF;
+END;
+$$;
+UPDATE public.project_tasks SET status = 'done' WHERE id = '00000000-0000-4000-8000-000000000100';
+UPDATE public.project_tasks SET status = 'todo' WHERE id = '00000000-0000-4000-8000-000000000100';
+RESET ROLE;
 CREATE FUNCTION pg_temp.advance(action text, updated_at timestamptz, note text DEFAULT NULL)
 RETURNS text LANGUAGE sql AS $$
   SELECT public.advance_project_stage_work('00000000-0000-4000-8000-000000000091',
