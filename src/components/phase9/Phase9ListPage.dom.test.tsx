@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Phase9ListPage, type Phase9Config } from "./Phase9ListPage";
 
+const returnFixture = vi.hoisted(() => ({ status: "", disposition: "" }));
 const mock = vi.hoisted(() => ({
   eligibility: "REVIEW_REQUIRED",
   notes: null as string | null,
@@ -16,23 +17,38 @@ vi.mock("@/components/PermissionGate", () => ({
     mock.canEdit ? children : null,
 }));
 vi.mock("@/lib/phase9.functions", () => ({
+  advanceCustomerReturn: vi.fn(async ({ data }) => {
+    returnFixture.status = data.step.status;
+    returnFixture.disposition = data.step.disposition ?? "";
+    return { id: data.returnId, status: data.step.status };
+  }),
   recordWarrantyEligibility: mock.decide,
   savePhase9Record: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
-    from: () => ({
+    from: (table: string) => ({
       select: () => ({
         order: async () => ({
-          data: [
-            {
-              id: "claim",
-              claim_code: "WAR-1",
-              eligibility_status: mock.eligibility,
-              eligibility_notes: mock.notes,
-              status: "OPEN",
-            },
-          ],
+          data:
+            table === "customer_returns"
+              ? [
+                  {
+                    id: "return",
+                    return_code: "RMA-1",
+                    status: returnFixture.status,
+                    disposition: returnFixture.disposition,
+                  },
+                ]
+              : [
+                  {
+                    id: "claim",
+                    claim_code: "WAR-1",
+                    eligibility_status: mock.eligibility,
+                    eligibility_notes: mock.notes,
+                    status: "OPEN",
+                  },
+                ],
           error: null,
         }),
       }),
@@ -96,4 +112,42 @@ it("keeps the register readable for staff without edit permission", async () => 
   renderRegister();
   expect(await screen.findByText("WAR-1")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Review eligibility" })).toBeNull();
+});
+
+it("records receipt, starts analysis and requires disposition before closing a return", async () => {
+  returnFixture.status = "EXPECTED";
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Phase9ListPage
+        config={{
+          ...config,
+          table: "customer_returns",
+          columns: [
+            { key: "return_code", label: "Return" },
+            { key: "status", label: "Status" },
+          ],
+        }}
+      />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Update return" }));
+  const receipt = screen.getByRole("button", { name: "Record receipt" }) as HTMLButtonElement;
+  expect(receipt.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Received date"), { target: { value: "2026-09-26" } });
+  fireEvent.click(receipt);
+  expect(await screen.findByText("RECEIVED")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Update return" }));
+  fireEvent.click(screen.getByRole("button", { name: "Start analysis" }));
+  expect(await screen.findByText("ANALYSIS")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Update return" }));
+  const close = screen.getByRole("button", { name: "Close return" }) as HTMLButtonElement;
+  expect(close.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Disposition"), {
+    target: { value: "Returned to supplier after inspection" },
+  });
+  fireEvent.click(close);
+  expect(await screen.findByText("CLOSED")).toBeTruthy();
+  expect(screen.getByText("Returned to supplier after inspection")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Update return" })).toBeNull();
 });
