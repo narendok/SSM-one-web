@@ -91,6 +91,7 @@ type LinkedBaseline = {
   id: string;
   baseline_number: string;
   revision_number: number;
+  requirement_snapshot: unknown;
   status: string;
   approved_at: string | null;
   requirement: { id: string; requirement_number: string; title: string; current_revision: number } | null;
@@ -111,7 +112,7 @@ export function ProjectRequirementContext({ projectId, baselineId }: { projectId
     queryFn: async () => {
       const { data, error } = await sb
         .from("requirement_baselines")
-        .select("id,baseline_number,revision_number,status,approved_at,requirement:customer_requirements(id,requirement_number,title,current_revision)")
+        .select("id,baseline_number,revision_number,status,approved_at,requirement_snapshot,requirement:customer_requirements(id,requirement_number,title,current_revision)")
         .eq("id", baselineId)
         .maybeSingle();
       if (error) throw error;
@@ -133,6 +134,10 @@ export function ProjectRequirementContext({ projectId, baselineId }: { projectId
     },
   });
 
+  const snapshot = baselineQuery.data?.requirement_snapshot;
+  const pinnedSource = snapshot && typeof snapshot === "object" && !Array.isArray(snapshot)
+    ? snapshot as { source_revision_number?: unknown; master_specification_version_number?: unknown }
+    : null;
   const isLoading = baselineQuery.isLoading || handoverQuery.isLoading;
   const failures = [baselineQuery.error, handoverQuery.error].filter(Boolean);
   const readFailed = failures.length > 0;
@@ -167,8 +172,15 @@ export function ProjectRequirementContext({ projectId, baselineId }: { projectId
           <div className="space-y-2 border-l-2 border-primary/30 pl-3">
             <p className="text-xs font-medium text-muted-foreground">Linked baseline</p>
             <p className="font-medium">{baselineQuery.data.baseline_number} · revision {baselineQuery.data.revision_number}</p>
+            <p className="text-sm text-muted-foreground">
+              {typeof pinnedSource?.source_revision_number === "number"
+                ? "Pinned requirement revision " + pinnedSource.source_revision_number
+                : "Pinned requirement revision unavailable"}
+              {typeof pinnedSource?.master_specification_version_number === "number" &&
+                " · Master Specification revision " + pinnedSource.master_specification_version_number}
+            </p>
             <div className="flex flex-wrap gap-2"><Badge variant="outline">{baselineQuery.data.status}</Badge>{baselineQuery.data.approved_at && <Badge variant="secondary">Recorded {baselineQuery.data.approved_at.slice(0, 10)}</Badge>}</div>
-            {baselineQuery.data.requirement ? <p className="text-sm text-muted-foreground">{baselineQuery.data.requirement.requirement_number} · {baselineQuery.data.requirement.title} · current revision {baselineQuery.data.requirement.current_revision}</p> : <p className="text-sm text-muted-foreground">No accessible requirement record is linked to this baseline.</p>}
+            {baselineQuery.data.requirement ? <p className="text-sm text-muted-foreground">{baselineQuery.data.requirement.requirement_number} · {baselineQuery.data.requirement.title}</p> : <p className="text-sm text-muted-foreground">No accessible requirement record is linked to this baseline.</p>}
           </div>
           <div className="space-y-2 border-l-2 border-muted pl-3">
             <p className="text-xs font-medium text-muted-foreground">Project handover</p>
