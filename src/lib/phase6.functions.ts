@@ -122,11 +122,22 @@ export const savePhase6Record = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     let payload = data.payload;
     if (data.table === "payment_milestones") {
-      const { vendor_id, milestone_type, amount, due_date, notes } = payload;
+      const { vendor_id, po_id, milestone_type, amount, due_date, notes } = payload;
       if (typeof milestone_type !== "string" || !milestone_type.trim() || typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) {
         throw new Error("Enter a milestone type and an amount greater than zero.");
       }
-      payload = { vendor_id, milestone_type: milestone_type.trim(), amount, due_date, notes, requested_by: context.userId };
+      let vendorId = vendor_id;
+      if (po_id) {
+        if (typeof po_id !== "string") throw new Error("Enter a valid purchase order ID.");
+        const { data: order, error: orderError } = await context.supabase
+          .from("purchase_orders").select("vendor_id,status").eq("id", po_id).maybeSingle();
+        if (orderError || !order || order.status === "CANCELLED") {
+          throw new Error("Select an accessible purchase order that has not been cancelled.");
+        }
+        if (vendorId && vendorId !== order.vendor_id) throw new Error("The vendor must match the purchase order.");
+        vendorId = order.vendor_id;
+      }
+      payload = { vendor_id: vendorId, po_id: po_id || null, milestone_type: milestone_type.trim(), amount, due_date, notes, requested_by: context.userId };
     }
     const { data: saved, error } = await (supabaseAdmin.from(data.table) as any).insert(payload).select("id").single();
     if (error || !saved) throw new Error("Could not save the record.");

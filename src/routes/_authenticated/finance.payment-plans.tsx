@@ -32,6 +32,7 @@ export const Route = createFileRoute("/_authenticated/finance/payment-plans")({
           table: "payment_milestones",
           columns: [
             { key: "vendor_id", label: "Vendor" },
+            { key: "po_id", label: "Purchase order" },
             { key: "milestone_type", label: "Milestone" },
             { key: "amount", label: "Amount" },
             { key: "due_date", label: "Due" },
@@ -39,9 +40,10 @@ export const Route = createFileRoute("/_authenticated/finance/payment-plans")({
           ],
           inputs: [
             { key: "vendor_id", label: "Vendor ID" },
+            { key: "po_id", label: "Purchase order ID (optional)" },
             { key: "milestone_type", label: "Milestone type" },
             { key: "amount", label: "Amount (GST-exclusive)", type: "number" },
-            { key: "due_date", label: "Due date", type: "date" },
+            { key: "due_date", label: "Payment due date", type: "date" },
             { key: "notes", label: "Notes", type: "textarea" },
           ],
           review: {
