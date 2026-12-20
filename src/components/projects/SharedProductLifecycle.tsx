@@ -357,7 +357,7 @@ export function SharedProductLifecycle({
       )
     );
     setNewNote("");
-    toast.success("Stage audit note recorded");
+    toast.success("Note added to this preview");
   };
 
   const handleToggleApproval = (approvalIndex: number) => {
@@ -374,7 +374,7 @@ export function SharedProductLifecycle({
         return { ...s, approvals: nextApprovals };
       })
     );
-    toast.info("Stakeholder approval status updated");
+    toast.info("Preview approval changed");
   };
 
   // Safe data snapshot queries with graceful fallbacks
@@ -405,7 +405,7 @@ export function SharedProductLifecycle({
     });
 
   const {
-    data: gates = [],
+    data: gates,
     isLoading: areGatesLoading,
     isError: hasGateError,
     error: gateError,
@@ -463,7 +463,7 @@ export function SharedProductLifecycle({
   const lifecycleContextLoading = stages.isLoading || baseline.isLoading;
   const lifecycleContextError = stages.error || baseline.error;
 
-  const openTasks = snapshot?.tasks.filter((task: any) => task.status !== "done").length ?? 0;
+  const openTasks = snapshot?.tasks.filter((task: any) => task.status !== "done").length;
   const draftPlan = snapshot
     ? createLifecycleDraftPlan({
         projectId: project.id,
@@ -493,17 +493,18 @@ export function SharedProductLifecycle({
               <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
                 <GitPullRequest className="size-4" />
               </span>
-              <h2 className="text-xl font-bold tracking-tight">Interactive 9-Stage Product Lifecycle</h2>
+              <h2 className="text-xl font-bold tracking-tight">Interactive 9-Stage Lifecycle Preview</h2>
               <Badge variant="outline" className="border-primary/40 text-primary font-mono text-xs">
                 {project.code} · Rev {project.revision || "1.0"}
               </Badge>
             </div>
             <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
+              Illustrative workflow. Preview notes and approvals are temporary.{" "}
               {isDirectReuse
                 ? "Tata Motors CV Telematics: 100% Direct Reuse of PCB-TLM-V2.0. Stage 4 (Research/POC) bypassed; currently in Stage 5 (Pilot Manufacturing)."
                 : isBleModification
                 ? "Mahindra Fleet Telematics: Modification Board Spin (PCB-TLM-V2.1-BLE) with BLE 5.2 & 3.7V Li-ion battery. Currently in Stage 6 (Validation & AIS-140/NABL Testing)."
-                : "Multi-department stage progression, cross-functional sign-offs, and compliance evidence register."}
+                : "Explore example stage progression, sign-offs, and evidence."}
             </p>
           </div>
 
@@ -825,7 +826,7 @@ export function SharedProductLifecycle({
             <div className="mt-4 space-y-2">
               <Button size="sm" variant="outline" onClick={onOpenTasks} aria-label="Open project tasks" className="w-full justify-start text-xs gap-2">
                 <ClipboardList className="size-3.5 text-primary" />
-                <span>Open Project Tasks ({openTasks} Open)</span>
+                <span>Open Project Tasks{!isError && openTasks !== undefined ? ` (${openTasks} open)` : ""}</span>
               </Button>
               <Button size="sm" variant="outline" onClick={onOpenFiles} aria-label="Open project files" className="w-full justify-start text-xs gap-2">
                 <FolderOpen className="size-3.5 text-primary" />
@@ -853,6 +854,12 @@ export function SharedProductLifecycle({
           </div>
           <Badge variant="outline">READ ONLY</Badge>
         </div>
+        {areGatesLoading && <p role="status" className="mt-4 text-sm text-muted-foreground">Loading recorded gates…</p>}
+        {!areGatesLoading && !hasGateError && gates && (
+          <p className="mt-4 text-sm text-muted-foreground">
+            {gates.length ? `${gates.length} recorded gate${gates.length === 1 ? "" : "s"} visible for this project.` : "No recorded gates are visible for this project."}
+          </p>
+        )}
         {hasGateError && (
           <div role="alert" className="mt-4 flex flex-wrap items-center gap-2 text-sm text-destructive">
             <span>Gate records could not be loaded{readErrorMessage(gateError) ? `: ${readErrorMessage(gateError)}` : "."}</span>
