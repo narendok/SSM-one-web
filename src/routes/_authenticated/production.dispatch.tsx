@@ -192,6 +192,7 @@ function DispatchPage() {
           onSaved={() => {
             void qc.invalidateQueries({ queryKey: ["production_dispatches"] });
             void qc.invalidateQueries({ queryKey: ["production_dispatch_candidates"] });
+            void qc.invalidateQueries({ queryKey: ["complaint-dispatches"] });
             setOpen(false);
           }}
         />
