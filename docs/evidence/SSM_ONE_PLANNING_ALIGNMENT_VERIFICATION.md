@@ -1,0 +1,19 @@
+# SSM-one planning alignment and verification
+
+Implementation target: [SSM-one Web](https://github.com/narendok/SSM-one-web). Planning baseline: [SSM-new Planning](https://github.com/narendok/SSM-new/tree/8cabba6db4091dd7dc3d19d314b27fa9d8b1a499). This is a source and test checkpoint. The [Web Portal Master Plan](../planning/SSM_ONE_WEB_PORTAL_MASTER_PLAN.md) remains the implementation entry point.
+
+| Area | Verified change or current evidence | Open acceptance |
+| --- | --- | --- |
+| Login, demo and inventory | Local route smoke check and focused demo-account and inventory-import tests passed. | Signed-in demo, ordinary role navigation, and real inventory readback. |
+| Department dashboards and tasks | Dashboard and Command Center now distinguish unavailable counts and use scoped task queues. | Role-specific work, requests and company financial-year summaries. |
+| Settings and Vault | Drive structure editor is active-Admin only. Revision dialogs isolate notes by document and distinguish history failures. | Scoped Operations Lead bulk actions, revision atomicity, exact-revision client sharing, and policy publication. |
+| Sales and lifecycle | Existing Sales wizard edits remain in the original checkout. The affected Sales and Lifecycle test files passed isolated reruns. | Signed baseline and explicit project start through SAR, tentative BOM and scope-based gates. Verify immutable source and Settings pins. |
+| HR | Recruitment workspace waits for authorization and distinguishes unavailable records from an empty pipeline. | Requisition, publication, candidate progression and onboarding readback per role. |
+| Purchasing | Delivery status distinguishes drafts from overdue vendor deliveries. PO and receiving lists expose read failures. | Authorized request to PO to receipt and inspection, including partial receipts and payment-term separation. |
+| Production and QA | Release details bind to the selected serial. Dispatch counts shipped units only and validates the visible selection. | Verify the accepted release and dispatch contract. A checked-in migration revokes authenticated execution of the RPCs used by the current handlers. |
+| Finance | Expense intake distinguishes R&D and operational expenses and exposes failed register reads. | Signed-in submission, approvals, policy revision, settlement and financial-year totals. |
+| Client Service and QMS | Shared registers request displayed fields and use the existing edit capability for create controls. | Service intake, warranty and dispatch evidence handoff under real role scopes. |
+
+All code changes through commit d28e491 were synced to GitHub. The original checkout contains unrelated Sales wizard edits. Verification ran in a separate checkout. No production deployment or Settings publication was performed.
+
+The combined production build passed at this checkpoint. The default parallel test run recorded 770 passed, 10 failed and 2 skipped. All 47 tests in the four affected files passed when rerun with one worker.
