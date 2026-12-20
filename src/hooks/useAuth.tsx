@@ -94,8 +94,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             })
             .finally(() => {
               if (version === identityVersion.current) setLoading(false);
-            }, 0);
-      });
+            });
+        }, 0);
       }
     }
 

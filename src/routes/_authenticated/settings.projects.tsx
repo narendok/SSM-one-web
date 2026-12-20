@@ -24,16 +24,20 @@ const sb = supabase as any;
 
 function ProjectsSettings() {
   const qc = useQueryClient();
-  const { role } = useAuth();
-  const isAdmin = role === "admin";
-  const { data: projects = [], isLoading } = useQuery({ queryKey: ["projects"], queryFn: fetchProjects });
+  const { role, employeeStatus, loading } = useAuth();
+  const isAdmin = !loading && role === "admin" && employeeStatus !== "SUSPENDED" && employeeStatus !== "EXITED";
+  const { data: projects = [], isLoading, isError, refetch } = useQuery({ queryKey: ["projects"], queryFn: fetchProjects });
   const [editing, setEditing] = useState<Project | null>(null);
   const [creating, setCreating] = useState(false);
 
   async function toggleArchive(p: Project) {
     const next = p.status === "active" ? "archived" : "active";
-    const { error } = await sb.from("projects").update({ status: next }).eq("id", p.id);
+    const { data, error } = await sb.from("projects").update({ status: next }).eq("id", p.id).eq("status", p.status).select("id,status").maybeSingle();
     if (error) return toast.error(error.message);
+    if (data?.id !== p.id || data.status !== next) {
+      void refetch();
+      return toast.error("Project status could not be confirmed. Check the refreshed project before retrying.");
+    }
     toast.success(next === "active" ? "Restored" : "Archived");
     qc.invalidateQueries({ queryKey: ["projects"] });
   }
@@ -62,7 +66,7 @@ function ProjectsSettings() {
         <p className="text-xs text-muted-foreground">Read-only — only admins can edit projects.</p>
       )}
 
-      {isLoading ? <p className="text-muted-foreground">Loading…</p> : projects.length === 0 ? (
+      {isLoading ? <p role="status" className="text-muted-foreground">Loading…</p> : isError ? <p role="alert">Projects could not be loaded. <Button variant="link" onClick={() => void refetch()}>Retry projects</Button></p> : projects.length === 0 ? (
         <Card className="p-8 text-center text-muted-foreground">No projects yet.</Card>
       ) : (
         <div className="space-y-2">
@@ -97,7 +101,7 @@ function ProjectsSettings() {
       )}
 
       <ProjectDialog
-        open={!!editing || creating}
+        open={isAdmin && Boolean(editing || creating)}
         onClose={() => { setEditing(null); setCreating(false); }}
         editing={editing}
         onSaved={() => qc.invalidateQueries({ queryKey: ["projects"] })}
