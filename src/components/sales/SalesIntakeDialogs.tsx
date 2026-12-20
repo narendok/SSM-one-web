@@ -39,7 +39,6 @@ export function EnquiryDialog({ open, onOpenChange, customers, contacts, employe
     const values = {
       requirementSummary: fields.requirementSummary,
       application: fields.industryApplication,
-      productFamily: fields.productFamily,
     };
     for (const [name, value] of Object.entries(values)) {
       const field = form.elements.namedItem(name);

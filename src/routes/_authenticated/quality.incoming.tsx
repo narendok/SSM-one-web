@@ -61,7 +61,7 @@ function IncomingQualityPage({ grn }: { grn?: string }) {
       <div>
         <h1 className="text-xl font-semibold">Incoming quality</h1>
         <p className="text-sm text-muted-foreground">Received lots stay on quality hold until an inspection decision releases, holds, or rejects them.</p>
-        {grn && <Button asChild variant="link" className="px-0"><Link to="/quality/incoming" search={{}}>Show all inspections</Link></Button>}
+        {grn && <Button asChild variant="link" className="px-0"><Link to="/quality/incoming" search={{ grn: undefined }}>Show all inspections</Link></Button>}
       </div>
       <Card className="overflow-x-auto">
         <Table>

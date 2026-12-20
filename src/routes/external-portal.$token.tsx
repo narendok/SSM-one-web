@@ -83,7 +83,7 @@ function ClientRequirementCard({ access, unavailableReason }: { access: { state:
     onOpenChange={setWizardOpen}
     onApplyDraft={(fields) => {
       setSelectedParameters(fields.selectedParameters);
-      setTitle((current) => current.trim() ? current : fields.proposedName ?? "");
+      setTitle((current) => current.trim() ? current : fields.projectTitle);
       setDescription((current) => current.trim() ? current : fields.requirementSummary);
     }}
   /></CardContent></Card>;

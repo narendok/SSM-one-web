@@ -125,7 +125,7 @@ function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: 
       </div>
       {expenseId && (
         <Button asChild variant="link" className="px-0">
-          <Link to="/finance/expenses" search={{}}>Show all expense requests</Link>
+          <Link to="/finance/expenses" search={{ expense: undefined }}>Show all expense requests</Link>
         </Button>
       )}
       {expenseId && expenses.length === 1 && (

@@ -19,6 +19,7 @@ export interface GuidedRequirementDraft {
 }
 
 export interface GuidedMasterSpecFields {
+  projectTitle: string;
   industryApplication: string;
   developmentScope: string;
   requirementSummary: string;
@@ -351,6 +352,7 @@ export function guidedStateToMasterSpecFields(state: Record<string, unknown>): G
   );
 
   return {
+    projectTitle: draft.projectTitle,
     industryApplication,
     developmentScope,
     requirementSummary,
