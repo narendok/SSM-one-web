@@ -120,7 +120,15 @@ export const savePhase6Record = createServerFn({ method: "POST" })
     const permission = data.table === "payment_milestones" ? "finance.edit" : data.table === "supplier_ncrs" || data.table === "rtv_records" ? "quality.edit" : "procurement.edit";
     await requirePermission(context, permission);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: saved, error } = await (supabaseAdmin.from(data.table) as any).insert(data.payload).select("id").single();
+    let payload = data.payload;
+    if (data.table === "payment_milestones") {
+      const { vendor_id, milestone_type, amount, due_date, notes } = payload;
+      if (typeof milestone_type !== "string" || !milestone_type.trim() || typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) {
+        throw new Error("Enter a milestone type and an amount greater than zero.");
+      }
+      payload = { vendor_id, milestone_type: milestone_type.trim(), amount, due_date, notes, requested_by: context.userId };
+    }
+    const { data: saved, error } = await (supabaseAdmin.from(data.table) as any).insert(payload).select("id").single();
     if (error || !saved) throw new Error("Could not save the record.");
     return saved as { id: string };
   });

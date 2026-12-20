@@ -42,7 +42,6 @@ export const Route = createFileRoute("/_authenticated/finance/payment-plans")({
             { key: "milestone_type", label: "Milestone type" },
             { key: "amount", label: "Amount (GST-exclusive)", type: "number" },
             { key: "due_date", label: "Due date", type: "date" },
-            { key: "status", label: "Status" },
             { key: "notes", label: "Notes", type: "textarea" },
           ],
           review: {
