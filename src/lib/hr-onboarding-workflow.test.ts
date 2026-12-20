@@ -6,7 +6,7 @@ vi.mock("@tanstack/react-start", () => ({
   },
 }));
 vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth: {} }));
-import { launchEmployeeOnboarding } from "./hr.functions";
+import { launchEmployeeOnboarding, updateEmployeeOnboardingItem } from "./hr.functions";
 
 it.each([null, "user-linked"])("reopens the saved checklist with account link %s", async (userId) => {
   const from = vi.fn((table: string) => ({
@@ -24,4 +24,28 @@ it.each([null, "user-linked"])("reopens the saved checklist with account link %s
     invitationStatus: userId ? "account_linked" : "pending", existing: true,
   });
   expect(from.mock.calls.map(([table]) => table)).toEqual(["hr_applications", "hr_employee_onboardings"]);
+});
+
+it.each(["completed", "pending"])("handles checklist completion from %s without duplicate writes", async (status) => {
+  const query = { eq: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(),
+    maybeSingle: async () => ({ data: null, error: null }) };
+  const update = vi.fn(() => query);
+  const from = vi.fn((table: string) => ({
+    select: () => ({ eq: () => ({ maybeSingle: async () => ({
+      data: table === "employees" ? { id: "employee" }
+        : { id: "step", status, owner_user_id: "hr", onboarding: { employee_id: "employee" } },
+      error: null,
+    }) }) }),
+    update,
+  }));
+  const handler = updateEmployeeOnboardingItem as unknown as (args: unknown) => Promise<unknown>;
+  const result = handler({ data: { itemId: "step", status: "completed" },
+    context: { userId: "hr", supabase: { from, rpc: async () => ({ data: true, error: null }) } } });
+  if (status === "completed") {
+    await expect(result).resolves.toEqual({ id: "step", status: "completed" });
+    expect(update).not.toHaveBeenCalled();
+  } else {
+    await expect(result).rejects.toThrow("could not be confirmed");
+    expect(query.eq).toHaveBeenCalledWith("status", "pending");
+  }
 });

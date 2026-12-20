@@ -504,7 +504,7 @@ export const updateEmployeeOnboardingItem = createServerFn({ method: "POST" })
     const sb = context.supabase as any;
     const { data: item, error: itemError } = await sb
       .from("hr_employee_onboarding_items")
-      .select("id,onboarding_id,owner_user_id,onboarding:hr_employee_onboardings(employee_id)")
+      .select("id,status,onboarding_id,owner_user_id,completed_at,onboarding:hr_employee_onboardings(employee_id)")
       .eq("id", data.itemId)
       .maybeSingle();
     if (itemError || !item) throw new Error("Onboarding item was not found.");
@@ -513,13 +513,16 @@ export const updateEmployeeOnboardingItem = createServerFn({ method: "POST" })
     const isOwner = item.owner_user_id === context.userId;
     const { data: ownEmployee } = await sb.from("employees").select("id").eq("user_id", context.userId).maybeSingle();
     if (!managesOnboarding && !isOwner && ownEmployee?.id !== employeeId) throw new Error("You do not have permission to update this onboarding step.");
+    if (item.status === data.status) return { id: item.id, status: item.status };
     const completed = data.status === "completed";
-    const { error } = await sb.from("hr_employee_onboarding_items").update({
+    const { data: saved, error } = await sb.from("hr_employee_onboarding_items").update({
       status: data.status,
       completed_at: completed ? new Date().toISOString() : null,
       completed_by_user_id: completed ? context.userId : null,
-    }).eq("id", data.itemId);
-    if (error) throw new Error(error.message);
-    await logActivity(sb, context.userId, "employee_onboarding_item", data.itemId, "status_updated", `Updated onboarding step to ${data.status}`);
-    return { id: data.itemId };
+    }).eq("id", data.itemId).eq("status", item.status).select("id,status").maybeSingle();
+    if (error || !saved || saved.status !== data.status) {
+      throw new Error("The onboarding step could not be confirmed. Refresh the checklist before retrying.");
+    }
+    await logActivity(sb, context.userId, "employee_onboarding_item", saved.id, "status_updated", "Recorded onboarding step status");
+    return { id: saved.id, status: saved.status };
   });
