@@ -88,6 +88,13 @@ export function inr(value: number | null | undefined): string {
   return inrFormatter.format(Number(value ?? 0));
 }
 
+export function formatPoAmount(value: number | null | undefined, currency: string): string {
+  if (currency === "INR") return inr(value);
+  const amount = Number(value ?? 0);
+  if (!/^[A-Z]{3}$/.test(currency)) return amount.toLocaleString("en-IN");
+  return new Intl.NumberFormat("en-IN", { style: "currency", currency, currencyDisplay: "code" }).format(amount);
+}
+
 export const PO_STATUSES: PoStatus[] = ["DRAFT", "SENT", "PARTIALLY_RECEIVED", "RECEIVED", "CANCELLED"];
 
 export function statusLabel(s: string): string {

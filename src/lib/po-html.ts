@@ -1,4 +1,4 @@
-import { inr, type PurchaseOrder } from "@/lib/procurement";
+import { formatPoAmount, type PurchaseOrder } from "@/lib/procurement";
 
 export function escapeHtml(s: string): string {
   return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c] as string));
@@ -6,6 +6,7 @@ export function escapeHtml(s: string): string {
 
 /** Full printable / e-mailable HTML document for a purchase order. */
 export function renderPoHtml(po: PurchaseOrder, opts?: { message?: string | null }): string {
+  const money = (value: number) => formatPoAmount(value, po.currency);
   const items = po.items ?? [];
   const rows = items
     .map(
@@ -14,8 +15,8 @@ export function renderPoHtml(po: PurchaseOrder, opts?: { message?: string | null
         <td>${escapeHtml(i.mpn)}</td>
         <td>${escapeHtml(i.description ?? i.component?.name ?? "")}</td>
         <td class="r">${i.quantity_ordered}</td>
-        <td class="r">${inr(i.unit_cost)}</td>
-        <td class="r">${inr(i.quantity_ordered * i.unit_cost)}</td>
+        <td class="r">${money(i.unit_cost)}</td>
+        <td class="r">${money(i.quantity_ordered * i.unit_cost)}</td>
       </tr>`,
     )
     .join("");
@@ -54,9 +55,9 @@ Payment terms: See the approved purchase terms for this order.
 <table><thead><tr><th>#</th><th>MPN</th><th>Description</th><th class="r">Qty</th><th class="r">Unit price</th><th class="r">Amount</th></tr></thead>
 <tbody>${rows}</tbody></table>
 <table class="totals">
-  <tr><td>Subtotal</td><td class="r">${inr(subtotal)}</td></tr>
-  <tr><td>Tax (GST)</td><td class="r">${inr(po.tax_amount)}</td></tr>
-  <tr><td><strong>Total</strong></td><td class="r"><strong>${inr(po.total_amount)}</strong></td></tr>
+  <tr><td>Subtotal</td><td class="r">${money(subtotal)}</td></tr>
+  <tr><td>Tax (GST)</td><td class="r">${money(po.tax_amount)}</td></tr>
+  <tr><td><strong>Total</strong></td><td class="r"><strong>${money(po.total_amount)}</strong></td></tr>
 </table>
 ${po.notes ? `<p style="white-space:pre-wrap"><strong>Order notes:</strong> ${escapeHtml(po.notes)}</p>` : ""}
 <div class="sign">_______________________<br>Authorised signatory</div>
