@@ -30,7 +30,8 @@ BEGIN
   IF p_stage = 'MANAGER' THEN
     IF NOT EXISTS (
       SELECT 1 FROM public.employees requester
-      JOIN public.employees manager ON manager.user_id = requester.reporting_manager_user_id
+      JOIN public.employees manager ON manager.user_id = CASE WHEN v_expense.manager_route_captured THEN v_expense.reporting_manager_at_submission
+        ELSE requester.reporting_manager_user_id END
       WHERE requester.user_id = v_expense.requester_id AND requester.employment_status = 'ACTIVE'
         AND manager.user_id = v_actor AND manager.employment_status = 'ACTIVE'
     ) THEN RAISE EXCEPTION 'Only the assigned active reporting manager may review'; END IF;
@@ -86,7 +87,8 @@ BEGIN
   IF NOT FOUND THEN RETURN; END IF;
   SELECT EXISTS (
     SELECT 1 FROM public.employees requester
-    JOIN public.employees manager ON manager.user_id = requester.reporting_manager_user_id
+    JOIN public.employees manager ON manager.user_id = CASE WHEN v_expense.manager_route_captured THEN v_expense.reporting_manager_at_submission
+        ELSE requester.reporting_manager_user_id END
     WHERE requester.user_id = v_expense.requester_id AND requester.employment_status = 'ACTIVE'
       AND manager.user_id = v_actor AND manager.employment_status = 'ACTIVE'
   ) INTO v_is_manager;
