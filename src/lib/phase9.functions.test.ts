@@ -130,6 +130,29 @@ describe("Service complaint shipped-unit handoff", () => {
   const dispatchId = "00000000-0000-4000-8000-000000000010";
   const unitId = "00000000-0000-4000-8000-000000000011";
 
+  it("rejects a malformed dispatch ID before reading shipment evidence", async () => {
+    vi.resetAllMocks();
+    const from = vi.fn();
+    const run = savePhase9Record as unknown as (request: unknown) => Promise<unknown>;
+    await expect(run({
+      data: {
+        table: "customer_complaints",
+        payload: {
+          title: "Shipped device",
+          description: "Needs support",
+          severity: "LOW",
+          dispatch_id: "DSP-001",
+        },
+      },
+      context: {
+        userId: "service-employee",
+        supabase: { from, rpc: async () => ({ data: true, error: null }) },
+      },
+    })).rejects.toThrow("Enter a valid dispatch ID.");
+    expect(from).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
+  });
+
   it.each([true, false])("validates dispatch membership before insert (%s)", async (readable) => {
     vi.resetAllMocks();
     adminFrom.mockReturnValue({ insert });
