@@ -125,3 +125,52 @@ describe("return creation from warranty evidence", () => {
     expect(adminFrom).not.toHaveBeenCalled();
   });
 });
+
+describe("Service complaint shipped-unit handoff", () => {
+  const dispatchId = "00000000-0000-4000-8000-000000000010";
+  const unitId = "00000000-0000-4000-8000-000000000011";
+
+  it.each([true, false])("validates dispatch membership before insert (%s)", async (readable) => {
+    vi.resetAllMocks();
+    adminFrom.mockReturnValue({ insert });
+    insert.mockReturnValue({
+      select: () => ({ single: async () => ({ data: { id: "new-complaint" }, error: null }) }),
+    });
+    const findUnit = vi.fn(async () => ({
+      data: readable ? { production_unit_id: unitId } : null,
+      error: null,
+    }));
+    const matchUnit = vi.fn(() => ({ maybeSingle: findUnit }));
+    const matchDispatch = vi.fn(() => ({ eq: matchUnit }));
+    const run = savePhase9Record as unknown as (request: unknown) => Promise<{ id: string }>;
+    const request = run({
+      data: {
+        table: "customer_complaints",
+        payload: { title: "Shipped device", description: "Needs support", severity: "LOW",
+          dispatch_id: dispatchId, production_unit_id: unitId },
+      },
+      context: {
+        userId: "service-employee",
+        supabase: {
+          rpc: async () => ({ data: true, error: null }),
+          from: (table: string) => ({ select: () => ({
+            eq: table === "production_dispatch_units" ? matchDispatch : () => ({
+              maybeSingle: async () => ({ data: { customer_id: "customer", status: "DISPATCHED" }, error: null }),
+            }),
+          }) }),
+        },
+      },
+    });
+    if (readable) {
+      await expect(request).resolves.toEqual({ id: "new-complaint" });
+      expect(insert).toHaveBeenCalledWith(expect.objectContaining({
+        dispatch_id: dispatchId, production_unit_id: unitId, customer_id: "customer",
+      }));
+    } else {
+      await expect(request).rejects.toThrow("Select an accessible shipped unit");
+      expect(insert).not.toHaveBeenCalled();
+    }
+    expect(matchDispatch).toHaveBeenCalledWith("dispatch_id", dispatchId);
+    expect(matchUnit).toHaveBeenCalledWith("production_unit_id", unitId);
+  });
+});

@@ -319,6 +319,19 @@ function CreateDialog({
       return data ?? [];
     },
   });
+  const selectedDispatch = dispatches.data?.find((item) => item.id === values.dispatch_id);
+  const shippedUnits = useQuery({
+    queryKey: ["complaint-shipped-units", user?.id, selectedDispatch?.id],
+    enabled: Boolean(open && selectedDispatch),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("production_dispatch_units")
+        .select("production_unit_id,unit:production_units!inner(serial_number)")
+        .eq("dispatch_id", selectedDispatch!.id);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
   const usesComplaintSource =
     config.table === "customer_warranty_claims" || config.table === "customer_returns";
   const claims = useQuery({
@@ -446,6 +459,30 @@ function CreateDialog({
                     New claims start in Review required.
                   </p>
                 </>
+              ) : isComplaint && input.key === "production_unit_id" ? (
+                <>
+                  <Select value={values.production_unit_id || "none"} onValueChange={(value) =>
+                    setValues((previous) => ({ ...previous, production_unit_id: value === "none" ? "" : value }))
+                  }>
+                    <SelectTrigger id="phase9-production_unit_id" disabled={!selectedDispatch || !shippedUnits.isSuccess}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No unit selected</SelectItem>
+                      {shippedUnits.data?.map((line) => (
+                        <SelectItem key={line.production_unit_id} value={line.production_unit_id}>
+                          {line.unit.serial_number}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {selectedDispatch && shippedUnits.isError && (
+                    <p role="alert" className="text-sm text-destructive">
+                      Shipped units could not be loaded.
+                      <Button variant="link" onClick={() => void shippedUnits.refetch()}>Retry</Button>
+                    </p>
+                  )}
+                </>
               ) : isComplaint && input.key === "dispatch_id" ? (
                 <>
                   <Select
@@ -454,6 +491,7 @@ function CreateDialog({
                       setValues((current) => ({
                         ...current,
                         dispatch_id: value === "none" ? "" : value,
+                        production_unit_id: "",
                       }))
                     }
                   >
@@ -531,6 +569,10 @@ function CreateDialog({
                 (!claims.isSuccess ||
                   !matchingClaims?.some((item) => item.id === values.warranty_claim_id))) ||
               config.inputs.some((i) => i.required && !values[i.key]?.trim()) ||
+              (isComplaint && Boolean(values.production_unit_id) &&
+                (!shippedUnits.isSuccess || !shippedUnits.data.some((line) =>
+                  line.production_unit_id === values.production_unit_id
+                ))) ||
               (isComplaint &&
                 Boolean(values.dispatch_id) &&
                 (!dispatches.isSuccess ||

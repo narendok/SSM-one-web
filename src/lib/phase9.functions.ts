@@ -19,7 +19,7 @@ export const savePhase9Record = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     let payload = data.payload;
     if (data.table === "customer_complaints" && !data.id) {
-      const { title, description, severity, response_due_date, closure_due_date, dispatch_id } =
+      const { title, description, severity, response_due_date, closure_due_date, dispatch_id, production_unit_id } =
         payload;
       if (
         typeof title !== "string" ||
@@ -49,6 +49,21 @@ export const savePhase9Record = createServerFn({ method: "POST" })
           throw new Error("Select an accessible completed dispatch.");
         customerId = dispatch.customer_id;
       }
+      let unitId: string | null = null;
+      if (production_unit_id) {
+        const unit = z.string().uuid().safeParse(production_unit_id);
+        if (!unit.success || typeof dispatch_id !== "string" || !dispatch_id.trim()) {
+          throw new Error("Select a shipped unit from the selected dispatch.");
+        }
+        const { data: line, error: lineError } = await context.supabase
+          .from("production_dispatch_units")
+          .select("production_unit_id,unit:production_units!inner(id)")
+          .eq("dispatch_id", dispatch_id.trim())
+          .eq("production_unit_id", unit.data)
+          .maybeSingle();
+        if (lineError || !line) throw new Error("Select an accessible shipped unit from the selected dispatch.");
+        unitId = line.production_unit_id;
+      }
       payload = {
         title: title.trim(),
         description: description.trim(),
@@ -57,6 +72,7 @@ export const savePhase9Record = createServerFn({ method: "POST" })
         closure_due_date,
         dispatch_id: typeof dispatch_id === "string" ? dispatch_id.trim() || null : null,
         customer_id: customerId,
+        production_unit_id: unitId,
       };
     }
     if (data.table === "customer_warranty_claims" && !data.id) {
