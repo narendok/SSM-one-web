@@ -1089,5 +1089,38 @@
     "PDI",
     "Tax invoice",
     "Skill matrix"
-  ]
+  ],
+  "newer_plan_reconciliation": {
+    "sources": [
+      {
+        "path": "C:\\Users\\Admin\\AndroidStudioProjects\\SSM-new\\ssm-new-web\\SSM_ONE_WEB_IMPLEMENTATION_PLAN.md",
+        "sha256": "611bfdf7f03fe20f649295a18db00e5730d75919d3dec17cdcba3f6eee07d049",
+        "scope": "Planning/source evidence only; dated implementation claims not independently reverified"
+      },
+      {
+        "path": "C:\\Users\\Admin\\AndroidStudioProjects\\SSM-new\\ssm-new-web\\docs\\PROJECT_LIFECYCLE_ROADMAP.md",
+        "sha256": "158914934a076151cdf6fc4a963ad3c379effd4b25986b80afbac9afec021478",
+        "scope": "Planning/source evidence only; dated implementation claims not independently reverified"
+      },
+      {
+        "path": "C:\\Users\\Admin\\AndroidStudioProjects\\SSM-new\\ssm-new-web\\docs\\BUDGET_HR_AND_TEAM_COMMUNICATION_PLAN_2026-10-21.md",
+        "sha256": "bbd93e1b0d841734cb01ee9e7448eaed39e06555e8a57a58be1ee1bb677a56b1",
+        "scope": "Planning/source evidence only; dated implementation claims not independently reverified"
+      }
+    ],
+    "missing_authority": "SSM-new/SSM_ONE_MASTER_PLAN.md is referenced but absent at inspected path",
+    "newly_named_outputs": [
+      "Technical CRS",
+      "Clarification Log",
+      "Technical PRS",
+      "Target Spec",
+      "DVP Plan",
+      "Internal Harness Project Cycle Audit",
+      "P1 dependency draft",
+      "P2 operations capacity draft",
+      "P3 usage and receipt-backed charge snapshot",
+      "P4 posted budget variance"
+    ],
+    "counting": "10 named candidates, not 10 automatically additional families/templates. Technical PRS and DVP Plan overlap legacy PRS/DVP; other mappings require detailed reconciliation. Existing 54-family inventory is not certified exhaustive for these newer plans."
+  }
 }

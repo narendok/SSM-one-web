@@ -188,3 +188,20 @@ Legacy HLPL/SSM codes are source aliases, not instructions to renumber records. 
 The web master plan already defines pilot sourcing, release/production/dispatch, change loops, audit and backend handoff. This catalogue does not repeat delivery packs or create another approval checklist. Evidence belongs in `docs/evidence`; technical contracts remain separate. Android builds are governed by their own plan.
 
 Historical source coverage: **89 of 89 original annexure blocks mapped**; this is not the updated requirement count. Two added families reflect later human clarification. Original source data and dated backups are retained. No live records, grants, policies, templates or storage paths changed by this optimization.
+
+## Newer implementation-plan reconciliation checkpoint
+
+The **54-family count describes the preceding catalogue inventory, not a certified exhaustive count of the newer implementation plans**. The historical web master is now marked superseded locally. The newer web checkout supplies `SSM_ONE_WEB_IMPLEMENTATION_PLAN.md`, `docs/PROJECT_LIFECYCLE_ROADMAP.md` and a Budget/HR/team communication plan. Their referenced `SSM-new/SSM_ONE_MASTER_PLAN.md` was absent at the inspected path. Resolve that authority gap before claiming full master-plan coverage. Source files include dates later than this catalogue revision; those dates and reported TEST outcomes are retained source claims, not independently verified current acceptance.
+
+Newer roadmap names requiring explicit mapping:
+
+| Named output | Catalogue treatment |
+|---|---|
+| Technical CRS, Clarification Log, Technical PRS, Target Spec, DVP Plan | Requirement/specification/verification-plan subtypes; PRS and DVP already overlap existing families. Do not add five families automatically. |
+| Internal Harness Project Cycle Audit | Project audit subtype; retain distinction from generic management review. |
+| P1 dependency draft | Dependency/handoff output; not proof of critical-path acceptance. |
+| P2 operations capacity draft | Capacity/time-planning output; record plan versus actual separately. |
+| P3 usage and receipt-backed charge snapshot | Resource-use/charge evidence; unresolved receipts excluded, not invented actual spend. |
+| P4 posted budget variance | Budget/ledger variance output; not full Finance reconciliation acceptance. |
+
+These are **10 named output candidates**, not a final additional-template count. Inspect each schema, template and source before deciding overlap/new subtype/new family. The JSON stores inspected source hashes and the unresolved authority reference. Preserve separate web, Android and backend-handoff plans; no live/backend changes result from this reference update.
