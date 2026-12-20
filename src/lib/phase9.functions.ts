@@ -82,25 +82,55 @@ export const savePhase9Record = createServerFn({ method: "POST" })
       };
     }
     if (data.table === "customer_returns" && !data.id) {
-      const { complaint_id, return_reason, received_date } = payload;
-      let source: { customer_id: string | null; production_unit_id: string | null } | null = null;
-      if (complaint_id) {
-        if (typeof complaint_id !== "string") throw new Error("Select an accessible complaint.");
-        const { data: complaint, error: readError } = await context.supabase
+      const { return_reason, received_date } = payload;
+      const complaintId = z.string().uuid().nullish().parse(payload.complaint_id);
+      const warrantyId = z.string().uuid().nullish().parse(payload.warranty_claim_id);
+      let claim: {
+        complaint_id: string | null;
+        customer_id: string | null;
+        production_unit_id: string | null;
+      } | null = null;
+      if (warrantyId) {
+        const { data: found, error } = await context.supabase
+          .from("customer_warranty_claims")
+          .select("complaint_id,customer_id,production_unit_id")
+          .eq("id", warrantyId)
+          .maybeSingle();
+        if (error || !found) throw new Error("Select an accessible warranty claim.");
+        if (complaintId && complaintId !== found.complaint_id)
+          throw new Error("The claim must belong to the selected complaint.");
+        claim = found;
+      }
+      const linkedComplaintId = complaintId ?? claim?.complaint_id ?? null;
+      let complaint: { customer_id: string | null; production_unit_id: string | null } | null =
+        null;
+      if (linkedComplaintId) {
+        const { data: found, error } = await context.supabase
           .from("customer_complaints")
           .select("customer_id,production_unit_id")
-          .eq("id", complaint_id)
+          .eq("id", linkedComplaintId)
           .maybeSingle();
-        if (readError || !complaint) throw new Error("Select an accessible complaint.");
-        source = complaint;
+        if (error || !found) throw new Error("The linked complaint is not accessible.");
+        complaint = found;
+      }
+      if (
+        (claim?.customer_id &&
+          complaint?.customer_id &&
+          claim.customer_id !== complaint.customer_id) ||
+        (claim?.production_unit_id &&
+          complaint?.production_unit_id &&
+          claim.production_unit_id !== complaint.production_unit_id)
+      ) {
+        throw new Error("The warranty claim and complaint identify different customers or units.");
       }
       payload = {
-        complaint_id: complaint_id || null,
+        complaint_id: linkedComplaintId,
+        warranty_claim_id: warrantyId ?? null,
         return_reason,
         received_date,
         status: received_date ? "RECEIVED" : "EXPECTED",
-        customer_id: source?.customer_id ?? null,
-        production_unit_id: source?.production_unit_id ?? null,
+        customer_id: claim?.customer_id ?? complaint?.customer_id ?? null,
+        production_unit_id: claim?.production_unit_id ?? complaint?.production_unit_id ?? null,
       };
     }
     const query = data.id

@@ -106,7 +106,7 @@ export function Phase9ListPage({ config }: { config: Phase9Config }) {
         const { data, error } = await supabase
           .from("customer_returns")
           .select(
-            "id,return_code,received_date,return_reason,status,disposition,complaint_id,complaint:customer_complaints!customer_returns_complaint_id_fkey(complaint_code)",
+            "id,return_code,received_date,return_reason,status,disposition,warranty_claim_id,warranty:customer_warranty_claims!customer_returns_warranty_claim_id_fkey(claim_code),complaint_id,complaint:customer_complaints!customer_returns_complaint_id_fkey(complaint_code)",
           )
           .order("created_at", { ascending: false });
         if (error) throw error;
@@ -307,6 +307,21 @@ function CreateDialog({
   });
   const usesComplaintSource =
     config.table === "customer_warranty_claims" || config.table === "customer_returns";
+  const claims = useQuery({
+    queryKey: ["return-warranty-claims", user?.id],
+    enabled: Boolean(open && config.table === "customer_returns" && user),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("customer_warranty_claims")
+        .select("id,claim_code,complaint_id")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const matchingClaims = claims.data?.filter(
+    (item) => !values.complaint_id || item.complaint_id === values.complaint_id,
+  );
   const complaints = useQuery({
     queryKey: ["warranty-complaints", user?.id],
     enabled: Boolean(open && usesComplaintSource && user),
@@ -349,7 +364,39 @@ function CreateDialog({
                 {input.label}
                 {input.required ? " *" : ""}
               </Label>
-              {usesComplaintSource && input.key === "complaint_id" ? (
+              {config.table === "customer_returns" && input.key === "warranty_claim_id" ? (
+                <>
+                  <Select
+                    value={values.warranty_claim_id || "none"}
+                    onValueChange={(value) =>
+                      setValues((current) => ({
+                        ...current,
+                        warranty_claim_id: value === "none" ? "" : value,
+                      }))
+                    }
+                  >
+                    <SelectTrigger id="phase9-warranty_claim_id" disabled={!claims.isSuccess}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No warranty claim</SelectItem>
+                      {matchingClaims?.map((claim) => (
+                        <SelectItem key={claim.id} value={claim.id}>
+                          {claim.claim_code}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {claims.isError && (
+                    <p role="alert">
+                      Warranty claims could not be loaded.{" "}
+                      <Button variant="link" onClick={() => void claims.refetch()}>
+                        Retry
+                      </Button>
+                    </p>
+                  )}
+                </>
+              ) : usesComplaintSource && input.key === "complaint_id" ? (
                 <>
                   <Select
                     value={values.complaint_id || "none"}
@@ -357,6 +404,7 @@ function CreateDialog({
                       setValues((current) => ({
                         ...current,
                         complaint_id: value === "none" ? "" : value,
+                        warranty_claim_id: "",
                       }))
                     }
                   >
@@ -459,6 +507,9 @@ function CreateDialog({
           <Button
             disabled={
               mutation.isPending ||
+              (Boolean(values.warranty_claim_id) &&
+                (!claims.isSuccess ||
+                  !matchingClaims?.some((item) => item.id === values.warranty_claim_id))) ||
               config.inputs.some((i) => i.required && !values[i.key]?.trim()) ||
               (isComplaint &&
                 Boolean(values.dispatch_id) &&
