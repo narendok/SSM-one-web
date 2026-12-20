@@ -322,7 +322,7 @@ function OperationalDialog({
                 <>
                   <select id="operational-vendor_id" className="h-9 rounded-md border bg-background px-3 text-sm"
                     value={values.vendor_id ?? ""} disabled={!vendors.isSuccess || mutation.isPending}
-                    onChange={(event) => setValues((current) => ({ ...current, vendor_id: event.target.value }))}>
+                    onChange={(event) => setValues((current) => ({ ...current, vendor_id: event.target.value, amount: "", due_date: "" }))}>
                     <option value="">Select a vendor</option>
                     {vendors.data?.map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.name}</option>)}
                   </select>
@@ -340,12 +340,14 @@ function OperationalDialog({
                         ...current,
                         po_id: order?.id ?? "",
                         vendor_id: order?.vendor_id ?? "",
+                        amount: "",
+                        due_date: "",
                       }));
                     }}
                   >
                     <SelectTrigger
                       id="operational-po_id"
-                      disabled={orders.isPending || orders.isError}
+                      disabled={orders.isPending || orders.isError || mutation.isPending}
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -410,6 +412,7 @@ function OperationalDialog({
           <Button
             disabled={
               mutation.isPending ||
+              (paymentMilestone && (!values.milestone_type?.trim() || !Number.isFinite(Number(values.amount)) || Number(values.amount) <= 0)) ||
               (paymentMilestone && (values.po_id ? !orders.isSuccess || !selectedOrder : !vendors.isSuccess || !vendors.data?.some((vendor) => vendor.id === values.vendor_id)))
             }
             onClick={() => mutation.mutate()}
