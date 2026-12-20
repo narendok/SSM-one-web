@@ -16,6 +16,7 @@ const mock = vi.hoisted(() => ({
   readShipment: vi.fn(),
   eolApproved: false,
   save: vi.fn(),
+  dispatchById: vi.fn(),
 }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "service-reviewer" } }) }));
 vi.mock("@/components/PermissionGate", () => ({
@@ -50,7 +51,24 @@ vi.mock("@/integrations/supabase/client", () => ({
       }),
     } : ({
       select: () => ({
-        eq: vi.fn(() => ({ order: async () => ({ data: [{ id: 'dispatch-1', dispatch_number: 'DSP-1' }], error: null }) })),
+        eq: (field: string, status: string) => ({
+          eq: (idField: string, id: string) => ({
+            maybeSingle: async () => {
+              mock.dispatchById(field, status, idField, id);
+              return {
+                data: id === "dispatch-1" ? {
+                  id,
+                  dispatch_number: "DSP-1",
+                  dispatched_at: "2026-09-23T01:00:00Z",
+                  carrier_name: "Example Carrier",
+                  tracking_reference: "AWB-001",
+                } : null,
+                error: null,
+              };
+            },
+          }),
+          order: async () => ({ data: [], error: null }),
+        }),
         order: async () => ({
           data:
             table === "customer_complaints"
@@ -211,6 +229,9 @@ it("prefills the verified dispatch in a new service complaint", async () => {
     </QueryClientProvider>,
   );
   expect(await screen.findByText("DSP-1")).toBeTruthy();
+  expect(mock.dispatchById).toHaveBeenCalledWith("status", "DISPATCHED", "id", "dispatch-1");
+  expect(screen.getByText("AWB-001")).toBeTruthy();
+  expect(screen.getByText("2026-09-23")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(mock.save).toHaveBeenCalledWith({
     data: { table: "customer_complaints", payload: { dispatch_id: "dispatch-1" } },

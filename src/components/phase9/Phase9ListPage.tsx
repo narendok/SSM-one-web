@@ -325,14 +325,19 @@ function CreateDialog({
   const [values, setValues] = useState<Record<string, string>>(() => initialDispatchId ? { dispatch_id: initialDispatchId } : {});
   const isComplaint = config.table === "customer_complaints";
   const dispatches = useQuery({
-    queryKey: ["complaint-dispatches", user?.id],
+    queryKey: ["complaint-dispatches", user?.id, initialDispatchId],
     enabled: Boolean(open && isComplaint && user),
     queryFn: async () => {
-      const { data, error } = await supabase
+      const query = supabase
         .from("production_dispatches")
-        .select("id,dispatch_number")
-        .eq("status", "DISPATCHED")
-        .order("created_at", { ascending: false });
+        .select("id,dispatch_number,dispatched_at,carrier_name,tracking_reference")
+        .eq("status", "DISPATCHED");
+      if (initialDispatchId) {
+        const { data, error } = await query.eq("id", initialDispatchId).maybeSingle();
+        if (error) throw error;
+        return data ? [data] : [];
+      }
+      const { data, error } = await query.order("created_at", { ascending: false });
       if (error) throw error;
       return data ?? [];
     },
@@ -531,10 +536,20 @@ function CreateDialog({
                       ))}
                     </SelectContent>
                   </Select>
+                  {selectedDispatch && (
+                    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                      <dt>Dispatched (UTC)</dt>
+                      <dd>{selectedDispatch.dispatched_at?.slice(0, 10) ?? "Unavailable"}</dd>
+                      <dt>Carrier</dt>
+                      <dd>{selectedDispatch.carrier_name || "Unavailable"}</dd>
+                      <dt>Tracking reference</dt>
+                      <dd>{selectedDispatch.tracking_reference || "Unavailable"}</dd>
+                    </dl>
+                  )}
                   {dispatches.isSuccess && values.dispatch_id &&
                     !dispatches.data.some((item) => item.id === values.dispatch_id) && (
                       <p role="alert" className="text-sm text-destructive">
-                        This dispatch is unavailable. Select an accessible completed dispatch or clear the selection.
+                        This dispatch is unavailable. Close the handoff or clear the selection to register an unlinked complaint.
                       </p>
                     )}
                   {dispatches.isPending && (
