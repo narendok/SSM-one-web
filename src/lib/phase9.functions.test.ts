@@ -1,0 +1,127 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { adminFrom, insert } = vi.hoisted(() => ({ adminFrom: vi.fn(), insert: vi.fn() }));
+
+vi.mock("@tanstack/react-start", () => ({
+  createServerFn: () => {
+    const builder = {
+      middleware: () => builder,
+      inputValidator: () => builder,
+      handler: (handler: unknown) => handler,
+    };
+    return builder;
+  },
+}));
+vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth: {} }));
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: { from: adminFrom },
+}));
+
+import { savePhase9Record } from "./phase9.functions";
+
+const complaintId = "00000000-0000-4000-8000-000000000001";
+const claimId = "00000000-0000-4000-8000-000000000002";
+const otherComplaintId = "00000000-0000-4000-8000-000000000003";
+const complaint = { customer_id: "customer", production_unit_id: "unit" };
+const claim = { complaint_id: complaintId, customer_id: "customer", production_unit_id: null };
+
+function saveReturn({
+  payload = {},
+  readableClaim = claim as {
+    complaint_id: string;
+    customer_id: string;
+    production_unit_id: string | null;
+  } | null,
+  readableComplaint = complaint as typeof complaint | null,
+  allowed = true,
+} = {}) {
+  const from = vi.fn((table: string) => ({
+    select: () => ({
+      eq: (field: string, id: string) => ({
+        maybeSingle: async () => ({
+          data:
+            field !== "id"
+              ? null
+              : table === "customer_warranty_claims" && id === claimId
+                ? readableClaim
+                : table === "customer_complaints" && id === complaintId
+                  ? readableComplaint
+                  : null,
+          error: null,
+        }),
+      }),
+    }),
+  }));
+  const run = savePhase9Record as unknown as (request: unknown) => Promise<{ id: string }>;
+  return run({
+    data: {
+      table: "customer_returns",
+      payload: { warranty_claim_id: claimId, return_reason: "Check serial", ...payload },
+    },
+    context: {
+      userId: "service-employee",
+      supabase: { from, rpc: async () => ({ data: allowed, error: null }) },
+    },
+  });
+}
+
+describe("return creation from warranty evidence", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    adminFrom.mockReturnValue({ insert });
+    insert.mockReturnValue({
+      select: () => ({ single: async () => ({ data: { id: "new-return" }, error: null }) }),
+    });
+  });
+
+  it("carries the linked complaint and unit forward using accessible evidence", async () => {
+    await expect(
+      saveReturn({ payload: { customer_id: "spoofed", status: "CLOSED" } }),
+    ).resolves.toEqual({ id: "new-return" });
+
+    expect(adminFrom).toHaveBeenCalledWith("customer_returns");
+    expect(insert).toHaveBeenCalledExactlyOnceWith({
+      complaint_id: complaintId,
+      warranty_claim_id: claimId,
+      return_reason: "Check serial",
+      received_date: undefined,
+      status: "EXPECTED",
+      customer_id: "customer",
+      production_unit_id: "unit",
+      created_by: "service-employee",
+    });
+  });
+
+  it("rejects an unrelated selected complaint", async () => {
+    await expect(saveReturn({ payload: { complaint_id: otherComplaintId } })).rejects.toThrow(
+      "must belong to the selected complaint",
+    );
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { ...complaint, customer_id: "another-customer" },
+    { ...complaint, production_unit_id: "another-unit" },
+  ])("rejects conflicting customer or unit evidence", async (readableComplaint) => {
+    await expect(
+      saveReturn({
+        readableClaim: { ...claim, production_unit_id: "unit" },
+        readableComplaint,
+      }),
+    ).rejects.toThrow("different customers or units");
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it("rejects an inaccessible claim or linked complaint before writing", async () => {
+    await expect(saveReturn({ readableClaim: null })).rejects.toThrow("accessible warranty claim");
+    await expect(saveReturn({ readableComplaint: null })).rejects.toThrow(
+      "complaint is not accessible",
+    );
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it("requires return write permission", async () => {
+    await expect(saveReturn({ allowed: false })).rejects.toThrow("do not have permission");
+    expect(adminFrom).not.toHaveBeenCalled();
+  });
+});
