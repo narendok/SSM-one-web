@@ -74,6 +74,7 @@ export function ProjectBomReview({ project }: { project: Project }) {
         <label className="mt-3 block text-sm">
           BOM revision for review
           <select className="mt-1 block w-full rounded-md border bg-background p-2"
+            aria-describedby="bom-review-revision-note"
             value={pinnedBom?.id ?? ""} onChange={(event) => {
               setSelectedBomId(event.target.value);
               setRows([newReviewRow()]);
@@ -83,6 +84,9 @@ export function ProjectBomReview({ project }: { project: Project }) {
               <option key={bom.id} value={bom.id}>{formatBomPin(bom)}</option>
             ))}
           </select>
+          <span id="bom-review-revision-note" className="mt-1 block text-xs text-muted-foreground">
+            Choose the revision before adding tentative rows. Changing it clears the local rows.
+          </span>
         </label>
       )}
     </Card>
