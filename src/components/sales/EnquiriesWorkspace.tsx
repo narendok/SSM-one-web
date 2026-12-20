@@ -40,6 +40,7 @@ type Props = {
   requirements: CustomerRequirement[];
   reviews: FeasibilityReview[];
   onNew: () => void;
+  onNewProposal?: () => void;
   onOpenAnalysis?: (opportunity: SalesOpportunity) => void;
   onShareOpportunity?: (opportunity: SalesOpportunity) => void;
   onOpenEnquiry: (enquiry: SalesEnquiry) => void;
@@ -97,6 +98,7 @@ export function EnquiriesWorkspace({
   requirements,
   reviews,
   onNew,
+  onNewProposal,
   onOpenEnquiry,
   onOpenOpportunity,
   onOpenAnalysis,
@@ -187,10 +189,18 @@ export function EnquiriesWorkspace({
             row.
           </p>
         </div>
-        <Button onClick={onNew}>
-          <Plus className="size-4" />
-          New enquiry
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {onNewProposal ? (
+            <Button variant="outline" onClick={onNewProposal}>
+              <Plus className="size-4" />
+              New proposed project
+            </Button>
+          ) : null}
+          <Button onClick={onNew}>
+            <Plus className="size-4" />
+            New enquiry
+          </Button>
+        </div>
       </div>
       <Card className="min-w-0 overflow-hidden">
         <CardHeader className="pb-3">

@@ -5,7 +5,7 @@ import { PermissionGate } from "@/components/PermissionGate";
 import { EnquiriesWorkspace } from "@/components/sales/EnquiriesWorkspace";
 import { EnquiryDetail } from "@/components/sales/EnquiryDetail";
 import { OpportunityDetail } from "@/components/sales/OpportunityDetail";
-import { EnquiryDialog } from "@/components/sales/SalesIntakeDialogs";
+import { EnquiryDialog, OpportunityDialog } from "@/components/sales/SalesIntakeDialogs";
 import { ProposalDetail } from "@/routes/_authenticated/sales";
 import type { MasterSpecificationSummary, SalesEnquiry, SalesOpportunity } from "@/lib/sales";
 import { salesOverviewQueryOptions } from "@/lib/sales-overview-query";
@@ -32,6 +32,7 @@ function EnquiriesPage() {
   const { user } = useAuth();
   const sales = useQuery(salesOverviewQueryOptions(user?.id ?? null));
   const [newEnquiryOpen, setNewEnquiryOpen] = useState(false);
+  const [newProposalOpen, setNewProposalOpen] = useState(false);
   const [detail, setDetail] = useState<SalesEnquiry | null>(null);
   const [opportunityView, setOpportunityView] = useState<"overview" | "feasibility" | "handover">(
     "overview",
@@ -53,6 +54,7 @@ function EnquiriesPage() {
         requirements={sales.data?.requirements ?? []}
         reviews={sales.data?.feasibilityReviews ?? []}
         onNew={() => setNewEnquiryOpen(true)}
+        onNewProposal={() => setNewProposalOpen(true)}
         onOpenEnquiry={setDetail}
         onOpenOpportunity={(item) => {
           setOpportunityView("overview");
@@ -73,6 +75,13 @@ function EnquiriesPage() {
         customers={sales.data?.customers ?? []}
         contacts={sales.data?.contacts ?? []}
         employees={sales.data?.employees ?? []}
+      />
+      <OpportunityDialog
+        open={newProposalOpen}
+        onOpenChange={setNewProposalOpen}
+        customers={sales.data?.customers ?? []}
+        contacts={sales.data?.contacts ?? []}
+        enquiries={sales.data?.enquiries ?? []}
       />
       <EnquiryDetail
         enquiry={detail}

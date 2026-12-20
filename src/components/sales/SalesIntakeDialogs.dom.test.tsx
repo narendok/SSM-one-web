@@ -154,3 +154,34 @@ describe("OpportunityDialog partial-save recovery", () => {
     await waitFor(() => expect(saveSpecification).toHaveBeenCalledTimes(1));
   });
 });
+it("applies only the active wizard draft and preserves manual proposal fields", async () => {
+  renderDialog();
+  const proposalName = screen.getByPlaceholderText("Possible / proposed project name");
+  fireEvent.change(proposalName, { target: { value: "Manual proposal" } });
+  const summary = screen.getByPlaceholderText("Controlled summary of the proposed product need.");
+  fireEvent.change(summary, { target: { value: "Manual requirement" } });
+  fireEvent.click(screen.getByRole("button", { name: "7-Step Guided Wizard" }));
+
+  const frame = screen.getByTitle("7-Step Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+  const bridgeId = new URL(frame.src).searchParams.get("bridge");
+  const message = {
+    origin: window.location.origin,
+    data: {
+      bridgeId,
+      type: "SSM_GUIDED_REQUIREMENT_DRAFT",
+      wizardConfiguration: { voltageSystem: "24V" },
+    },
+  };
+
+  fireEvent(window, new MessageEvent("message", { ...message, source: window }));
+  expect(screen.getByTitle("7-Step Auto-Guided Requirement Wizard")).toBeTruthy();
+  fireEvent(window, new MessageEvent("message", { ...message, source: frame.contentWindow }));
+
+  await waitFor(() => expect(screen.queryByTitle("7-Step Auto-Guided Requirement Wizard")).toBeNull());
+  const form = proposalName.closest("form")!;
+  const values = new FormData(form);
+  expect(values.get("name")).toBe("Manual proposal");
+  expect(values.get("requirementSummary")).toBe("Manual requirement");
+  expect(values.get("powerAndUnits")).toContain("24V");
+  expect(createOpportunity).not.toHaveBeenCalled();
+});

@@ -1,0 +1,91 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { guidedStateToMasterSpecFields, type GuidedMasterSpecFields } from "@/lib/guided-requirement-bridge";
+
+interface GuidedRequirementWizardDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onApplyDraft: (fields: GuidedMasterSpecFields) => void;
+}
+
+export function GuidedRequirementWizardDialog({
+  open,
+  onOpenChange,
+  onApplyDraft,
+}: GuidedRequirementWizardDialogProps) {
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [bridgeId] = useState(() => `ssm-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  const [lastStatus, setLastStatus] = useState<string | null>(null);
+
+  const iframeSrc = useMemo(() => {
+    const params = new URLSearchParams({ bridge: bridgeId });
+    if (typeof document !== "undefined") {
+      const sheet = document.querySelector('link[rel="stylesheet"]')?.getAttribute("href");
+      if (sheet && sheet.startsWith("/")) {
+        params.set("styles", sheet);
+      }
+    }
+    return `/auto-guided-requirement-wizard.html?${params.toString()}`;
+  }, [bridgeId]);
+
+  useEffect(() => {
+    if (!open) return;
+    function handleMessage(event: MessageEvent) {
+      if (event.origin !== window.location.origin || event.source !== iframeRef.current?.contentWindow) return;
+      if (event.data?.type !== "SSM_GUIDED_REQUIREMENT_DRAFT") return;
+      if (event.data?.bridgeId !== bridgeId) return;
+
+      const rawConfig = event.data?.wizardConfiguration;
+      if (!rawConfig || typeof rawConfig !== "object" || Array.isArray(rawConfig)) {
+        iframeRef.current?.contentWindow?.postMessage(
+          { type: "SSM_GUIDED_REQUIREMENT_DRAFT_RECEIVED", bridgeId, error: true, message: "Invalid wizard draft payload." },
+          window.location.origin,
+        );
+        return;
+      }
+
+      const mapped = guidedStateToMasterSpecFields(rawConfig as Record<string, unknown>);
+      if (mapped.mappedFieldCount > 0) onApplyDraft(mapped);
+      setLastStatus(`Applied ${mapped.mappedFieldCount} parameter(s) to draft. Review before saving.`);
+      iframeRef.current?.contentWindow?.postMessage(
+        { type: "SSM_GUIDED_REQUIREMENT_DRAFT_RECEIVED", bridgeId, saved: false, noChanges: mapped.mappedFieldCount === 0 },
+        window.location.origin,
+      );
+      onOpenChange(false);
+    }
+
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
+  }, [open, bridgeId, onApplyDraft, onOpenChange]);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex h-[92vh] max-w-[96vw] flex-col gap-2 p-3 sm:max-w-[1440px]">
+        <DialogHeader className="flex-row items-center justify-between space-y-0 border-b pb-2 pr-8">
+          <div>
+            <DialogTitle className="text-base">7-Step Auto-Guided Requirement Wizard</DialogTitle>
+            <DialogDescription className="text-xs">
+              Configure Vehicle/Power, Hardware I/O, Networks, Harness, Mounting, Production, and DVP standards. Click{" "}
+              <span className="font-medium text-foreground">Send Guided Draft to SSM</span> to populate the Master Specification form.
+            </DialogDescription>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="outline" size="sm" asChild>
+              <a href="/design-previews/master-700-parameters.html" target="_blank" rel="noreferrer">
+                Open 700-Parameter Sheet
+              </a>
+            </Button>
+          </div>
+        </DialogHeader>
+        {lastStatus ? <p className="text-xs text-muted-foreground">{lastStatus}</p> : null}
+        <iframe
+          ref={iframeRef}
+          src={iframeSrc}
+          title="7-Step Auto-Guided Requirement Wizard"
+          className="h-full w-full flex-1 rounded-md border bg-background"
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
