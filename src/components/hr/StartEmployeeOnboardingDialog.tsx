@@ -17,7 +17,7 @@ export function StartEmployeeOnboardingDialog({ application, plans, open, onOpen
   const launch = useServerFn(launchEmployeeOnboarding);
   const queryClient = useQueryClient();
   const [pending, setPending] = useState(false);
-  const [savedOnboardingId, setSavedOnboardingId] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ id: string; invitationStatus: string; existing: boolean } | null>(null);
   if (!application) return null;
   const activeApplication = application;
   const fullName = activeApplication.candidate?.full_name ?? "New employee";
@@ -37,19 +37,26 @@ export function StartEmployeeOnboardingDialog({ application, plans, open, onOpen
         startDate: String(form.get("startDate") ?? "") || null,
         welcomeKitRequired: form.get("welcome-kit") === "on",
       } });
-      toast.success("Employee profile and onboarding created. An invitation has been sent when needed.");
-      setSavedOnboardingId(result.onboardingId);
+      toast.success(result.existing ? "Existing onboarding loaded" : "Employee profile and onboarding created");
+      setSaved({ id: result.onboardingId, invitationStatus: result.invitationStatus, existing: result.existing });
       await Promise.all([queryClient.invalidateQueries({ queryKey: ["hr_recruitment_snapshot"] }), queryClient.invalidateQueries({ queryKey: ["hr_employee_onboarding"] })]);
     } catch (error: any) { toast.error(error?.message ?? "Could not begin employee onboarding."); } finally { setPending(false); }
   }
 
-  if (savedOnboardingId) {
+  if (saved) {
     return <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogHeader><DialogTitle>Onboarding created</DialogTitle><DialogDescription>{fullName}'s checklist is ready to review.</DialogDescription></DialogHeader>
+        <DialogHeader>
+          <DialogTitle>{saved.existing ? "Existing onboarding" : "Onboarding created"}</DialogTitle>
+          <DialogDescription>
+            {saved.invitationStatus === "pending" ? "Checklist saved. The employee invitation or account link is pending."
+              : saved.invitationStatus === "sent" ? "Checklist saved and employee invitation sent."
+                : "Checklist saved and employee account linked."}
+          </DialogDescription>
+        </DialogHeader>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Done</Button>
-          <Button asChild><Link to="/hr/onboarding" search={{ onboarding: savedOnboardingId }} onClick={() => onOpenChange(false)}>Open onboarding</Link></Button>
+          <Button asChild><Link to="/hr/onboarding" search={{ onboarding: saved.id }} onClick={() => onOpenChange(false)}>Open onboarding</Link></Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>;

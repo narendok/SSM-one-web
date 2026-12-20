@@ -392,9 +392,17 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
     if (application.stage !== "hired" || application.status !== "hired") {
       throw new Error("Only a hired candidate can begin employee onboarding.");
     }
-    const { data: existingOnboarding, error: existingOnboardingError } = await sb.from("hr_employee_onboardings").select("id").eq("application_id", data.applicationId).maybeSingle();
+    const { data: existingOnboarding, error: existingOnboardingError } = await sb.from("hr_employee_onboardings")
+      .select("id,employee_id,employee:employees(employee_code,user_id)")
+      .eq("application_id", data.applicationId).maybeSingle();
     if (existingOnboardingError) throw new Error(existingOnboardingError.message);
-    if (existingOnboarding) throw new Error("Onboarding has already been started for this candidate.");
+    if (existingOnboarding) return {
+      employeeId: existingOnboarding.employee_id,
+      onboardingId: existingOnboarding.id,
+      employeeCode: existingOnboarding.employee?.employee_code ?? null,
+      invitationStatus: existingOnboarding.employee?.user_id ? "account_linked" : "pending",
+      existing: true,
+    };
 
     const candidate = application.candidate as { full_name?: string | null; email?: string | null; phone?: string | null } | null;
     const fullName = candidate?.full_name?.trim();
@@ -472,21 +480,21 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
         if (itemError) throw new Error(itemError.message);
       }
     }
+    let invitationStatus: "account_linked" | "sent" | "pending" = matchedUser ? "account_linked" : "pending";
     if (!matchedUser) {
       const redirectTo = `${process.env['PUBLIC_APP_URL'] ?? ""}/auth`;
       const invite = await supabaseAdmin.auth.admin.inviteUserByEmail(data.officialEmail, {
         data: { display_name: fullName, employee_id: employee.id },
         ...(redirectTo.startsWith("http") ? { redirectTo } : {}),
       });
-      if (invite.error) throw new Error(invite.error.message);
-      if (invite.data.user?.id) {
+      if (!invite.error && invite.data.user?.id) {
         const { error: linkError } = await supabaseAdmin.from("employees").update({ user_id: invite.data.user.id }).eq("id", employee.id);
-        if (linkError) throw new Error(linkError.message);
+        if (!linkError) invitationStatus = "sent";
       }
     }
 
     await logActivity(sb, context.userId, "employee_onboarding", onboarding.id, "launched", `Started onboarding for ${fullName}`, { employeeId: employee.id, applicationId: data.applicationId });
-    return { employeeId: employee.id, onboardingId: onboarding.id, employeeCode: employee.employee_code };
+    return { employeeId: employee.id, onboardingId: onboarding.id, employeeCode: employee.employee_code, invitationStatus, existing: false };
   });
 
 export const updateEmployeeOnboardingItem = createServerFn({ method: "POST" })
