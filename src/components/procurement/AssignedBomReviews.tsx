@@ -54,7 +54,7 @@ export function AssignedBomReviews() {
       {enabled && queue.isSuccess && selected && (
         review.isError ? <p role="alert">This review could not be loaded.{" "}
           <Button variant="link" onClick={() => void review.refetch()}>Retry review</Button>
-        </p> : review.isSuccess ? <ProcurementReviewQueue key={selected.request_id} review={review.data} />
+        </p> : review.isSuccess ? <ProcurementReviewQueue key={selected.request_id} review={review.data} onUpdated={() => review.refetch()} />
           : <p role="status">Loading selected review…</p>
       )}
     </Card>
