@@ -76,6 +76,11 @@ export function ProjectBomReview({ project }: { project: Project }) {
           <select className="mt-1 block w-full rounded-md border bg-background p-2"
             aria-describedby="bom-review-revision-note"
             value={pinnedBom?.id ?? ""} onChange={(event) => {
+              const hasDraft = rows.some((row) =>
+                [row.reference, row.quantity, row.manualNote, row.componentId, row.mpn,
+                  row.manufacturer, row.description].some((value) => value.trim()),
+              );
+              if (hasDraft && !window.confirm("Change revision and discard unsaved tentative rows?")) return;
               setSelectedBomId(event.target.value);
               setRows([newReviewRow()]);
             }}>
