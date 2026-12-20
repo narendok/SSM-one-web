@@ -33,9 +33,13 @@ export function VendorDialog({
       toast.error("Vendor name is required");
       return;
     }
+    if (!form.payment_terms?.trim()) {
+      toast.error("Enter a vendor payment default.");
+      return;
+    }
     setSaving(true);
     try {
-      await upsertVendor({ ...form, name: form.name.trim() } as Vendor);
+      await upsertVendor({ ...form, name: form.name.trim(), payment_terms: form.payment_terms.trim() } as Vendor);
       toast.success(vendor ? "Vendor updated" : "Vendor added");
       onSaved?.(form.name.trim());
       onOpenChange(false);
@@ -77,13 +81,19 @@ export function VendorDialog({
             <Input value={form.gstin ?? ""} onChange={set("gstin")} />
           </div>
           <div className="space-y-1">
-            <Label>Payment terms</Label>
-            <Select value={form.payment_terms ?? "30 Days Net"} onValueChange={(v) => setForm((f) => ({ ...f, payment_terms: v }))}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {TERMS.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <Label htmlFor="vendor-payment-terms">Vendor payment default</Label>
+            <Input
+              id="vendor-payment-terms"
+              list="vendor-payment-presets"
+              value={form.payment_terms ?? ""}
+              onChange={set("payment_terms")}
+              placeholder="Choose a preset or enter agreed terms"
+              maxLength={240}
+            />
+            <datalist id="vendor-payment-presets">
+              {TERMS.map((term) => <option key={term} value={term} />)}
+            </datalist>
+            <p className="text-xs text-muted-foreground">Supplier default for reference. An approved order can have different terms.</p>
           </div>
           <div className="space-y-1">
             <Label>Status</Label>
