@@ -12,7 +12,10 @@ vi.mock("@tanstack/react-start", () => ({
 }));
 vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth: {} }));
 
-import { respondToExternalReview } from "./external-portal.functions";
+const { adminFrom } = vi.hoisted(() => ({ adminFrom: vi.fn() }));
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from: adminFrom } }));
+
+import { acceptExternalInvitation, respondToExternalReview } from "./external-portal.functions";
 
 function respond(saved: { id: string } | null) {
   const eq = vi.fn().mockReturnThis();
@@ -67,4 +70,31 @@ describe("external review responses", () => {
     await expect(result).rejects.toThrow("Refresh the request before replying");
     expect(rpc).not.toHaveBeenCalled();
   });
+});
+
+it.each([
+  ["another@example.test", "2026-10-17", null],
+  ["client@example.test", null, null],
+  ["client@example.test", "2026-10-17", "different-account"],
+])("requires the invited verified identity before updating a contact", async (email, confirmedAt, owner) => {
+  const update = vi.fn();
+  adminFrom.mockImplementation((table: string) => {
+    const data = table === "external_portal_access"
+      ? { id: "access", external_contact_id: "contact", is_active: true }
+      : { email: "client@example.test", user_id: owner };
+    const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data, error: null }), update };
+    return query;
+  });
+  const accept = acceptExternalInvitation as unknown as (input: unknown) => Promise<unknown>;
+  await expect(accept({
+    data: { token: "invitation" },
+    context: {
+      userId: "account",
+      supabase: { auth: { getUser: async () => ({
+        data: { user: { id: "account", email, email_confirmed_at: confirmedAt } },
+        error: null,
+      }) } },
+    },
+  })).rejects.toThrow("verified email address");
+  expect(update).not.toHaveBeenCalled();
 });

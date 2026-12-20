@@ -13,8 +13,28 @@ export const acceptExternalInvitation = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: access, error } = await supabaseAdmin.from("external_portal_access").select("id,external_contact_id,is_active,expires_at,invitation_revoked_at").eq("invitation_token", data.token).maybeSingle();
     if (error || !access || !access.is_active || access.invitation_revoked_at || (access.expires_at && new Date(access.expires_at) <= new Date())) throw new Error("This invitation is unavailable.");
-    const { error: linkError } = await supabaseAdmin.from("external_contacts").update({ user_id: context.userId, portal_enabled: true, active: true, last_login_at: new Date().toISOString() }).eq("id", access.external_contact_id);
-    if (linkError) throw new Error(linkError.message);
+    const [{ data: account, error: accountError }, { data: contact, error: contactError }] =
+      await Promise.all([
+        context.supabase.auth.getUser(),
+        supabaseAdmin.from("external_contacts").select("email,user_id")
+          .eq("id", access.external_contact_id).maybeSingle(),
+      ]);
+    const identity = account?.user;
+    if (accountError || contactError || !identity?.email_confirmed_at ||
+      identity.id !== context.userId || !identity.email || !contact?.email ||
+      identity.email.trim().toLowerCase() !== contact.email.trim().toLowerCase() ||
+      (contact.user_id && contact.user_id !== context.userId)) {
+      throw new Error("Sign in with the verified email address that received this invitation.");
+    }
+
+    const link = supabaseAdmin.from("external_contacts")
+      .update({ user_id: context.userId, portal_enabled: true, active: true, last_login_at: new Date().toISOString() })
+      .eq("id", access.external_contact_id).eq("email", contact.email);
+    const { data: linked, error: linkError } = await (contact.user_id
+      ? link.eq("user_id", context.userId)
+      : link.is("user_id", null)
+    ).select("id").maybeSingle();
+    if (linkError || !linked) throw new Error("This invitation is unavailable.");
     const { error: acceptedError } = await supabaseAdmin.from("external_portal_access").update({ invitation_accepted_at: new Date().toISOString() }).eq("id", access.id);
     if (acceptedError) throw new Error(acceptedError.message);
     return { ok: true };
