@@ -44,6 +44,7 @@ export function CreatePODialog({
   const [vendorId, setVendorId] = useState("");
   const [expected, setExpected] = useState("");
   const [notes, setNotes] = useState("");
+  const [suggestedTerms, setSuggestedTerms] = useState<string | null>(null);
   const [gst, setGst] = useState(true);
   const [lines, setLines] = useState<PoDraftLine[]>([]);
   const [search, setSearch] = useState("");
@@ -91,6 +92,12 @@ export function CreatePODialog({
     setLines((ls) => ls.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
   }
 
+  function changeVendor(nextVendorId: string) {
+    if (nextVendorId === vendorId) return;
+    setVendorId(nextVendorId);
+    setSuggestedTerms(null);
+  }
+
   async function submit() {
     if (!vendorId) return toast.error("Pick a vendor");
     const valid = lines.filter((l) => l.mpn.trim() && Number(l.quantity_ordered) > 0);
@@ -100,7 +107,7 @@ export function CreatePODialog({
       const res = await createPurchaseOrder({
         vendor_id: vendorId,
         expected_delivery_date: expected || null,
-        notes: notes || null,
+        notes: [notes.trim(), suggestedTerms?.trim() && `Payment terms: ${suggestedTerms.trim()}`].filter(Boolean).join("\n") || null,
         tax_amount: Number(tax.toFixed(2)),
         items: valid.map((l) => ({
           component_id: l.component_id,
@@ -117,6 +124,7 @@ export function CreatePODialog({
       setVendorId("");
       setExpected("");
       setNotes("");
+      setSuggestedTerms(null);
       setLines([]);
     } catch (e: any) {
       toast.error(e.message ?? "Could not create purchase order");
@@ -137,7 +145,7 @@ export function CreatePODialog({
             <div className="space-y-1 sm:col-span-2">
               <Label>Vendor *</Label>
               <div className="flex gap-2">
-                <Select value={vendorId} onValueChange={(v) => (v === "__new" ? setVendorDialog(true) : setVendorId(v))}>
+                <Select value={vendorId} onValueChange={(v) => (v === "__new" ? setVendorDialog(true) : changeVendor(v))}>
                   <SelectTrigger><SelectValue placeholder="Select vendor" /></SelectTrigger>
                   <SelectContent>
                     {vendors.filter((v) => v.is_active).map((v) => (
@@ -239,12 +247,15 @@ export function CreatePODialog({
               <Label>Notes</Label>
               <p className="text-xs text-muted-foreground">Record order-specific payment or advance terms here. These notes appear on the PO.</p>
               {vendorDefault && (
-                <Button type="button" size="sm" variant="outline" onClick={() => {
-                  const terms = vendorDefault;
-                  if (terms) setNotes((current) => [current.trim(), `Payment terms: ${terms}`].filter(Boolean).join("\n"));
-                }} disabled={notes.includes(`Payment terms: ${vendorDefault}`)}>
-                  Add current vendor terms to notes
+                <Button type="button" size="sm" variant="outline" onClick={() => setSuggestedTerms(vendorDefault)} disabled={suggestedTerms === vendorDefault}>
+                  Use current vendor terms
                 </Button>
+              )}
+              {suggestedTerms !== null && (
+                <div className="space-y-1">
+                  <Label htmlFor="po-payment-terms">Payment terms for this order</Label>
+                  <Input id="po-payment-terms" value={suggestedTerms} onChange={(event) => setSuggestedTerms(event.target.value)} />
+                </div>
               )}
               <Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Delivery instructions, quotation reference…" />
             </div>
@@ -276,7 +287,7 @@ export function CreatePODialog({
         onSaved={async () => {
           const fresh = await qc.fetchQuery({ queryKey: ["vendors"], queryFn: fetchVendors });
           const last = fresh[fresh.length - 1];
-          if (last) setVendorId(last.id);
+          if (last) changeVendor(last.id);
         }}
       />
     </>
