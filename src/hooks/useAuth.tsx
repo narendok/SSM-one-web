@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -40,13 +40,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [permissions, setPermissions] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const loadIdentity = useCallback(async (user: User) => {
+  const identityVersion = useRef(0);
+  const loadIdentity = useCallback(async (user: User, version: number) => {
     const [roleResult, profileResult, employeeResult] = await Promise.all([
       supabase.from("user_roles").select("role").eq("user_id", user.id).maybeSingle(),
       supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle(),
       supabase.from("employees").select("id, display_name, employment_status").eq("user_id", user.id).maybeSingle(),
     ]);
 
+    if (version !== identityVersion.current) return;
     setRole((roleResult.data?.role as Role | undefined) ?? "member");
     setDisplayName(employeeResult.data?.display_name ?? profileResult.data?.display_name ?? user.user_metadata?.display_name ?? null);
     setEmployeeStatus(employeeResult.data?.employment_status ?? null);
@@ -64,98 +66,64 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const accessRole = assignment.access_roles as unknown as { access_role_permissions?: { permissions?: { key?: string | null } | null }[] } | null;
       return (accessRole?.access_role_permissions ?? []).flatMap((item) => item.permissions?.key ? [item.permissions.key] : []);
     });
-    setPermissions([...new Set(keys)]);
-  }, []);
-
-  const applyDemoSession = useCallback((demo: StoredDemoSession | null) => {
-    if (demo) {
-      setSession(demo.session);
-      setRole(demo.role);
-      setDisplayName(demo.displayName);
-      setEmployeeStatus("active");
-      setPermissions(demo.permissions);
-      setLoading(false);
-      return true;
-    }
-    return false;
+    if (version === identityVersion.current) setPermissions([...new Set(keys)]);
   }, []);
 
   useEffect(() => {
-    const initialDemo = getStoredTestSession();
-    if (initialDemo) {
-      applyDemoSession(initialDemo);
+    let disposed = false;
+
+    function applySession(next: Session | null, demo?: StoredDemoSession | null) {
+      if (disposed) return;
+      const version = ++identityVersion.current;
+      setSession(demo?.session ?? next);
+      setRole(demo?.role ?? null);
+      setDisplayName(demo?.displayName ?? null);
+      setEmployeeStatus(demo ? "active" : null);
+      setPermissions(demo?.permissions ?? []);
+      setLoading(Boolean(next && !demo));
+      if (next && !demo) {
+        // Defer Supabase reads until its auth-state callback has returned.
+        void Promise.resolve().then(() => loadIdentity(next.user, version))
+          .catch(() => {
+            if (version === identityVersion.current) {
+              setRole(null);
+              setPermissions([]);
+            }
+          })
+          .finally(() => {
+            if (version === identityVersion.current) setLoading(false);
+          });
+      }
     }
 
-    const handleDemoChange = (e: Event) => {
-      const customEvent = e as CustomEvent<StoredDemoSession | null>;
-      if (customEvent.detail) {
-        applyDemoSession(customEvent.detail);
-      } else {
-        supabase.auth.getSession().then(async ({ data }) => {
-          setSession(data.session);
-          if (data.session) {
-            await loadIdentity(data.session.user);
-          } else {
-            setRole(null);
-            setDisplayName(null);
-            setEmployeeStatus(null);
-            setPermissions([]);
-          }
-        });
+    function restoreCurrentSession() {
+      const demo = getStoredTestSession();
+      if (demo) {
+        applySession(null, demo);
+        return;
       }
-    };
-
-    if (typeof window !== "undefined") {
-      window.addEventListener(DEMO_AUTH_CHANGE_EVENT, handleDemoChange);
+      const version = ++identityVersion.current;
+      setLoading(true);
+      void supabase.auth.getSession().then(({ data }) => {
+        if (version === identityVersion.current) applySession(data.session, getStoredTestSession());
+      }).catch(() => {
+        if (version === identityVersion.current) applySession(null, getStoredTestSession());
+      });
     }
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
-      const currentDemo = getStoredTestSession();
-      if (currentDemo) {
-        applyDemoSession(currentDemo);
-        return;
-      }
-      setSession(s);
-      if (s) {
-        void loadIdentity(s.user).finally(() => setLoading(false));
-      } else {
-        setRole(null);
-        setDisplayName(null);
-        setEmployeeStatus(null);
-        setPermissions([]);
-        setLoading(false);
-      }
+    window.addEventListener(DEMO_AUTH_CHANGE_EVENT, restoreCurrentSession);
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
+      applySession(next, getStoredTestSession());
     });
-
-    supabase.auth.getSession().then(async ({ data }) => {
-      const currentDemo = getStoredTestSession();
-      if (currentDemo) {
-        applyDemoSession(currentDemo);
-        return;
-      }
-      setSession(data.session);
-      if (data.session) await loadIdentity(data.session.user);
-    }).catch(() => {
-      const currentDemo = getStoredTestSession();
-      if (currentDemo) {
-        applyDemoSession(currentDemo);
-        return;
-      }
-      setRole(null);
-      setDisplayName(null);
-      setEmployeeStatus(null);
-      setPermissions([]);
-    }).finally(() => {
-      if (!getStoredTestSession()) setLoading(false);
-    });
+    restoreCurrentSession();
 
     return () => {
-      if (typeof window !== "undefined") {
-        window.removeEventListener(DEMO_AUTH_CHANGE_EVENT, handleDemoChange);
-      }
+      disposed = true;
+      ++identityVersion.current;
+      window.removeEventListener(DEMO_AUTH_CHANGE_EVENT, restoreCurrentSession);
       sub.subscription.unsubscribe();
     };
-  }, [loadIdentity, applyDemoSession]);
+  }, [loadIdentity]);
 
   const signOut = async () => {
     clearStoredTestSession();
