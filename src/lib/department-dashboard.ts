@@ -363,17 +363,20 @@ export async function fetchDepartmentDashboard(department: DashboardDepartment):
   }
 
   if (department === "finance") {
+    const [expenseRequests, blockedMilestones, approvedMilestones] = await Promise.all([
+      count("quick_expenses"),
+      count("payment_milestones", (query) => query.eq("status", "BLOCKED")),
+      count("payment_milestones", (query) => query.eq("status", "APPROVED")),
+    ]);
     return {
       metrics: [
-        { label: "Open work", value: pulse.open.length, detail: "Work visible to this department" },
-        { label: "Blocked work", value: pulse.blocked.length, detail: "Requires a lead decision", tone: pulse.blocked.length ? "critical" : "default" },
-        { label: "Overdue work", value: pulse.overdue.length, detail: "Past due date", tone: pulse.overdue.length ? "attention" : "default" },
-        { label: "Priority work", value: pulse.urgent.length, detail: "High and urgent tasks", tone: pulse.urgent.length ? "attention" : "default" },
+        { label: "Expense requests", value: expenseRequests, detail: "Requests visible in the expense register" },
+        { label: "Blocked milestones", value: blockedMilestones, detail: "Payment milestones in blocked status", tone: blockedMilestones ? "attention" : "default" },
+        { label: "Approved milestones", value: approvedMilestones, detail: "Payment milestones marked approved" },
       ],
       actions: [
-        { label: "Review tasks", detail: "Assign owners and resolve blockers.", to: "/tasks" },
-        { label: "Open projects", detail: "Review project context and delivery work.", to: "/projects" },
-        { label: "Open documents", detail: "Open controlled project files and links.", to: "/drive" },
+        { label: "Expense requests", detail: "Open the scoped expense register.", to: "/finance/expenses" },
+        { label: "Payment milestones", detail: "Review vendor milestone status and due dates.", to: "/finance/payment-plans" },
       ],
       workload: sharedWorkload, ...base,
     };
