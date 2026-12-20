@@ -84,3 +84,7 @@ Tasks shows open Direct Pilot reviews assigned to the signed-in technical review
 ### Sales commercial authorization in Customer Inputs
 
 Sales can load and edit the commercial revision for a selected requirement. Customer-authorized status requires an authorization reference. The save uses the immutable receipt to confirm the exact saved revision before reporting success. Disposable PostgreSQL exposed ambiguous output-column references in the pending save function, which were qualified. The fixture now saves and confirms commercial authorization through the protected functions before it approves the baseline and starts Research/POC. Forty-three targeted application tests passed with two skipped, and the local build passed. Hosted activation and signed-in acceptance remain pending.
+
+### Sales feasibility handover from the saved specification
+
+The opportunity's existing feasibility dialog now submits the current saved Master Specification and verified enquiry revision to the atomic handover. It confirms the requirement, reviewer assignments and notification receipt before showing success. The control stays unavailable when the authenticated capability or pending receipt grant is absent. The pending activation retains the existing receipt-scope checks. Disposable PostgreSQL verified the protected readback and differentiated Sales from a technical caller. Fifty-nine focused application tests passed with two skipped and the local build passed. Hosted caller acceptance and activation remain pending.

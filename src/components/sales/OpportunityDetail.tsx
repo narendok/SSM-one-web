@@ -1,11 +1,15 @@
+import {
+  readSalesHandoverEnquiry,
+  submitSalesFeasibilityHandover,
+} from "@/lib/sales-handover.functions";
 import { SalesCommercialAuthorization } from "./SalesCommercialAuthorization";
 import { SalesBaselineLock } from "./SalesBaselineLock";
 import { SalesProjectStart } from "./SalesProjectStart";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SalesBaselineReview } from "./SalesBaselineReview";
 import { CustomerBaselineDrafts } from "./CustomerBaselineDrafts";
 import { SharedFeasibilityAnalysis } from "./SharedFeasibilityAnalysis";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -280,15 +284,46 @@ function FeasibilityHandoverDialog({
   onOpenChange,
   departments,
   employees,
+  actorId,
+  opportunity,
+  version,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   departments: Props["departments"];
   employees: Props["employees"];
+  actorId?: string;
+  opportunity: SalesOpportunity | null;
+  version: Version | null;
 }) {
+  const queryClient = useQueryClient();
+  const read = useServerFn(readSalesHandoverEnquiry);
+  const send = useServerFn(submitSalesFeasibilityHandover);
+  const [locked, setLocked] = useState(false);
+  const pending = useRef<Parameters<typeof send>[0]["data"] | null>(null);
+  const source = draftFromSpecificationData(version?.specification_data);
+  const enquiryId = opportunity?.enquiry_id;
+  const customerId = opportunity?.customer?.id;
+  const enquiry = useQuery({
+    queryKey: ["sales-handover-enquiry", actorId, enquiryId, customerId],
+    queryFn: () => read({ data: { enquiryId: enquiryId!, customerId: customerId! } }),
+    enabled: Boolean(open && actorId && enquiryId && customerId && version && source),
+    retry: false,
+  });
+  const mutation = useMutation({
+    mutationFn: (data: Parameters<typeof send>[0]["data"]) => send({ data }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["sales_overview"] });
+      onOpenChange(false);
+    },
+  });
   const [routing, setRouting] = useState([{ departmentId: "", reviewerUserId: "" }]);
   useEffect(() => {
-    if (!open) setRouting([{ departmentId: "", reviewerUserId: "" }]);
+    if (!open) {
+      setRouting([{ departmentId: "", reviewerUserId: "" }]);
+      pending.current = null;
+      setLocked(false);
+    }
   }, [open]);
   const updateRouting = (index: number, field: "departmentId" | "reviewerUserId", value: string) =>
     setRouting((rows) => rows.map((row, at) => (at === index ? { ...row, [field]: value } : row)));
@@ -298,17 +333,15 @@ function FeasibilityHandoverDialog({
         <DialogHeader>
           <DialogTitle>Send for feasibility</DialogTitle>
           <DialogDescription>
-            Prepare selected departments and their intended reviewers. Sending remains unavailable
-            until the protected handover is approved.
+            Assign department reviewers to the saved specification revision.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <p className="text-xs text-muted-foreground">
-            Local preparation only. Closing this form clears these selections; no team has been
-            notified.
+            The handover records the requirement and notifies the assigned reviewers.
           </p>
           {routing.map((row, index) => (
-            <fieldset key={index} className="space-y-3 rounded-md border p-3">
+            <fieldset disabled={locked} key={index} className="space-y-3 rounded-md border p-3">
               <legend className="px-1 text-sm font-medium">Team {index + 1}</legend>
               <div>
                 <Label htmlFor={`feasibility-department-${index}`}>Department {index + 1}</Label>
@@ -379,6 +412,7 @@ function FeasibilityHandoverDialog({
             variant="outline"
             size="sm"
             disabled={
+              locked ||
               routing.length >= departments.length ||
               routing.some((row) => !row.departmentId || !row.reviewerUserId)
             }
@@ -396,17 +430,60 @@ function FeasibilityHandoverDialog({
             </p>
           </div>
           <section className="border p-3 text-sm">
-            <p className="font-medium">Not ready to send</p>
+            <p className="font-medium">{enquiry.data ? "Source verified" : "Not ready to send"}</p>
             <p className="mt-1 text-muted-foreground">
-              {salesFeasibilityHandoverAvailability.detail}
+              {enquiry.data
+                ? "The linked enquiry and saved specification revision will be checked again on send."
+                : salesFeasibilityHandoverAvailability.detail}
             </p>
           </section>
+          {mutation.isError && (
+            <p role="alert" className="text-sm">
+              {mutation.error.message}
+            </p>
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Close
             </Button>
-            <Button disabled type="button" title={salesFeasibilityHandoverAvailability.reason}>
-              Send for feasibility
+            <Button
+              type="button"
+              disabled={
+                !enquiry.data ||
+                mutation.isPending ||
+                routing.some((row) => !row.departmentId || !row.reviewerUserId)
+              }
+              onClick={() => {
+                if (
+                  !opportunity ||
+                  !enquiryId ||
+                  !customerId ||
+                  !version ||
+                  !source ||
+                  !enquiry.data
+                )
+                  return;
+                pending.current ??= {
+                  enquiryId,
+                  opportunityId: opportunity.id,
+                  customerId,
+                  masterSpecificationVersionId: version.id,
+                  expectedEnquiryUpdatedAt: enquiry.data,
+                  requestKey: crypto.randomUUID(),
+                  title: source.proposedName,
+                  summary: source.requirementSummary,
+                  customerReference: null,
+                  teams: routing,
+                };
+                setLocked(true);
+                mutation.mutate(pending.current);
+              }}
+            >
+              {mutation.isPending
+                ? "Sending…"
+                : mutation.isError
+                  ? "Retry handover"
+                  : "Send for feasibility"}
             </Button>
           </DialogFooter>
         </div>
@@ -715,6 +792,10 @@ export function OpportunityDetail({
         </DialogContent>
       </Dialog>
       <FeasibilityHandoverDialog
+        key={opportunity?.id ?? "none"}
+        actorId={actorId}
+        opportunity={opportunity}
+        version={reviewSource && version.data ? version.data : null}
         open={handoverOpen}
         onOpenChange={setHandoverOpen}
         departments={departments}
