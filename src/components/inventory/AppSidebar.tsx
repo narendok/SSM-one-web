@@ -244,7 +244,7 @@ export function AppSidebar() {
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton asChild isActive={isActive("/procurement/orders")}>
-                  <Link to="/procurement/orders"><ShoppingCart className="h-4 w-4" /><span>Purchase orders</span></Link>
+                  <Link to="/procurement/orders" search={{ order: undefined }}><ShoppingCart className="h-4 w-4" /><span>Purchase orders</span></Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>

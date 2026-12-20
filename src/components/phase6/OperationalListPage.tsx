@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, CircleAlert, Plus, X } from "lucide-react";
@@ -199,7 +200,12 @@ function OperationalRegister({
                 <TableRow key={String(record.id)}>
                   {config.columns.map((column) => (
                     <TableCell key={column.key}>
-                      {String(record[column.key] ?? "—").replaceAll("_", " ")}
+                      {column.key === "purchase_order_number" && typeof record.po_id === "string" &&
+                        typeof record.purchase_order_number === "string" && record.purchase_order_number !== "Unavailable"
+                        ? <PermissionGate permission="procurement.view" fallback={record.purchase_order_number}>
+                          <Link className="text-primary hover:underline" to="/procurement/orders" search={{ order: record.po_id }}>{record.purchase_order_number}</Link>
+                        </PermissionGate>
+                        : String(record[column.key] ?? "—").replaceAll("_", " ")}
                     </TableCell>
                   ))}
                   {config.review && (

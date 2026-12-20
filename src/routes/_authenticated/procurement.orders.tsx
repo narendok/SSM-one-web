@@ -1,5 +1,7 @@
+import { z } from "zod";
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { PermissionGate } from "@/components/PermissionGate";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Search, ShoppingCart, PackageCheck, Banknote, AlarmClock } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -23,7 +25,10 @@ import {
 } from "@/lib/procurement";
 
 export const Route = createFileRoute("/_authenticated/procurement/orders")({
-  component: OrdersPage,
+  validateSearch: (search: Record<string, unknown>) => ({
+    order: z.string().uuid().optional().catch(undefined).parse(search.order),
+  }),
+  component: () => <PermissionGate permission="procurement.view"><OrdersPage /></PermissionGate>,
   head: () => ({
     meta: [
       { title: "Purchase orders — PartsBench procurement" },
@@ -37,6 +42,8 @@ export const Route = createFileRoute("/_authenticated/procurement/orders")({
 });
 
 function OrdersPage() {
+  const { order } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("all");
   const [from, setFrom] = useState("");
@@ -75,7 +82,7 @@ function OrdersPage() {
     });
   }, [orders, q, status, from, to, pendingOnly]);
 
-  const detail = useMemo(() => orders.find((o) => o.id === detailId) ?? null, [orders, detailId]);
+  const detail = useMemo(() => orders.find((o) => o.id === (detailId ?? order)) ?? null, [orders, detailId, order]);
 
   return (
     <div className="space-y-4 p-4 md:p-6">
@@ -86,6 +93,7 @@ function OrdersPage() {
         </Button>
       </div>
 
+      {order && !isLoading && !isError && !detail && <p role="status">The linked purchase order is unavailable.</p>}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard icon={<ShoppingCart className="h-4 w-4" />} label="Open POs" value={isLoading || isError ? "—" : String(stats.open)} />
         <StatCard icon={<PackageCheck className="h-4 w-4" />} label="Pending inwarding" value={isLoading || isError ? "—" : String(stats.pendingInward)} />
@@ -151,8 +159,12 @@ function OrdersPage() {
       <CreatePODialog open={creating} onOpenChange={setCreating} prefill={prefill} />
       <PODetailView
         po={detail}
-        onOpenChange={(v) => !v && setDetailId(null)}
-        onReceive={(po) => { setDetailId(null); setGrnFor(po.id); }}
+        onOpenChange={(v) => {
+          if (v) return;
+          setDetailId(null);
+          if (order) void navigate({ search: { order: undefined }, replace: true });
+        }}
+        onReceive={(po) => { setDetailId(null); if (order) void navigate({ search: { order: undefined }, replace: true }); setGrnFor(po.id); }}
       />
       <CreateGRNDialog open={!!grnFor} onOpenChange={(v) => !v && setGrnFor(null)} poId={grnFor} />
     </div>
