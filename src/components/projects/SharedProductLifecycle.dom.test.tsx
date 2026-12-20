@@ -122,3 +122,17 @@ describe("SharedProductLifecycle governed reads", () => {
     expect(screen.getByText(/no acceptance is implied/)).toBeTruthy();
   });
 });
+it("keeps illustrative approvals on demo projects and shows governed context for real projects", async () => {
+  readLifecycle.mockResolvedValue({ data: [], error: null });
+  readGates.mockResolvedValue({ data: [], error: null });
+  readStages.mockResolvedValue({ data: [], error: null });
+
+  const real = renderLifecycle();
+  expect(await screen.findByRole("heading", { name: "Project lifecycle" })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Interactive 9-Stage Lifecycle Preview" })).toBeNull();
+  expect(await screen.findByText("Stage planning context")).toBeTruthy();
+  real.unmount();
+
+  renderLifecycle(undefined, { ...project, code: "PRJ-TLM-001" });
+  expect(await screen.findByRole("heading", { name: "Interactive 9-Stage Lifecycle Preview" })).toBeTruthy();
+});

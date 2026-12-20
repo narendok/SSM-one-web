@@ -345,6 +345,7 @@ function ProjectDetailPage() {
         <TabsContent value="lifecycle" className="pt-4">
           <SharedProductLifecycle
             project={project}
+            actorId={user?.id}
             onOpenDelivery={() => openProjectTab("delivery")}
             onOpenFiles={() => openProjectTab("files")}
             onOpenTasks={() => openProjectTab("tasks")}

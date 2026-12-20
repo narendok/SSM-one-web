@@ -106,3 +106,7 @@ The baseline lock section reports exact-revision client sign-off, commercial aut
 The internal Project Overview can show the exact approved requirement and Master Specification revisions, enquiry and opportunity, the signed date, selected parameter count, and the recorded Research/POC or Direct Pilot decision. The protected read verifies project scope and follows the saved receipts even when the Master Specification has advanced. Client preview hides the internal baseline and handover cards. Disposable PostgreSQL verified the historic revision and rejected a viewer without project scope. Fourteen project UI tests and a local build passed. Hosted SQL activation and signed-in acceptance remain pending.
 
 The internal Approved project source card now shows the signed PRS parameter values in their issued order. A disposable PostgreSQL check confirmed the exact rows remain linked after a newer draft and are unavailable without project scope. Eleven project UI tests and the local build passed.
+
+### Recorded lifecycle view and demo separation
+
+The Lifecycle page shows the recorded project stage, approved Sales source and signed parameters on linked real projects. The interactive nine-stage example remains available on the two existing Telematics demo projects. Governed stage, gate, task, file and document panels remain accessible. Six lifecycle and approved-source tests and the local build passed. Hosted activation and signed-in checks remain pending.

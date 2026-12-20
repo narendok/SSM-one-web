@@ -1,3 +1,4 @@
+import { ProjectApprovedBaseline } from "./ProjectApprovedBaseline";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -77,17 +78,20 @@ export interface LifecycleStageItem {
 
 export function SharedProductLifecycle({
   project,
+  actorId,
   onOpenDelivery,
   onOpenFiles,
   onOpenTasks,
 }: {
   project: Project;
+  actorId?: string;
   onOpenDelivery: () => void;
   onOpenFiles: () => void;
   onOpenTasks: () => void;
 }) {
   const isDirectReuse = project.code === "PRJ-TLM-001";
   const isBleModification = project.code === "PRJ-TLM-002";
+  const showExample = isDirectReuse || isBleModification;
 
   // Initial 9 stages definition customized for Telematics Journeys
   const defaultStages: LifecycleStageItem[] = [
@@ -485,6 +489,28 @@ export function SharedProductLifecycle({
 
   return (
     <div className="space-y-6">
+      {!showExample && (
+        <>
+          <Card className="space-y-3 p-5">
+            <h2 className="text-xl font-bold">Project lifecycle</h2>
+            <p className="text-sm text-muted-foreground">
+              Recorded stage: {project.project_stage.replaceAll("_", " ")}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={onOpenTasks} aria-label="Open project tasks">
+                Open project tasks
+              </Button>
+              <Button size="sm" variant="outline" onClick={onOpenFiles} aria-label="Open project files">
+                Open project files
+              </Button>
+            </div>
+          </Card>
+          {actorId && project.requirement_baseline_id && (
+            <ProjectApprovedBaseline projectId={project.id} actorId={actorId} />
+          )}
+        </>
+      )}
+      {showExample && <>
       {/* 1. Header Overview & Progress Ribbon */}
       <Card className="border-primary/20 p-5 bg-card/60 backdrop-blur-sm">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -843,6 +869,7 @@ export function SharedProductLifecycle({
         </div>
       </div>
 
+      </>}
       {/* Governed Stage Context & Requirements Revision Relationship */}
       <Card className="p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -1004,7 +1031,7 @@ export function SharedProductLifecycle({
       </Card>
 
       {/* Adjust Stage Responsibilities Modal */}
-      <Dialog open={isStageRespOpen} onOpenChange={setIsStageRespOpen}>
+      <Dialog open={showExample && isStageRespOpen} onOpenChange={setIsStageRespOpen}>
         <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto p-4 sm:p-6">
           <DialogHeader className="mb-2">
             <DialogTitle className="flex items-center gap-2">
