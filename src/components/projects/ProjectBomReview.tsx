@@ -98,8 +98,8 @@ export function ProjectBomReview({ project }: { project: Project }) {
       )}
       {pinnedBom && (
         <Button asChild variant="outline" size="sm" className="mt-3">
-          <Link to="/bom" search={() => savedBomReviewSearch(pinnedBom.id)}>
-            Open selected saved BOM
+          <Link to="/bom" search={() => savedBomReviewSearch(pinnedBom.id)} target="_blank" rel="noopener noreferrer">
+            Open selected saved BOM in new tab
           </Link>
         </Button>
       )}
