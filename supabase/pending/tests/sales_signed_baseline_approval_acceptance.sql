@@ -6,7 +6,8 @@ ALTER TABLE public.departments ADD COLUMN code text NOT NULL DEFAULT 'HARDWARE';
 CREATE TABLE public.sales_commercial_records (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), requirement_id uuid NOT NULL UNIQUE,
   quotation_reference text, currency text, quoted_amount numeric, status text,
-  customer_authorized_at timestamptz, authorization_reference text, notes text
+  customer_authorized_at timestamptz, authorization_reference text, notes text, created_by uuid,
+  revision_number integer NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE public.requirement_baselines (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), requirement_id uuid,
@@ -19,7 +20,14 @@ CREATE TABLE public.sales_baseline_approval_requests (
   payload_hash text, payload_canonical jsonb, baseline_id uuid
 );
 
-CREATE TABLE public.sales_commercial_record_revisions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), requirement_id uuid, snapshot jsonb);
+CREATE TABLE public.sales_commercial_record_revisions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), commercial_record_id uuid, requirement_id uuid,
+  revision_number integer, snapshot jsonb, created_by uuid
+);
+CREATE TABLE public.sales_commercial_save_requests (
+  request_key uuid PRIMARY KEY, requested_by uuid, requirement_id uuid, expected_revision_number integer,
+  payload_hash text, payload_canonical jsonb, commercial_record_id uuid
+);
 \i :approval_functions
 UPDATE public.master_specification_versions SET specification_data = jsonb_set(specification_data, '{workstreams}', '["HARDWARE"]') WHERE version_number = 1;
 
@@ -33,8 +41,27 @@ INSERT INTO public.requirement_feasibility_reviews (
   '00000000-0000-4000-8000-000000000080', '00000000-0000-4000-8000-000000000060', '00000000-0000-4000-8000-000000000062', 'feasible',
   '00000000-0000-4000-8000-000000000081', 1, '00000000-0000-4000-8000-000000000071', 1, '["HARDWARE"]'
 );
-INSERT INTO public.sales_commercial_records (requirement_id, status, customer_authorized_at, authorization_reference)
-VALUES ('00000000-0000-4000-8000-000000000080', 'customer_authorized', now(), 'PO-TEST');
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000050';
+DO $$
+DECLARE
+  v_requirement uuid := '00000000-0000-4000-8000-000000000080';
+  v_key uuid := '00000000-0000-4000-8000-000000000099';
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.read_sales_commercial_editor(v_requirement) WHERE revision_number = 0) THEN
+    RAISE EXCEPTION 'New commercial editor has no starting revision';
+  END IF;
+  PERFORM public.save_sales_commercial_record(v_requirement, 0, 'QT-TEST', 'INR', 4200,
+    'customer_authorized', 'PO-TEST', NULL, v_key);
+  IF NOT EXISTS (SELECT 1 FROM public.read_sales_commercial_save_receipt(v_requirement, 0, v_key)
+    WHERE commercial_revision_number = 1 AND audit_id IS NOT NULL)
+    OR NOT EXISTS (SELECT 1 FROM public.read_sales_commercial_editor(v_requirement)
+      WHERE revision_number = 1 AND authorization_reference = 'PO-TEST') THEN
+    RAISE EXCEPTION 'Commercial revision or save receipt could not be read back';
+  END IF;
+END;
+$$;
+RESET ROLE;
 
 -- Reset the fixture signature so approval can be checked before and after signing.
 UPDATE public.sales_client_baseline_reviews SET signed_at = NULL, signed_by = NULL;
@@ -133,11 +160,6 @@ BEGIN
   ) THEN RAISE EXCEPTION 'Sign-off was not retained in the baseline and audit'; END IF;
 END;
 $$;
-INSERT INTO public.sales_commercial_record_revisions (requirement_id, snapshot)
-SELECT requirement_id, (commercial_snapshot - 'id') ||
-  jsonb_build_object('commercial_record_id', commercial_snapshot->'id')
-FROM public.requirement_baselines;
-
 SET ROLE authenticated;
 DO $$
 BEGIN

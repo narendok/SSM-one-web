@@ -80,3 +80,7 @@ The pending package records a Pilot justification and evidence reference from ev
 ### Assigned Direct Pilot reviews in Tasks
 
 Tasks shows open Direct Pilot reviews assigned to the signed-in technical reviewer. The reviewer records the evidence reference and reason for skipping Research/POC and confirms the recommendation for the displayed baseline and department. The protected queue returns only matching assignments on current signed baselines and reads back the saved decision. Disposable PostgreSQL verified assignment readback, no Sales visibility without a reviewer assignment, and the subsequent Pilot start. Six focused tests and the local build passed. The package still requires hosted activation and signed-in acceptance.
+
+### Sales commercial authorization in Customer Inputs
+
+Sales can load and edit the commercial revision for a selected requirement. Customer-authorized status requires an authorization reference. The save uses the immutable receipt to confirm the exact saved revision before reporting success. Disposable PostgreSQL exposed ambiguous output-column references in the pending save function, which were qualified. The fixture now saves and confirms commercial authorization through the protected functions before it approves the baseline and starts Research/POC. Forty-three targeted application tests passed with two skipped, and the local build passed. Hosted activation and signed-in acceptance remain pending.

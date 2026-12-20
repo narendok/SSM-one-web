@@ -508,7 +508,7 @@ BEGIN
   -- Locking this parent row before probing the unique child is required: FOR UPDATE of a
   -- missing child cannot protect against an insert phantom from another first-save call.
   SELECT * INTO v_requirement FROM public.customer_requirements
-  WHERE id = p_requirement_id FOR UPDATE;
+  WHERE customer_requirements.id = p_requirement_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Commercial source requirement is unavailable'; END IF;
   SELECT * INTO v_commercial FROM public.sales_commercial_records
   WHERE requirement_id = v_requirement.id FOR UPDATE;
@@ -529,7 +529,7 @@ BEGIN
       authorization_reference = nullif(btrim(coalesce(p_authorization_reference, '')), ''),
       notes = nullif(btrim(coalesce(p_notes, '')), ''),
       revision_number = v_commercial.revision_number + 1
-    WHERE id = v_commercial.id RETURNING * INTO v_commercial;
+    WHERE sales_commercial_records.id = v_commercial.id RETURNING * INTO v_commercial;
   ELSE
     IF p_expected_revision_number <> 0 THEN
       RAISE EXCEPTION 'No commercial record exists at the expected revision';
@@ -1122,3 +1122,17 @@ $$;
 REVOKE ALL ON FUNCTION public.list_sales_signed_baseline_requirements(uuid, uuid)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.list_sales_signed_baseline_requirements(uuid, uuid) TO authenticated;
+
+CREATE FUNCTION public.read_sales_commercial_editor(p_requirement uuid)
+RETURNS TABLE(revision_number integer, quotation_reference text, currency text,
+  quoted_amount numeric, status text, authorization_reference text, notes text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT COALESCE(commercial.revision_number, 0), commercial.quotation_reference,
+    COALESCE(commercial.currency, 'INR'), commercial.quoted_amount,
+    COALESCE(commercial.status, 'draft'), commercial.authorization_reference, commercial.notes
+  FROM public.customer_requirements requirement
+  LEFT JOIN public.sales_commercial_records commercial ON commercial.requirement_id = requirement.id
+  WHERE requirement.id = p_requirement AND public.has_permission(auth.uid(), 'sales.manage')
+$$;
+REVOKE ALL ON FUNCTION public.read_sales_commercial_editor(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.read_sales_commercial_editor(uuid) TO authenticated;

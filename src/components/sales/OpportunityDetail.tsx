@@ -1,3 +1,4 @@
+import { SalesCommercialAuthorization } from "./SalesCommercialAuthorization";
 import { SalesBaselineLock } from "./SalesBaselineLock";
 import { SalesProjectStart } from "./SalesProjectStart";
 import { useEffect, useMemo, useState } from "react";
@@ -569,6 +570,13 @@ export function OpportunityDetail({
                     key={version.data.id}
                     actorId={actorId}
                     versionId={version.data.id}
+                  />
+                )}
+                {actorId && linkedRequirements.length > 0 && (
+                  <SalesCommercialAuthorization
+                    key={`${actorId}:${opportunity.id}`}
+                    actorId={actorId}
+                    requirements={linkedRequirements}
                   />
                 )}
                 {reviewSource && actorId && version.data && linkedRequirements.length > 0 && (
