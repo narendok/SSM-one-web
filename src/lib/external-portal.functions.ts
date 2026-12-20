@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { clientRequirementState, protectedIntakeAvailability } from "./client-requirement-intake";
 
 const tokenInput = z.object({ token: z.string().uuid() });
-const responseInput = z.object({ reviewId: z.string().uuid(), response: z.string().trim().min(1).max(12000), status: z.enum(["RESPONDED", "CLARIFICATION_REQUIRED"]) });
+const responseInput = z.object({ reviewId: z.string().uuid(), reviewUpdatedAt: z.string().datetime({ offset: true }), response: z.string().trim().min(1).max(12000), status: z.enum(["RESPONDED", "CLARIFICATION_REQUIRED"]) });
 
 export const acceptExternalInvitation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -28,7 +28,7 @@ export const getExternalPortal = createServerFn({ method: "GET" })
     const [{ data: shares }, { data: transmittals }, { data: reviews }, { data: uploads }, { data: rooms }, { data: portalAccess }] = await Promise.all([
       context.supabase.from("external_share_snapshots").select("id,snapshot_code,source_entity_type,permission,expires_at,share_mode").order("created_at", { ascending: false }),
       context.supabase.from("external_transmittals").select("id,transmittal_number,purpose,status,due_date").order("created_at", { ascending: false }),
-      context.supabase.from("external_review_requests").select("id,request_type,revision_reference,status,due_date,response").order("created_at", { ascending: false }),
+      context.supabase.from("external_review_requests").select("id,request_type,revision_reference,status,due_date,response,updated_at").order("created_at", { ascending: false }),
       context.supabase.from("external_upload_requests").select("id,request_code,requested_document,status,due_date").order("created_at", { ascending: false }),
       context.supabase.from("external_data_rooms").select("id,room_code,title,description,expires_at").order("created_at", { ascending: false }),
       context.supabase.from("external_portal_access").select("id,portal_type,access_scope,expires_at,is_active,deactivated_at,invitation_revoked_at").eq("external_contact_id", contact.id).order("created_at", { ascending: false }),
@@ -49,12 +49,14 @@ export const respondToExternalReview = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: saved, error } = await context.supabase
       .from("external_review_requests")
-      .update({ response: data.response, status: data.status })
+      .update({ response: data.response, status: data.status, responded_at: new Date().toISOString() })
       .eq("id", data.reviewId)
+      .eq("updated_at", data.reviewUpdatedAt)
+      .in("status", ["OPEN", "VIEWED", "IN_PROGRESS", "CLARIFICATION_REQUIRED", "RESPONDED", "OVERDUE"])
       .select("id")
       .maybeSingle();
     if (error) throw new Error(error.message);
-    if (!saved) throw new Error("The review response could not be confirmed. Refresh the request and check your access.");
+    if (!saved) throw new Error("The review changed, closed, or is no longer accessible. Refresh the request before replying.");
     await context.supabase.rpc("external_log_access", { _entity_type: "external_review_request", _entity_id: data.reviewId, _event_type: "RESPONSE_SUBMITTED", _metadata: { status: data.status } });
     return { ok: true };
   });
