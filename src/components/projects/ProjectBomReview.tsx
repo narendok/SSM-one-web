@@ -1,12 +1,14 @@
+import { useServerFn } from "@tanstack/react-start";
+import { submitProjectBomProcurementReview } from "@/lib/project-bom-procurement-review.functions";
 import { Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMemo, useRef, useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ClipboardCheck, Plus, Search, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { procurementReviewContractState, reviewableBomRows, type ProposedBomPart } from "@/lib/project-bom-procurement-review";
+import { procurementReviewContractState, procurementSubmissionAdapter, reviewableBomRows, type ProposedBomPart } from "@/lib/project-bom-procurement-review";
 import type { Project } from "@/lib/projects";
 import { fetchProjectBoms, type ProjectBomSummary } from "@/lib/project-bom.functions";
 import { supabase } from "@/integrations/supabase/client";
@@ -48,6 +50,29 @@ export function ProjectBomReview({ project }: { project: Project }) {
   });
   const pinnedBom = bomsQuery.data?.find((bom) => bom.id === selectedBomId);
   const completeRows = reviewableBomRows(rows);
+  const submit = useServerFn(submitProjectBomProcurementReview);
+  const pendingRequest = useRef<ReturnType<typeof procurementSubmissionAdapter>>(null);
+  const submission = useMutation({
+    mutationFn: async () => {
+      if (!projectBomReviewContractState.protectedRequestReviewContract || !pinnedBom?.revision) {
+        throw new Error(projectBomReviewContractState.submitDisabledReason);
+      }
+      pendingRequest.current ??= procurementSubmissionAdapter({
+        projectId: project.id,
+        projectBomId: pinnedBom.id,
+        expectedBomRevision: pinnedBom.revision,
+        requestKey: crypto.randomUUID(),
+        rows,
+      });
+      if (!pendingRequest.current) throw new Error("Select a saved BOM revision and complete every row.");
+      const { expectedBomRevision, ...request } = pendingRequest.current;
+      if (!expectedBomRevision) throw new Error("The selected BOM revision is unavailable.");
+      return submit({ data: { ...request, expectedBomRevision } });
+    },
+  });
+  const canSubmit = projectBomReviewContractState.protectedRequestReviewContract &&
+    Boolean(pinnedBom?.revision) && completeRows.length === rows.length;
+
   const filteredCatalog = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     if (!normalized) return catalogQuery.data ?? [];
@@ -79,7 +104,7 @@ export function ProjectBomReview({ project }: { project: Project }) {
       {bomsQuery.isSuccess && bomsQuery.data.length > 0 && (
         <label className="mt-3 block text-sm">
           BOM revision for review
-          <select className="mt-1 block w-full rounded-md border bg-background p-2"
+          <select className="mt-1 block w-full rounded-md border bg-background p-2" disabled={Boolean(pendingRequest.current) || submission.isPending}
             aria-describedby="bom-review-revision-note"
             value={pinnedBom?.id ?? ""} onChange={(event) => {
               const hasDraft = rows.some((row) =>
@@ -109,13 +134,14 @@ export function ProjectBomReview({ project }: { project: Project }) {
       )}
     </Card>
 
-    <Card className="border-warning/40 p-4">
+    {!projectBomReviewContractState.protectedRequestReviewContract && <Card className="border-warning/40 p-4">
       <div className="flex gap-3"><ShieldAlert className="mt-0.5 size-5 text-warning" aria-hidden="true" /><div><p className="font-medium">Procurement review contract awaiting activation</p><p className="mt-1 text-sm text-muted-foreground">{projectBomReviewContractState.submitDisabledReason}</p><p className="mt-2 text-xs text-muted-foreground">The planned review records MPN, availability, cost, sourcing, lead time, and alternates. A reviewer can allow a handoff for Hardware selection or deny it; neither action approves a part, releases a BOM, orders material, or changes stock. Unknown values remain TBC.</p></div></div>
-    </Card>
+    </Card>}
 
     <ProcurementReviewQueue />
 
     <Card className="p-4">
+      <fieldset disabled={Boolean(pendingRequest.current) || submission.isPending}>
       <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-medium">Tentative rows</h3><p className="mt-1 text-sm text-muted-foreground">Existing catalog parts retain their authoritative ID, MPN, and manufacturer. New parts remain pending Procurement review.</p></div><Button type="button" variant="outline" size="sm" onClick={() => setRows((current) => [...current, newReviewRow()])}><Plus className="size-4" /> Add row</Button></div>
       <div className="mt-4 space-y-4">
         {rows.map((row, index) => <section key={row.id} className="border-t pt-4 first:border-t-0 first:pt-0">
@@ -129,7 +155,19 @@ export function ProjectBomReview({ project }: { project: Project }) {
         </section>)}
       </div>
       <label className="mt-4 block text-sm">Review context<Textarea placeholder="Manual design rationale or procurement questions; retained only in this local draft." /></label>
-       <div className="mt-4 flex flex-wrap items-center gap-3"><Button type="button" disabled>Submit for Procurement review</Button><span className="flex items-center gap-1 text-sm text-muted-foreground"><AlertTriangle className="size-4" /> {completeRows.length} complete tentative row{completeRows.length === 1 ? "" : "s"}; submission remains unavailable until the protected contract is deployed and accepted.</span></div>
+      </fieldset>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <Button type="button" disabled={!canSubmit || submission.isPending || submission.isSuccess}
+          onClick={() => submission.mutate()}>
+          {submission.isPending ? "Submitting…" : submission.isError && pendingRequest.current
+            ? "Retry same review request" : "Submit for Procurement review"}
+        </Button>
+        <span className="flex items-center gap-1 text-sm text-muted-foreground">
+          <AlertTriangle className="size-4" /> {completeRows.length} complete tentative rows
+        </span>
+      </div>
+      {submission.isSuccess && <p role="status">Procurement review request recorded.</p>}
+      {submission.isError && <p role="alert">{submission.error.message}</p>}
     </Card>
   </div>;
 }
