@@ -100,3 +100,55 @@ export const signClientBaselineReview = createServerFn({ method: "POST" })
       throw new Error("Could not sign this revision. Refresh the review and check your access.");
     return timestamp.parse(signedAt);
   });
+
+const lockScope = z.object({ opportunityId: uuid, versionId: uuid });
+
+export const readSignedBaselineRequirements = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((value) => lockScope.parse(value))
+  .handler(async ({ data, context }) => {
+    const { data: rows, error } = await (context.supabase as any).rpc(
+      "list_sales_signed_baseline_requirements",
+      { p_opportunity: data.opportunityId, p_version: data.versionId },
+    );
+    if (isPendingContract(error?.code)) return [];
+    if (error) throw new Error("Baseline lock status could not be loaded.");
+    return z
+      .array(
+        z.object({
+          requirement_id: uuid,
+          revision_number: z.number().int().positive(),
+          baseline_id: uuid.nullable(),
+        }),
+      )
+      .parse(rows);
+  });
+
+export const lockSignedBaseline = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((value) =>
+    z
+      .object({
+        requirementId: uuid,
+        requirementRevision: z.number().int().positive(),
+        versionId: uuid,
+        requestKey: uuid,
+      })
+      .parse(value),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: id, error } = await (context.supabase as any).rpc("lock_sales_signed_baseline", {
+      p_requirement: data.requirementId,
+      p_expected_revision: data.requirementRevision,
+      p_version: data.versionId,
+      p_request_key: data.requestKey,
+    });
+    if (error) {
+      const blocker =
+        error.code === "P0001" && typeof error.message === "string"
+          ? error.message
+          : "Could not confirm the baseline lock. Refresh or retry this revision.";
+      throw new Error(blocker);
+    }
+    return uuid.parse(id);
+  });

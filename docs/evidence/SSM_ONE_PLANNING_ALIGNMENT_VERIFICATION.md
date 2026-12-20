@@ -68,3 +68,7 @@ The pending Research/POC transaction checks Sales and project creation authority
 ### Research/POC start in Sales Enquiries
 
 The opportunity overview offers Research/POC start when the pending eligibility RPC confirms the current signed baseline and caller permissions. The authorized user selects the department, records the reason and confirms the decision explicitly. A retry of the same decision preserves its request key. The SQL fixture verified eligibility for the Sales actor and denial for the client. Twelve focused UI and server regression tests and the local build passed. Hosted activation, real Drive provisioning acceptance, and the justified direct Pilot path remain pending.
+
+### Baseline lock in Sales Customer Inputs
+
+The Sales opportunity shows signed requirements pinned to the displayed Master Specification revision. Locking requires explicit confirmation, passes both requirement and specification revisions to the protected transaction, preserves the request key on retry, and reports the recorded baseline state. The local PostgreSQL chain rejected a wrong displayed revision and duplicate lock and continued from the correct lock to Research/POC start. The focused run passed 42 tests with two skipped and the local build passed. Pending SQL and hosted signed-in acceptance still gate activation.

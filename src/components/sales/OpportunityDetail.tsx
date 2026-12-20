@@ -1,3 +1,4 @@
+import { SalesBaselineLock } from "./SalesBaselineLock";
 import { SalesProjectStart } from "./SalesProjectStart";
 import { useEffect, useMemo, useState } from "react";
 import { SalesBaselineReview } from "./SalesBaselineReview";
@@ -568,6 +569,15 @@ export function OpportunityDetail({
                     key={version.data.id}
                     actorId={actorId}
                     versionId={version.data.id}
+                  />
+                )}
+                {reviewSource && actorId && version.data && linkedRequirements.length > 0 && (
+                  <SalesBaselineLock
+                    key={`${actorId}:${version.data.id}`}
+                    actorId={actorId}
+                    opportunityId={opportunity.id}
+                    versionId={version.data.id}
+                    requirements={linkedRequirements}
                   />
                 )}
                 {reviewSource && specification && (

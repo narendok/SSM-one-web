@@ -74,9 +74,41 @@ $$;
 RESET ROLE;
 UPDATE public.master_specifications SET current_version = 1;
 SET ROLE authenticated;
-SELECT public.approve_sales_requirement_baseline(
-  '00000000-0000-4000-8000-000000000080', 1, '00000000-0000-4000-8000-000000000090') AS baseline_id \gset
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.list_sales_signed_baseline_requirements(
+      '00000000-0000-4000-8000-000000000020', '00000000-0000-4000-8000-000000000071'
+    ) WHERE requirement_id = '00000000-0000-4000-8000-000000000080'
+      AND revision_number = 1 AND baseline_id IS NULL
+  ) THEN RAISE EXCEPTION 'Signed requirement was not offered for lock'; END IF;
+  BEGIN
+    PERFORM public.lock_sales_signed_baseline('00000000-0000-4000-8000-000000000080', 1,
+      '00000000-0000-4000-8000-000000000072', '00000000-0000-4000-8000-000000000090');
+    RAISE EXCEPTION 'Wrong displayed revision was locked' USING ERRCODE = '22023';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'The requirement no longer matches the selected revision' THEN RAISE; END IF;
+  END;
+END;
+$$;
+SELECT public.lock_sales_signed_baseline(
+  '00000000-0000-4000-8000-000000000080', 1,
+  '00000000-0000-4000-8000-000000000071', '00000000-0000-4000-8000-000000000090') AS baseline_id \gset
 SET test.baseline_id = :'baseline_id';
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.list_sales_signed_baseline_requirements(
+      '00000000-0000-4000-8000-000000000020', '00000000-0000-4000-8000-000000000071'
+    ) WHERE baseline_id = current_setting('test.baseline_id')::uuid
+  ) THEN RAISE EXCEPTION 'Locked baseline was not returned'; END IF;
+  PERFORM public.lock_sales_signed_baseline('00000000-0000-4000-8000-000000000080', 1,
+    '00000000-0000-4000-8000-000000000071', '00000000-0000-4000-8000-000000000091');
+  RAISE EXCEPTION 'Another key locked a second baseline' USING ERRCODE = '22023';
+EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM <> 'This requirement revision already has an approved baseline' THEN RAISE; END IF;
+END;
+$$;
 RESET ROLE;
 UPDATE public.master_specifications SET current_version = 2;
 SET ROLE authenticated;

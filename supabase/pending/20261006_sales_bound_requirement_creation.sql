@@ -794,6 +794,15 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Client sign-off is required for the exact Master Specification revision';
   END IF;
+  -- The requirement lock serializes a second approval with a different key.
+  IF EXISTS (
+    SELECT 1 FROM public.requirement_baselines baseline
+    WHERE baseline.requirement_id = v_requirement.id
+      AND baseline.revision_number = v_revision.revision_number
+      AND baseline.status IN ('active', 'project_initiated')
+  ) THEN
+    RAISE EXCEPTION 'This requirement revision already has an approved baseline';
+  END IF;
   v_workstreams := v_revision.requirement_data #> '{source,applicable_workstreams}';
   IF jsonb_typeof(v_workstreams) IS DISTINCT FROM 'array' OR jsonb_array_length(v_workstreams) = 0 OR EXISTS (SELECT 1 FROM jsonb_array_elements(v_workstreams) AS workstream(value) WHERE jsonb_typeof(workstream.value) <> 'string' OR trim(both '"' FROM workstream.value::text) NOT IN ('HARDWARE', 'FIRMWARE', 'MECHANICAL', 'TEST', 'MANUFACTURING')) THEN RAISE EXCEPTION 'Master Specification workstreams are missing, null, non-string, unknown, or incomplete; applicability is TBC'; END IF;
   SELECT array_agg(department.id ORDER BY department.id) INTO v_required_department_ids FROM public.departments department WHERE department.code = ANY(ARRAY(SELECT jsonb_array_elements_text(v_workstreams)));
@@ -1033,3 +1042,83 @@ $$;
 REVOKE ALL ON FUNCTION public.read_sales_requirement_baseline_approval_receipt(uuid, integer, uuid, uuid, uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.read_sales_requirement_baseline_approval_receipt(uuid, integer, uuid, uuid, uuid) TO authenticated, service_role;
 
+
+-- Sales UI adapter. Keep the preview revision explicit when approving the requirement.
+CREATE FUNCTION public.lock_sales_signed_baseline(
+  p_requirement uuid, p_expected_revision integer, p_version uuid, p_request_key uuid
+) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_receipt public.sales_baseline_approval_requests%ROWTYPE;
+  v_requirement public.customer_requirements%ROWTYPE;
+BEGIN
+  IF v_actor IS NULL OR NOT COALESCE(public.has_permission(v_actor, 'sales.manage'), false) THEN
+    RAISE EXCEPTION 'Sales management permission is required';
+  END IF;
+  IF p_requirement IS NULL OR p_expected_revision IS NULL OR p_expected_revision < 1
+    OR p_version IS NULL OR p_request_key IS NULL THEN
+    RAISE EXCEPTION 'Select a requirement and its exact signed revision';
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_request_key::text, 0));
+  SELECT * INTO v_receipt FROM public.sales_baseline_approval_requests WHERE request_key = p_request_key;
+  IF FOUND THEN
+    IF v_receipt.requested_by IS DISTINCT FROM v_actor
+      OR v_receipt.master_specification_version_id IS DISTINCT FROM p_version THEN
+      RAISE EXCEPTION 'Request key conflicts with this client revision';
+    END IF;
+    RETURN public.approve_sales_requirement_baseline(p_requirement, p_expected_revision, p_request_key);
+  END IF;
+
+  SELECT * INTO v_requirement FROM public.customer_requirements WHERE id = p_requirement FOR UPDATE;
+  IF NOT FOUND OR v_requirement.current_revision IS DISTINCT FROM p_expected_revision
+    OR NOT EXISTS (
+      SELECT 1 FROM public.customer_requirement_revisions revision
+      WHERE revision.requirement_id = v_requirement.id AND revision.revision_number = p_expected_revision
+        AND revision.requirement_data #>> '{source,master_specification_version_id}' = p_version::text
+    ) THEN
+    RAISE EXCEPTION 'The requirement no longer matches the selected revision';
+  END IF;
+
+  RETURN public.approve_sales_requirement_baseline(p_requirement, p_expected_revision, p_request_key);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.lock_sales_signed_baseline(uuid, integer, uuid, uuid)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.lock_sales_signed_baseline(uuid, integer, uuid, uuid) TO authenticated;
+
+CREATE FUNCTION public.list_sales_signed_baseline_requirements(p_opportunity uuid, p_version uuid)
+RETURNS TABLE (requirement_id uuid, revision_number integer, baseline_id uuid)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT requirement.id, requirement.current_revision, locked.id
+  FROM public.customer_requirements requirement
+  JOIN public.customer_requirement_revisions revision
+    ON revision.requirement_id = requirement.id AND revision.revision_number = requirement.current_revision
+  JOIN public.master_specification_versions version ON version.id = p_version
+  JOIN public.master_specifications specification
+    ON specification.id = version.specification_id AND specification.current_version = version.version_number
+    AND specification.opportunity_id = requirement.opportunity_id AND specification.customer_id = requirement.customer_id
+  LEFT JOIN LATERAL (
+    SELECT baseline.id FROM public.requirement_baselines baseline
+    JOIN public.sales_baseline_approval_requests receipt ON receipt.baseline_id = baseline.id
+    WHERE baseline.requirement_id = requirement.id AND baseline.revision_number = revision.revision_number
+      AND receipt.master_specification_version_id = p_version
+      AND baseline.status IN ('active', 'project_initiated')
+    ORDER BY baseline.approved_at DESC, baseline.id
+    LIMIT 1
+  ) locked ON true
+  WHERE public.has_permission(auth.uid(), 'sales.manage')
+    AND requirement.opportunity_id = p_opportunity
+    AND specification.status NOT IN ('archived', 'superseded')
+    AND revision.requirement_data #>> '{source,master_specification_version_id}' = p_version::text
+    AND EXISTS (
+      SELECT 1 FROM public.sales_client_baseline_reviews signoff
+      WHERE signoff.specification_version_id = p_version
+        AND signoff.opportunity_id = requirement.opportunity_id
+        AND signoff.customer_id = requirement.customer_id AND signoff.signed_at IS NOT NULL
+    )
+  ORDER BY requirement.id
+$$;
+REVOKE ALL ON FUNCTION public.list_sales_signed_baseline_requirements(uuid, uuid)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.list_sales_signed_baseline_requirements(uuid, uuid) TO authenticated;
