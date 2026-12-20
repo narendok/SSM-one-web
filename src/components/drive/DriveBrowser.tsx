@@ -502,11 +502,9 @@ export function DriveBrowser({ projectId = null, departmentId = null, initialNod
         {showMoveAction && <Button variant="outline" onClick={() => setMoveFolder(folderId)}>Move files</Button>}
         {showMoveAction && folderId && moveFolder === folderId && user && (
           <BulkMoveDialog key={folderId} sourceId={folderId} actorId={user.id} files={moveFiles}
-            onClose={() => setMoveFolder(null)} onMoved={() => {
-              void qc.invalidateQueries({ queryKey: ["department_drive_nodes"] });
-              void qc.invalidateQueries({ queryKey: ["drive_node"] });
-              void qc.invalidateQueries({ queryKey: ["drive_crumbs"] });
-              refresh();
+            onClose={() => setMoveFolder(null)} onMoved={async () => {
+              await Promise.all(["department_drive_nodes", "drive_node", "drive_crumbs", "drive_children", "drive_favorites"]
+                .map((key) => qc.invalidateQueries({ queryKey: [key] }, { throwOnError: true })));
             }} />
         )}
         {showTagAction && <Button variant="outline" onClick={() => setTagOpen(true)}>Tag files</Button>}

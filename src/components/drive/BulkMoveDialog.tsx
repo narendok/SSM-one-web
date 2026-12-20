@@ -20,7 +20,7 @@ export function BulkMoveDialog({ sourceId, actorId, files, onClose, onMoved }: {
   actorId: string;
   files: DriveNode[];
   onClose: () => void;
-  onMoved: () => void;
+  onMoved: () => void | Promise<void>;
 }) {
   const [selection, setSelection] = useState<string[]>([]);
   const [destination, setDestination] = useState("");
@@ -49,6 +49,16 @@ export function BulkMoveDialog({ sourceId, actorId, files, onClose, onMoved }: {
     selection.length > 0 && selection.length <= 50 &&
     selection.every((id) => eligible.some((file) => file.id === id));
 
+  async function refreshMovedFiles() {
+    try {
+      await onMoved();
+    } catch {
+      toast.error("Files moved, but the Vault list could not be refreshed.", {
+        action: { label: "Retry refresh", onClick: () => void refreshMovedFiles() },
+      });
+    }
+  }
+
   const move = useMutation({
     mutationFn: async () => {
       if (!canMove) throw new Error("Select files and a destination in the same folder group.");
@@ -63,10 +73,10 @@ export function BulkMoveDialog({ sourceId, actorId, files, onClose, onMoved }: {
       }
       return data;
     },
-    onSuccess: (count) => {
-      onMoved();
+    onSuccess: async (count) => {
       toast.success(`Moved ${count} file${count === 1 ? "" : "s"}`);
       onClose();
+      await refreshMovedFiles();
     },
     onError: (error: Error) => toast.error(error.message),
   });
