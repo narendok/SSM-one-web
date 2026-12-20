@@ -50,3 +50,29 @@ it("displays the issued scope and signs the rendered review and revision togethe
   });
   expect((await screen.findByRole("status")).textContent).toMatch(/Signed on/);
 });
+
+it("requires fresh confirmation when an issued revision changes", async () => {
+  const client = new QueryClient();
+  const user = userEvent.setup();
+  const review = {
+    id: "review-one",
+    specification_version_id: "version-one",
+    specification_reference: "MASTER-001 · revision 1",
+    review_scope: { guidedParameters: [{ id: "INT-0001", value: "12 V" }] },
+    signed_at: null,
+  };
+  read.mockResolvedValue([review]);
+  render(
+    <QueryClientProvider client={client}>
+      <ClientBaselineReviews actorId="client-one" />
+    </QueryClientProvider>,
+  );
+  await screen.findByRole("button", { name: "Sign this revision" });
+  await user.click(screen.getByRole("checkbox"));
+  client.setQueryData(["client-baseline-reviews", "client-one"], [{
+    ...review, specification_version_id: "version-two", specification_reference: "MASTER-001 · revision 2",
+  }]);
+  await screen.findByText(/I approve the selected scope for MASTER-001 · revision 2/);
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Sign this revision" }).disabled).toBe(true);
+  expect(sign).not.toHaveBeenCalled();
+});

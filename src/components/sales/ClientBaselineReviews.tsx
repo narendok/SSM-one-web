@@ -27,7 +27,7 @@ export function ClientBaselineReviews({ actorId }: { actorId: string }) {
   return (
     <section className="space-y-3" aria-label="Baseline review requests">
       {result.data.map((review) => (
-        <ClientBaselineReview key={review.id} review={review} queryKey={queryKey} />
+        <ClientBaselineReview key={review.id + ":" + review.specification_version_id} review={review} queryKey={queryKey} />
       ))}
     </section>
   );
