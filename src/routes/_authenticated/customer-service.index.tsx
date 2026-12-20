@@ -27,6 +27,8 @@ function ServiceDesk() {
             { key: "complaint_code", label: "Complaint" },
             { key: "title", label: "Title" },
             { key: "dispatch_number", label: "Dispatch" },
+            { key: "shipped_serial", label: "Shipped serial" },
+            { key: "firmware_reference", label: "Firmware reference" },
             { key: "severity", label: "Severity" },
             { key: "status", label: "Status" },
             { key: "response_due_date", label: "Response due" },

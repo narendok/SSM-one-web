@@ -86,7 +86,7 @@ export function Phase9ListPage({
         const { data, error } = await supabase
           .from("customer_complaints")
           .select(
-            "id,complaint_code,title,severity,status,response_due_date,closure_due_date,dispatch_id,dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number)",
+            "id,complaint_code,title,severity,status,response_due_date,closure_due_date,dispatch_id,production_unit_id,unit:production_units!customer_complaints_production_unit_id_fkey(serial_number,firmware_reference),dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number)",
           )
           .order("created_at", { ascending: false });
         if (error) throw error;
@@ -94,6 +94,10 @@ export function Phase9ListPage({
           ...record,
           dispatch_number:
             record.dispatch?.dispatch_number ?? (record.dispatch_id ? "Unavailable" : null),
+          shipped_serial: record.unit?.serial_number ?? (record.production_unit_id ? "Unavailable" : null),
+          firmware_reference: record.unit
+            ? record.unit.firmware_reference?.trim() || "Not recorded"
+            : record.production_unit_id ? "Unavailable" : null,
         }));
       }
       if (config.table === "customer_warranty_claims") {
@@ -326,12 +330,13 @@ function CreateDialog({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("production_dispatch_units")
-        .select("production_unit_id,unit:production_units!inner(serial_number)")
+        .select("production_unit_id,unit:production_units!inner(serial_number,firmware_reference)")
         .eq("dispatch_id", selectedDispatch!.id);
       if (error) throw error;
       return data ?? [];
     },
   });
+  const selectedUnit = shippedUnits.data?.find((line) => line.production_unit_id === values.production_unit_id);
   const usesComplaintSource =
     config.table === "customer_warranty_claims" || config.table === "customer_returns";
   const claims = useQuery({
@@ -476,6 +481,11 @@ function CreateDialog({
                       ))}
                     </SelectContent>
                   </Select>
+                  {selectedUnit && (
+                    <p className="text-sm text-muted-foreground">
+                      Firmware reference {selectedUnit.unit.firmware_reference?.trim() || "not recorded"}
+                    </p>
+                  )}
                   {selectedDispatch && shippedUnits.isError && (
                     <p role="alert" className="text-sm text-destructive">
                       Shipped units could not be loaded.

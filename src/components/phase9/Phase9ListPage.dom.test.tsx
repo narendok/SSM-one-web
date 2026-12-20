@@ -33,7 +33,13 @@ vi.mock("@/integrations/supabase/client", () => ({
         eq: vi.fn(() => ({ order: async () => ({ data: [{ id: 'dispatch-1', dispatch_number: 'DSP-1' }], error: null }) })),
         order: async () => ({
           data:
-            table === "customer_returns"
+            table === "customer_complaints"
+              ? [
+                  { id: "recorded", production_unit_id: "unit", unit: { serial_number: "SER-04", firmware_reference: "FW-R2" } },
+                  { id: "missing", production_unit_id: "unit-2", unit: { serial_number: "SER-05", firmware_reference: null } },
+                  { id: "hidden", production_unit_id: "unit-3", unit: null },
+                ]
+              : table === "customer_returns"
               ? [
                   {
                     id: "return",
@@ -178,4 +184,20 @@ it("prefills the verified dispatch in a new service complaint", async () => {
     data: { table: "customer_complaints", payload: { dispatch_id: "dispatch-1" } },
   }));
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
+});
+
+it("shows the saved unit firmware reference and distinguishes missing and inaccessible evidence", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Phase9ListPage config={{ ...config, table: "customer_complaints", columns: [
+        { key: "shipped_serial", label: "Shipped serial" },
+        { key: "firmware_reference", label: "Firmware reference" },
+      ] }} />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText("SER-04")).toBeTruthy();
+  expect(screen.getByText("FW-R2")).toBeTruthy();
+  expect(screen.getByText("Not recorded")).toBeTruthy();
+  expect(screen.getAllByText("Unavailable")).toHaveLength(2);
 });
