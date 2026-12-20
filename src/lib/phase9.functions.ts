@@ -139,6 +139,10 @@ export const savePhase9Record = createServerFn({ method: "POST" })
       ) {
         throw new Error("The warranty claim and complaint identify different customers or units.");
       }
+      const linkedUnitId = claim?.production_unit_id ?? complaint?.production_unit_id ?? null;
+      if (linkedUnitId && received_date) {
+        throw new Error("Register the return first, then confirm the returned serial when recording receipt.");
+      }
       payload = {
         complaint_id: linkedComplaintId,
         warranty_claim_id: warrantyId ?? null,
@@ -146,7 +150,7 @@ export const savePhase9Record = createServerFn({ method: "POST" })
         received_date,
         status: received_date ? "RECEIVED" : "EXPECTED",
         customer_id: claim?.customer_id ?? complaint?.customer_id ?? null,
-        production_unit_id: claim?.production_unit_id ?? complaint?.production_unit_id ?? null,
+        production_unit_id: linkedUnitId,
       };
     }
     const query = data.id
@@ -196,7 +200,7 @@ export const advanceCustomerReturn = createServerFn({ method: "POST" })
       .object({
         returnId: z.string().uuid(),
         step: z.discriminatedUnion("status", [
-          z.object({ status: z.literal("RECEIVED"), receivedDate: z.string().date() }),
+          z.object({ status: z.literal("RECEIVED"), receivedDate: z.string().date(), serial: z.string().trim().min(1).max(200).optional() }),
           z.object({ status: z.literal("ANALYSIS") }),
           z.object({
             status: z.literal("CLOSED"),
@@ -216,7 +220,21 @@ export const advanceCustomerReturn = createServerFn({ method: "POST" })
     const previous = { RECEIVED: "EXPECTED", ANALYSIS: "RECEIVED", CLOSED: "ANALYSIS" }[
       step.status
     ];
-    const { data: saved, error } = await context.supabase
+    let linkedUnitId: string | null = null;
+    if (step.status === "RECEIVED") {
+      const { data: record, error } = await context.supabase
+        .from("customer_returns")
+        .select("production_unit_id,unit:production_units!customer_returns_production_unit_id_fkey(serial_number)")
+        .eq("id", data.returnId)
+        .eq("status", previous)
+        .maybeSingle();
+      if (error || !record) throw new Error("The expected return could not be loaded.");
+      linkedUnitId = record.production_unit_id;
+      if (linkedUnitId && (!record.unit?.serial_number || record.unit.serial_number !== step.serial)) {
+        throw new Error("Confirm the exact shipped serial before recording receipt.");
+      }
+    }
+    const update = context.supabase
       .from("customer_returns")
       .update({
         status: step.status,
@@ -224,7 +242,10 @@ export const advanceCustomerReturn = createServerFn({ method: "POST" })
         ...(step.status === "CLOSED" ? { disposition: step.disposition } : {}),
       })
       .eq("id", data.returnId)
-      .eq("status", previous)
+      .eq("status", previous);
+    const guardedUpdate = step.status !== "RECEIVED" ? update : linkedUnitId
+      ? update.eq("production_unit_id", linkedUnitId) : update.is("production_unit_id", null);
+    const { data: saved, error } = await guardedUpdate
       .select("id,status")
       .maybeSingle();
     if (error || !saved)

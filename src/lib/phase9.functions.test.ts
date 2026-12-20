@@ -17,7 +17,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: { from: adminFrom },
 }));
 
-import { savePhase9Record } from "./phase9.functions";
+import { advanceCustomerReturn, savePhase9Record } from "./phase9.functions";
 
 const complaintId = "00000000-0000-4000-8000-000000000001";
 const claimId = "00000000-0000-4000-8000-000000000002";
@@ -173,4 +173,42 @@ describe("Service complaint shipped-unit handoff", () => {
     expect(matchDispatch).toHaveBeenCalledWith("dispatch_id", dispatchId);
     expect(matchUnit).toHaveBeenCalledWith("production_unit_id", unitId);
   });
+});
+
+it.each(["SER-41", "WRONG", undefined])("checks the physical RMA serial %s before receiving", async (serial) => {
+  const query = {
+    eq: vi.fn().mockReturnThis(),
+    select: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn(async () => ({ data: { id: "return", status: "RECEIVED" }, error: null })),
+  };
+  const update = vi.fn(() => query);
+  const run = advanceCustomerReturn as unknown as (request: unknown) => Promise<unknown>;
+  const result = run({
+    data: { returnId: "return", step: { status: "RECEIVED", receivedDate: "2026-09-23", serial } },
+    context: {
+      userId: "service",
+      supabase: {
+        rpc: async () => ({ data: true, error: null }),
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { production_unit_id: "unit", unit: { serial_number: "SER-41" } }, error: null,
+                }),
+              }),
+            }),
+          }),
+          update,
+        }),
+      },
+    },
+  });
+  if (serial === "SER-41") {
+    await expect(result).resolves.toMatchObject({ status: "RECEIVED" });
+    expect(query.eq).toHaveBeenCalledWith("production_unit_id", "unit");
+  } else {
+    await expect(result).rejects.toThrow("Confirm the exact shipped serial");
+    expect(update).not.toHaveBeenCalled();
+  }
 });

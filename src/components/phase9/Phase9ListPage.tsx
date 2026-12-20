@@ -122,7 +122,7 @@ export function Phase9ListPage({
         const { data, error } = await supabase
           .from("customer_returns")
           .select(
-            "id,return_code,received_date,return_reason,status,disposition,warranty_claim_id,warranty:customer_warranty_claims!customer_returns_warranty_claim_id_fkey(claim_code),complaint_id,complaint:customer_complaints!customer_returns_complaint_id_fkey(complaint_code)",
+            "id,return_code,received_date,return_reason,status,disposition,production_unit_id,unit:production_units!customer_returns_production_unit_id_fkey(serial_number),warranty_claim_id,warranty:customer_warranty_claims!customer_returns_warranty_claim_id_fkey(claim_code),complaint_id,complaint:customer_complaints!customer_returns_complaint_id_fkey(complaint_code)",
           )
           .order("created_at", { ascending: false });
         if (error) throw error;
@@ -130,6 +130,7 @@ export function Phase9ListPage({
           ...record,
           complaint_code:
             record.complaint?.complaint_code ?? (record.complaint_id ? "Unavailable" : null),
+          shipped_serial: record.unit?.serial_number ?? (record.production_unit_id ? "Unavailable" : null),
         }));
       }
       const { data, error } = await sb
@@ -209,6 +210,7 @@ export function Phase9ListPage({
                               setActiveReturn({
                                 id: String(record.id),
                                 code: String(record.return_code),
+                                requiresSerial: Boolean(record.production_unit_id),
                                 status: String(record.status),
                               })
                             }
@@ -687,11 +689,12 @@ function ReturnProgressDialog({
   onClose,
   onSaved,
 }: {
-  record: { id: string; code: string; status: string };
+  record: { id: string; code: string; status: string; requiresSerial: boolean };
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [receivedDate, setReceivedDate] = useState("");
+  const [receivedSerial, setReceivedSerial] = useState("");
   const [disposition, setDisposition] = useState("");
   const receiving = record.status === "EXPECTED";
   const closing = record.status === "ANALYSIS";
@@ -702,7 +705,7 @@ function ReturnProgressDialog({
         data: {
           returnId: record.id,
           step: receiving
-            ? { status: "RECEIVED", receivedDate }
+            ? { status: "RECEIVED", receivedDate, ...(record.requiresSerial ? { serial: receivedSerial.trim() } : {}) }
             : closing
               ? { status: "CLOSED", disposition }
               : { status: "ANALYSIS" },
@@ -737,6 +740,12 @@ function ReturnProgressDialog({
               value={receivedDate}
               onChange={(event) => setReceivedDate(event.target.value)}
             />
+            {record.requiresSerial && (
+              <>
+                <Label htmlFor="return-received-serial">Serial on received unit</Label>
+                <Input id="return-received-serial" value={receivedSerial} onChange={(event) => setReceivedSerial(event.target.value)} />
+              </>
+            )}
           </div>
         )}
         {closing && (
@@ -756,7 +765,7 @@ function ReturnProgressDialog({
           </Button>
           <Button
             disabled={
-              mutation.isPending || (receiving && !receivedDate) || (closing && !disposition.trim())
+              mutation.isPending || (receiving && (!receivedDate || (record.requiresSerial && !receivedSerial.trim()))) || (closing && !disposition.trim())
             }
             onClick={() => mutation.mutate()}
           >

@@ -15,6 +15,7 @@ export const Route = createFileRoute("/_authenticated/customer-service/returns")
             { key: "return_code", label: "Return" },
             { key: "complaint_code", label: "Complaint" },
             { key: "claim_code", label: "Warranty claim" },
+            { key: "shipped_serial", label: "Shipped serial" },
             { key: "received_date", label: "Received" },
             { key: "return_reason", label: "Reason" },
             { key: "status", label: "Status" },
@@ -22,7 +23,6 @@ export const Route = createFileRoute("/_authenticated/customer-service/returns")
           inputs: [
             { key: "complaint_id", label: "Complaint (optional)" },
             { key: "warranty_claim_id", label: "Warranty claim (optional)" },
-            { key: "received_date", label: "Received date", type: "date" },
             { key: "return_reason", label: "Return reason", type: "textarea" },
           ],
           createLabel: "Register return",
