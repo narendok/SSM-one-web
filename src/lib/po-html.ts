@@ -58,7 +58,7 @@ Payment terms: See the approved purchase terms for this order.
   <tr><td>Tax (GST)</td><td class="r">${inr(po.tax_amount)}</td></tr>
   <tr><td><strong>Total</strong></td><td class="r"><strong>${inr(po.total_amount)}</strong></td></tr>
 </table>
-${po.notes ? `<p><strong>Notes:</strong> ${escapeHtml(po.notes)}</p>` : ""}
+${po.notes ? `<p style="white-space:pre-wrap"><strong>Order notes:</strong> ${escapeHtml(po.notes)}</p>` : ""}
 <div class="sign">_______________________<br>Authorised signatory</div>
 </body></html>`;
 }

@@ -51,6 +51,7 @@ export function CreatePODialog({
   const [vendorDialog, setVendorDialog] = useState(false);
 
   const { data: vendors = [] } = useQuery({ queryKey: ["vendors"], queryFn: fetchVendors });
+  const vendorDefault = vendors.find((vendor) => vendor.id === vendorId)?.payment_terms?.trim();
   const { data: parts = [] } = useQuery({ queryKey: ["procurement_parts"], queryFn: fetchSearchableParts });
 
   useEffect(() => {
@@ -236,6 +237,15 @@ export function CreatePODialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label>Notes</Label>
+              <p className="text-xs text-muted-foreground">Record order-specific payment or advance terms here. These notes appear on the PO.</p>
+              {vendorDefault && (
+                <Button type="button" size="sm" variant="outline" onClick={() => {
+                  const terms = vendorDefault;
+                  if (terms) setNotes((current) => [current.trim(), `Payment terms: ${terms}`].filter(Boolean).join("\n"));
+                }} disabled={notes.includes(`Payment terms: ${vendorDefault}`)}>
+                  Add current vendor terms to notes
+                </Button>
+              )}
               <Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Delivery instructions, quotation reference…" />
             </div>
             <div className="space-y-2 text-sm">
