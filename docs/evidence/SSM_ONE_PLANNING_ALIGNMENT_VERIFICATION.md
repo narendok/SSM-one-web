@@ -60,3 +60,7 @@ Sales Customer Inputs can issue the current saved specification revision to an e
 ### Signed baseline approval
 
 The pending baseline approval transaction now requires the client sign-off for the current pinned Master Specification revision in addition to feasibility and commercial authorization. It preserves the sign-off in the approved baseline and audit record. The sign-off package must be installed before activating baseline approval. The disposable PostgreSQL test exercised unsigned denial, superseded-source denial, signed approval, replay, and historical receipt verification. This remains local fixture evidence. Application approval activation, hosted caller acceptance, and the separate Project Start transaction are pending.
+
+### Explicit Sales Project Start
+
+The pending Research/POC transaction checks Sales and project creation authority, a current signed and approved baseline, and an active owning department. It creates a client project, verifies the existing Drive provisioning returned a root, completes the handover, advances the baseline state, and records the decision and receipt in one transaction. The disposable PostgreSQL fixture verified client denial, stale source rejection, unsupported direct Pilot, simulated root failure rollback, one project and root, and an exact retry. The root fixture models the managed provisioning contract. Managed caller and Drive trigger acceptance, UI enablement, and direct Pilot with prerequisite and reviewer decisions remain pending.
