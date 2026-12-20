@@ -196,7 +196,10 @@ export function CreateGRNDialog({
       qc.invalidateQueries({ queryKey: ["grns"] });
       qc.invalidateQueries({ queryKey: ["procurement_parts"] });
       qc.invalidateQueries({ queryKey: ["components"] });
-       qc.invalidateQueries({ queryKey: ["incoming_inspections"] });
+      void qc.invalidateQueries({ queryKey: ["incoming_inspections"] });
+      void qc.invalidateQueries({ queryKey: ["inventory_lots"] });
+      void qc.invalidateQueries({ queryKey: ["inventory_lots_summary"] });
+      void qc.invalidateQueries({ queryKey: ["assign_held_lots"] });
       onOpenChange(false);
     } catch (e: any) {
       toast.error(e.message ?? "Could not record the goods receipt");

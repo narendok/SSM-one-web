@@ -15,9 +15,9 @@ export const Route = createFileRoute("/_authenticated/procurement/inward")({
   head: () => ({
     meta: [
       { title: "Inwarding (GRN) — PartsBench procurement" },
-      { name: "description", content: "Receive purchase order shipments against vendor invoices and push the quantities straight into basement store stock." },
+      { name: "description", content: "Receive purchase order shipments against vendor invoices and track incoming quality holds." },
       { property: "og:title", content: "Inwarding (GRN) — PartsBench procurement" },
-      { property: "og:description", content: "Goods receipt notes that update component stock and the activity log automatically." },
+      { property: "og:description", content: "Goods receipt notes link received material to incoming inspection and the activity log." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
