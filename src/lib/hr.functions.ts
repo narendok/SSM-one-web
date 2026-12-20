@@ -385,7 +385,7 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
 
     const { data: application, error: applicationError } = await sb
       .from("hr_applications")
-      .select("id,stage,status,candidate:hr_candidates(full_name,email,phone)")
+      .select("id,stage,status,candidate:hr_candidates(full_name,email,phone),posting:hr_job_postings(department_id)")
       .eq("id", data.applicationId)
       .maybeSingle();
     if (applicationError || !application) throw new Error("Candidate application was not found.");
@@ -404,6 +404,7 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
       existing: true,
     };
 
+    const departmentId = data.departmentId ?? application.posting?.department_id ?? null;
     const candidate = application.candidate as { full_name?: string | null; email?: string | null; phone?: string | null } | null;
     const fullName = candidate?.full_name?.trim();
     if (!fullName) throw new Error("The candidate profile is missing a name.");
@@ -423,7 +424,7 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
       personal_email: candidate?.email ?? null,
       phone: candidate?.phone ?? null,
       designation: data.designation,
-      primary_department_id: data.departmentId,
+      primary_department_id: departmentId,
       reporting_manager_user_id: data.reportingManagerUserId,
       employment_status: matchedUser ? "ACTIVE" : "INVITED",
       date_of_joining: data.startDate,
@@ -431,10 +432,10 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
     if (employeeError?.code === "23505") throw new Error("An employee already exists with this official email.");
     if (employeeError || !employee) throw new Error(employeeError?.message ?? "Could not create the employee profile.");
 
-    if (data.departmentId) {
+    if (departmentId) {
       const { error: departmentError } = await supabaseAdmin.from("employee_departments").insert({
         employee_id: employee.id,
-        department_id: data.departmentId,
+        department_id: departmentId,
         is_primary: true,
       });
       if (departmentError) throw new Error(departmentError.message);
