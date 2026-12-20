@@ -5,7 +5,7 @@ RETURNS TABLE (
   baseline_number text, requirement_revision integer, specification_number text,
   specification_revision integer, opportunity_number text, enquiry_number text,
   signed_at timestamptz, started_at timestamptz, start_decision text,
-  workstreams text[], parameter_count integer
+  workstreams text[], parameter_count integer, signed_parameters jsonb
 ) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   SELECT baseline.baseline_number, baseline.revision_number, specification.specification_number,
     version.version_number, opportunity.opportunity_number, enquiry.enquiry_number,
@@ -15,7 +15,9 @@ RETURNS TABLE (
         THEN baseline.requirement_snapshot->'applicable_workstreams' ELSE '[]'::jsonb END
     )),
     CASE WHEN jsonb_typeof(signoff.review_scope->'guidedParameters') = 'array'
-      THEN jsonb_array_length(signoff.review_scope->'guidedParameters') ELSE 0 END
+      THEN jsonb_array_length(signoff.review_scope->'guidedParameters') ELSE 0 END,
+    CASE WHEN jsonb_typeof(signoff.review_scope->'guidedParameters') = 'array'
+      THEN signoff.review_scope->'guidedParameters' ELSE '[]'::jsonb END
   FROM public.projects project
   JOIN public.requirement_baselines baseline ON baseline.id = project.requirement_baseline_id
     AND baseline.status = 'project_initiated'

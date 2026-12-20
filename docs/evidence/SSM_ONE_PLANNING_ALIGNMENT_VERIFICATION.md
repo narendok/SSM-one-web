@@ -104,3 +104,5 @@ The baseline lock section reports exact-revision client sign-off, commercial aut
 ### Approved Sales source in Project Overview
 
 The internal Project Overview can show the exact approved requirement and Master Specification revisions, enquiry and opportunity, the signed date, selected parameter count, and the recorded Research/POC or Direct Pilot decision. The protected read verifies project scope and follows the saved receipts even when the Master Specification has advanced. Client preview hides the internal baseline and handover cards. Disposable PostgreSQL verified the historic revision and rejected a viewer without project scope. Fourteen project UI tests and a local build passed. Hosted SQL activation and signed-in acceptance remain pending.
+
+The internal Approved project source card now shows the signed PRS parameter values in their issued order. A disposable PostgreSQL check confirmed the exact rows remain linked after a newer draft and are unavailable without project scope. Eleven project UI tests and the local build passed.

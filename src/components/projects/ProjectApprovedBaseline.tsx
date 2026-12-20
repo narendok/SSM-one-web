@@ -52,6 +52,38 @@ export function ProjectApprovedBaseline({
           </div>
         ))}
       </dl>
+      {source.signed_parameters.length > 0 && (
+        <details className="border-t pt-3">
+          <summary className="cursor-pointer text-sm font-medium">Signed PRS parameters</summary>
+          <div className="mt-2 max-h-72 overflow-auto rounded border">
+            <table className="w-full table-fixed text-left text-sm">
+              <caption className="sr-only">
+                Signed parameters from the approved PRS revision
+              </caption>
+              <thead className="sticky top-0 bg-muted">
+                <tr>
+                  <th scope="col" className="w-28 p-2">
+                    Parameter
+                  </th>
+                  <th scope="col" className="p-2">
+                    Approved value
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {source.signed_parameters.map(({ id, value }, index) => (
+                  <tr key={`${id}:${index}`} className="border-t">
+                    <th scope="row" className="p-2 text-left align-top font-medium">
+                      {id}
+                    </th>
+                    <td className="whitespace-pre-wrap break-words p-2">{value}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
     </Card>
   );
 }

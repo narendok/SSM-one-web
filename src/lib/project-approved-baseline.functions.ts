@@ -15,6 +15,7 @@ const source = z.object({
   start_decision: z.enum(["RESEARCH_POC", "DIRECT_PILOT"]),
   workstreams: z.array(z.string()),
   parameter_count: z.number().int().nonnegative(),
+  signed_parameters: z.array(z.object({ id: z.string(), value: z.string() })),
 });
 
 export const readProjectApprovedBaselineSource = createServerFn({ method: "POST" })
