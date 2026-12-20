@@ -148,3 +148,57 @@ export const decideProjectStageHandover = createServerFn({ method: "POST" })
     if (error || saved !== true) throw new Error("The handover decision could not be confirmed.");
     return true;
   });
+
+const stageScope = project.extend({ recordId: uuid });
+
+export const readProjectStageAssignmentCandidates = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => stageScope.parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: rows, error } = await (context.supabase as any).rpc(
+      "project_stage_assignment_candidates",
+      {
+        p_project: data.projectId,
+        p_record: data.recordId,
+      },
+    );
+    if (error?.code === "PGRST202" || error?.code === "42883") return [];
+    if (error) throw new Error("Eligible project team members could not be loaded.");
+    return z
+      .array(
+        z.object({
+          employee_id: uuid,
+          employee_name: z.string().nullable(),
+          may_own: z.boolean(),
+          may_review: z.boolean(),
+        }),
+      )
+      .parse(rows);
+  });
+
+export const assignProjectStagePeople = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) =>
+    stageScope
+      .extend({
+        ownerId: uuid,
+        reviewerId: uuid,
+        expectedUpdatedAt: z.string().datetime({ offset: true }),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: saved, error } = await (context.supabase as any).rpc(
+      "assign_project_stage_people",
+      {
+        p_project: data.projectId,
+        p_record: data.recordId,
+        p_owner: data.ownerId,
+        p_reviewer: data.reviewerId,
+        p_expected_updated_at: data.expectedUpdatedAt,
+      },
+    );
+    if (error?.code === "P0001") throw new Error(error.message);
+    if (error || saved !== true) throw new Error("Stage assignments could not be confirmed.");
+    return true;
+  });

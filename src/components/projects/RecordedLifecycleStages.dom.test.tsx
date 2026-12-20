@@ -25,6 +25,7 @@ vi.mock("@/lib/project-stage-work.functions", () => ({
   listProjectStageHandovers: async () => [],
   advanceProjectStageWork: vi.fn(),
 }));
+vi.mock("@/components/PermissionGate", () => ({ PermissionGate: () => null }));
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();

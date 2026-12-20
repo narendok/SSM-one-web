@@ -130,3 +130,7 @@ The assigned active reviewer can request rework or complete a non-gated lifecycl
 ### Gated lifecycle handover
 
 An assigned reviewer can request gated handover with a specific project evidence revision and a note. An authorized project manager other than the requester can accept it or return it for rework. The start of a successor stage continues to require a finished predecessor. Disposable PostgreSQL verified self-acceptance denial, stale evidence denial, and a single audited acceptance across retries. Seven focused lifecycle tests and the local build passed. The authority is a project-scoped projects.manage caller, pending hosted confirmation against departmental delegations. Hosted activation and signed-in acceptance remain pending.
+
+### Assigning project stage owners and reviewers
+
+Project managers can assign a distinct owner and reviewer from active project team members for an editable stage. Candidate discovery and the transactional assignment both apply the stage definition's configured departments. The review state is protected from reassignments. Disposable PostgreSQL rejected an out-of-department reviewer and verified the eligible assignment and audit record. Seven related Lifecycle tests and the local build passed. Hosted SQL activation and signed-in verification remain pending.

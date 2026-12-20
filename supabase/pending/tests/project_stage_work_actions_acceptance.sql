@@ -7,8 +7,10 @@ CREATE TABLE public.project_process_stage_records (
   reviewer_employee_id uuid, handover_note text, updated_at timestamptz DEFAULT now()
 );
 ALTER TABLE public.project_process_stage_records ADD COLUMN company_process_stage_id uuid,
-  ADD COLUMN evidence_drive_node_id uuid, ADD COLUMN completed_at timestamptz;
-CREATE TABLE public.company_process_stages (id uuid PRIMARY KEY, requires_gated_handover boolean);
+  ADD COLUMN evidence_drive_node_id uuid, ADD COLUMN completed_at timestamptz, ADD COLUMN owner_employee_id uuid;
+CREATE TABLE public.company_process_stages (id uuid PRIMARY KEY, requires_gated_handover boolean, owning_department_id uuid, reviewer_department_id uuid);
+ALTER TABLE public.employees ADD COLUMN display_name text;
+CREATE TABLE public.project_team_members(project_id uuid, employee_id uuid);
 CREATE TABLE public.drive_nodes (
   id uuid PRIMARY KEY, project_id uuid, department_id uuid, node_type text, is_trashed boolean,
   current_version integer, storage_path text, name text DEFAULT 'Fixture evidence'
@@ -76,7 +78,7 @@ END;
 $$;
 SELECT 'Stage work actions passed' AS result;
 
-INSERT INTO public.company_process_stages VALUES ('00000000-0000-4000-8000-000000000094', true);
+INSERT INTO public.company_process_stages (id, requires_gated_handover) VALUES ('00000000-0000-4000-8000-000000000094', true);
 UPDATE public.project_process_stage_records SET company_process_stage_id = '00000000-0000-4000-8000-000000000094'
 WHERE id = '00000000-0000-4000-8000-000000000093';
 INSERT INTO public.drive_nodes (id, project_id, department_id, node_type, is_trashed, current_version, storage_path) VALUES (
@@ -191,3 +193,44 @@ BEGIN
 END;
 $$;
 SELECT 'Gated handover acceptance passed' AS result;
+
+UPDATE public.project_process_stage_records SET status = 'NOT_STARTED', reviewer_employee_id = NULL,
+  company_process_stage_id = '00000000-0000-4000-8000-000000000094'
+WHERE id = '00000000-0000-4000-8000-000000000092';
+INSERT INTO public.employees (id, user_id, employment_status, display_name)
+VALUES ('00000000-0000-4000-8000-000000000063', '00000000-0000-4000-8000-000000000050', 'ACTIVE', 'Project owner');
+INSERT INTO public.project_team_members VALUES
+  ('00000000-0000-4000-8000-000000000091','00000000-0000-4000-8000-000000000063'),
+  ('00000000-0000-4000-8000-000000000091','00000000-0000-4000-8000-000000000061');
+UPDATE public.company_process_stages SET reviewer_department_id = '00000000-0000-4000-8000-000000000060';
+SELECT updated_at AS before_assignment FROM public.project_process_stage_records WHERE id = '00000000-0000-4000-8000-000000000092' \gset
+SET test.before_assignment = :'before_assignment';
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000050';
+CREATE FUNCTION pg_temp.assign_people(owner uuid, reviewer uuid) RETURNS boolean LANGUAGE sql AS $$
+  SELECT public.assign_project_stage_people('00000000-0000-4000-8000-000000000091',
+    '00000000-0000-4000-8000-000000000092',owner,reviewer,current_setting('test.before_assignment')::timestamptz)
+$$;
+DO $$
+BEGIN
+  PERFORM pg_temp.assign_people('00000000-0000-4000-8000-000000000061','00000000-0000-4000-8000-000000000063');
+  RAISE EXCEPTION 'Wrong reviewer department was allowed' USING ERRCODE = '22023';
+EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM <> 'Select eligible project team members for the assigned stage departments' THEN RAISE; END IF;
+END;
+$$;
+SELECT pg_temp.assign_people('00000000-0000-4000-8000-000000000063','00000000-0000-4000-8000-000000000061');
+RESET ROLE;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.project_process_stage_records
+    WHERE id = '00000000-0000-4000-8000-000000000092'
+      AND owner_employee_id = '00000000-0000-4000-8000-000000000063'
+      AND reviewer_employee_id = '00000000-0000-4000-8000-000000000061'
+  ) OR (SELECT count(*) FROM public.activity_log WHERE action = 'people_assigned') <> 1 THEN
+    RAISE EXCEPTION 'Active stage team and audit did not save';
+  END IF;
+END;
+$$;
+SELECT 'Stage assignment acceptance passed' AS result;

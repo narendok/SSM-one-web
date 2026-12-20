@@ -267,4 +267,69 @@ REVOKE ALL ON FUNCTION public.list_project_stage_handover_actions(uuid),
   public.accept_project_stage_handover(uuid, uuid, text, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.list_project_stage_handover_actions(uuid),
   public.accept_project_stage_handover(uuid, uuid, text, boolean) TO authenticated;
+CREATE FUNCTION public.project_stage_assignment_candidates(p_project uuid, p_record uuid)
+RETURNS TABLE(employee_id uuid, employee_name text, may_own boolean, may_review boolean)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT DISTINCT employee.id, employee.display_name,
+    CASE WHEN config.owning_department_id IS NULL THEN true ELSE EXISTS (
+      SELECT 1 FROM public.employee_departments membership
+      WHERE membership.employee_id = employee.id AND membership.department_id = config.owning_department_id
+    ) END,
+    CASE WHEN config.reviewer_department_id IS NULL THEN true ELSE EXISTS (
+      SELECT 1 FROM public.employee_departments membership
+      WHERE membership.employee_id = employee.id AND membership.department_id = config.reviewer_department_id
+    ) END
+  FROM public.project_process_stage_records record
+  JOIN public.projects project ON project.id = record.project_id
+  JOIN public.company_process_stages config ON config.id = record.company_process_stage_id
+  JOIN public.project_team_members member ON member.project_id = project.id
+  JOIN public.employees employee ON employee.id = member.employee_id
+  WHERE project.id = p_project AND record.id = p_record AND project.status = 'active'
+    AND record.status IN ('NOT_STARTED','IN_PROGRESS','BLOCKED','REDESIGN_REQUIRED')
+    AND employee.employment_status = 'ACTIVE' AND employee.user_id IS NOT NULL
+    AND auth.uid() IS NOT NULL AND public.has_permission(auth.uid(), 'projects.manage')
+    AND public.can_access_department_drive(auth.uid(), project.department_id, project.id)
+  ORDER BY employee.display_name, employee.id
+$$;
+
+CREATE FUNCTION public.assign_project_stage_people(
+  p_project uuid, p_record uuid, p_owner uuid, p_reviewer uuid, p_expected_updated_at timestamptz
+) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_project public.projects%ROWTYPE;
+  v_stage public.project_process_stage_records%ROWTYPE;
+BEGIN
+  IF v_actor IS NULL OR NOT COALESCE(public.has_permission(v_actor, 'projects.manage'), false)
+    OR p_owner IS NULL OR p_reviewer IS NULL OR p_owner = p_reviewer OR p_expected_updated_at IS NULL THEN
+    RAISE EXCEPTION 'Assign distinct active owner and reviewer';
+  END IF;
+  SELECT * INTO v_project FROM public.projects WHERE id = p_project FOR UPDATE;
+  IF NOT FOUND OR v_project.status IS DISTINCT FROM 'active'
+    OR NOT COALESCE(public.can_access_department_drive(v_actor, v_project.department_id, v_project.id), false) THEN
+    RAISE EXCEPTION 'An accessible active project is required';
+  END IF;
+  SELECT * INTO v_stage FROM public.project_process_stage_records WHERE id = p_record AND project_id = p_project FOR UPDATE;
+  IF NOT FOUND OR v_stage.status NOT IN ('NOT_STARTED','IN_PROGRESS','BLOCKED','REDESIGN_REQUIRED')
+    OR v_stage.updated_at IS DISTINCT FROM p_expected_updated_at THEN
+    RAISE EXCEPTION 'Reload the editable project stage before assigning people';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.project_stage_assignment_candidates(p_project, p_record) WHERE employee_id = p_owner AND may_own)
+    OR NOT EXISTS (SELECT 1 FROM public.project_stage_assignment_candidates(p_project, p_record) WHERE employee_id = p_reviewer AND may_review) THEN
+    RAISE EXCEPTION 'Select eligible project team members for the assigned stage departments';
+  END IF;
+  IF v_stage.owner_employee_id = p_owner AND v_stage.reviewer_employee_id = p_reviewer THEN RETURN true; END IF;
+  UPDATE public.project_process_stage_records
+  SET owner_employee_id = p_owner, reviewer_employee_id = p_reviewer WHERE id = p_record;
+  INSERT INTO public.activity_log (actor_user_id, module_key, entity_type, entity_id, action, summary, after_data)
+  VALUES (v_actor, 'projects', 'project_process_stage', p_record, 'people_assigned',
+    'Assigned project stage owner and reviewer.', jsonb_build_object('project_id', p_project,
+      'owner_employee_id', p_owner, 'reviewer_employee_id', p_reviewer));
+  RETURN true;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.project_stage_assignment_candidates(uuid, uuid),
+  public.assign_project_stage_people(uuid, uuid, uuid, uuid, timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.project_stage_assignment_candidates(uuid, uuid),
+  public.assign_project_stage_people(uuid, uuid, uuid, uuid, timestamptz) TO authenticated;
 COMMIT;

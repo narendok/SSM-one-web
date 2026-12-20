@@ -1,3 +1,5 @@
+import { ProjectStageAssignment } from "./ProjectStageAssignment";
+import { PermissionGate } from "@/components/PermissionGate";
 import { ProjectStageHandoverDecision } from "./ProjectStageHandoverDecision";
 import { ProjectStageReviewDecision } from "./ProjectStageReviewDecision";
 import { ProjectStageWorkActions } from "./ProjectStageWorkActions";
@@ -176,6 +178,24 @@ export function RecordedLifecycleStages({
                         );
                       })}
                     </ul>
+                  )}
+                  {["NOT_STARTED", "IN_PROGRESS", "BLOCKED", "REDESIGN_REQUIRED"].includes(
+                    record.status,
+                  ) && (
+                    <PermissionGate permission="projects.manage">
+                      <ProjectStageAssignment
+                        key={record.updated_at}
+                        projectId={projectId}
+                        actorId={actorId}
+                        recordId={record.id}
+                        updatedAt={record.updated_at}
+                        ownerId={record.owner_employee_id}
+                        reviewerId={record.reviewer_employee_id}
+                        onSaved={async () => {
+                          await stages.refetch();
+                        }}
+                      />
+                    </PermissionGate>
                   )}
                   {handover && (
                     <ProjectStageHandoverDecision
