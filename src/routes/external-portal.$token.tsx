@@ -1,3 +1,4 @@
+import { GuidedRequirementWizardDialog } from "@/components/sales/GuidedRequirementWizardDialog";
 import { ClientBaselineReviews } from "@/components/sales/ClientBaselineReviews";
 import { useAuth } from "@/hooks/useAuth";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -36,6 +37,7 @@ export function ExternalPortalWorkspace() {
 }
 function ClientRequirementCard({ access, unavailableReason }: { access: { state: "ACTIVE" | "EXPIRED" | "REVOKED" | "NO_ACCESS"; expiresAt: string | null; accessScope: unknown }; unavailableReason: string }) {
   const submit = useServerFn(submitClientRequirement);
+  const [wizardOpen, setWizardOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [customerReference, setCustomerReference] = useState("");
   const [description, setDescription] = useState("");
@@ -44,7 +46,7 @@ function ClientRequirementCard({ access, unavailableReason }: { access: { state:
   const detail = access.state === "ACTIVE" ? `Your permitted requirement scope is active${access.expiresAt ? ` until ${new Date(access.expiresAt).toLocaleDateString()}` : ""}.` : access.state === "EXPIRED" ? "The permitted requirement access has expired. Ask your SSM One contact for a renewed, scoped invitation." : access.state === "REVOKED" ? "The permitted requirement access is no longer active. Ask your SSM One contact if access should be restored." : "No client-requirement scope has been granted to this workspace.";
   const clearDraft = () => { requestKey.current = null; setTitle(""); setCustomerReference(""); setDescription(""); };
   const submitDraft = async () => {
-    if (!protectedIntakeAvailability.available) return;
+    if (!protectedIntakeAvailability.available || access.state !== "ACTIVE") return;
     const scope = access.accessScope as { opportunityIds?: unknown; customerIds?: unknown };
     const opportunityId = Array.isArray(scope.opportunityIds) ? scope.opportunityIds[0] : null;
     const customerId = Array.isArray(scope.customerIds) ? scope.customerIds[0] : null;
@@ -53,8 +55,16 @@ function ClientRequirementCard({ access, unavailableReason }: { access: { state:
     try { await submit({ data: { opportunityId, customerId, requestKey: requestKey.current, title, customerReference: customerReference || null, description } }); toast.success("Client requirement submitted"); clearDraft(); }
     catch (error: any) { toast.error(error?.message ?? "Could not submit the requirement."); }
   };
-  const disabled = !protectedIntakeAvailability.available || access.state !== "ACTIVE";
-  return <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><FileText className="size-4" />Client requirements</CardTitle><CardDescription>{detail}</CardDescription></CardHeader><CardContent className="space-y-4"><div className="flex items-center gap-2 text-sm font-medium"><ShieldAlert className="size-4 text-muted-foreground" />{stateLabel}</div><div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-medium text-muted-foreground">Requirement title</p><input disabled={disabled} value={title} onChange={(event) => setTitle(event.target.value)} className="mt-1 flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm disabled:opacity-50" placeholder="Requirement title" /></div><div><p className="text-xs font-medium text-muted-foreground">Customer reference</p><input disabled={disabled} value={customerReference} onChange={(event) => setCustomerReference(event.target.value)} className="mt-1 flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm disabled:opacity-50" placeholder="Customer reference" /></div></div><div><p className="text-xs font-medium text-muted-foreground">Requirement detail</p><Textarea disabled={disabled} value={description} onChange={(event) => setDescription(event.target.value)} className="mt-1" placeholder="Requirement detail" /></div><p className="text-sm text-muted-foreground">{unavailableReason}</p><div className="flex gap-2"><Button disabled={disabled} onClick={() => void submitDraft()}>Submit client requirement</Button><Button variant="outline" disabled={disabled} onClick={clearDraft}>Start new draft</Button></div></CardContent></Card>;
+  const canDraft = access.state === "ACTIVE";
+  const disabled = !protectedIntakeAvailability.available || !canDraft;
+  return <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><FileText className="size-4" />Client requirements</CardTitle><CardDescription>{detail}</CardDescription></CardHeader><CardContent className="space-y-4"><div className="flex items-center gap-2 text-sm font-medium"><ShieldAlert className="size-4 text-muted-foreground" />{stateLabel}</div><Button variant="outline" disabled={!canDraft} onClick={() => setWizardOpen(true)}>7-Step Guided Wizard</Button><div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-medium text-muted-foreground">Requirement title</p><input disabled={!canDraft} value={title} onChange={(event) => setTitle(event.target.value)} className="mt-1 flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm disabled:opacity-50" placeholder="Requirement title" /></div><div><p className="text-xs font-medium text-muted-foreground">Customer reference</p><input disabled={!canDraft} value={customerReference} onChange={(event) => setCustomerReference(event.target.value)} className="mt-1 flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm disabled:opacity-50" placeholder="Customer reference" /></div></div><div><p className="text-xs font-medium text-muted-foreground">Requirement detail</p><Textarea disabled={!canDraft} value={description} onChange={(event) => setDescription(event.target.value)} className="mt-1" placeholder="Requirement detail" /></div><p className="text-sm text-muted-foreground">{disabled && canDraft ? "Draft stays on this page until submission is available. " : ""}{unavailableReason}</p><div className="flex gap-2"><Button disabled={disabled} onClick={() => void submitDraft()}>Submit client requirement</Button><Button variant="outline" disabled={!canDraft} onClick={clearDraft}>Start new draft</Button></div><GuidedRequirementWizardDialog
+    open={canDraft && wizardOpen}
+    onOpenChange={setWizardOpen}
+    onApplyDraft={(fields) => {
+      setTitle((current) => current.trim() ? current : fields.proposedName ?? "");
+      setDescription((current) => current.trim() ? current : fields.requirementSummary);
+    }}
+  /></CardContent></Card>;
 }
 function InputUnavailable({ placeholder }: { placeholder: string }) { return <input disabled className="mt-1 flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm opacity-50" placeholder={placeholder} />; }
 function RecordCard({ icon, title, empty, children }: { icon: React.ReactNode; title: string; empty: string; children: React.ReactNode[] }) { return <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base">{icon}{title}</CardTitle></CardHeader><CardContent className="space-y-3">{children.length ? children : <p className="text-sm text-muted-foreground">{empty}</p>}</CardContent></Card>; }
