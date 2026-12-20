@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { DepartmentTestAccounts } from "@/components/auth/DepartmentTestAccounts";
-import { loginAsTestAccount, verifyTestCredentials, type DepartmentTestAccount } from "@/lib/demo-auth";
+import { clearStoredTestSession, loginAsTestAccount, verifyTestCredentials, type DepartmentTestAccount } from "@/lib/demo-auth";
 
 export const Route = createFileRoute("/auth")({
   validateSearch: (search: Record<string, unknown>) => ({ next: typeof search.next === "string" ? search.next : undefined }),
@@ -52,6 +52,7 @@ function AuthPage() {
     });
     setLoading(false);
     if (error) return toast.error(error.message);
+    clearStoredTestSession();
     toast.success("Welcome back");
     navigate({ to: destination });
   }
@@ -69,6 +70,7 @@ function AuthPage() {
         return;
       }
       if (data?.url) {
+        clearStoredTestSession();
         window.location.href = data.url;
         return;
       }
@@ -80,6 +82,7 @@ function AuthPage() {
       toast.error(result.error.message);
       return;
     }
+    clearStoredTestSession();
     if (result.redirected) return;
     navigate({ to: destination });
   }
