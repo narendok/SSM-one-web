@@ -42,6 +42,15 @@ export function BulkTagDialog({ files, actorId, onClose, onApplied }: {
   ));
   const canApply = tags.isSuccess && tags.data.some((entry) => entry.id === tag) && sameScope &&
     selected.length === selection.length && selected.length <= maxFiles;
+  async function refreshTags() {
+    try {
+      await onApplied();
+    } catch {
+      toast.error("Tag saved, but the Vault list could not be refreshed.", {
+        action: { label: "Retry refresh", onClick: () => void refreshTags() },
+      });
+    }
+  }
   const apply = useMutation({
     mutationFn: async () => {
       if (!canApply) throw new Error("Select an active tag and files from one scope.");
@@ -53,9 +62,9 @@ export function BulkTagDialog({ files, actorId, onClose, onApplied }: {
       return data;
     },
     onSuccess: async (count) => {
-      await onApplied();
       toast.success(count ? `Tag added to ${count} file${count === 1 ? "" : "s"}` : "The selected files already have this tag");
       onClose();
+      await refreshTags();
     },
     onError: (error: Error) => toast.error(error.message),
   });

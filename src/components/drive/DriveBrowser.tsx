@@ -509,7 +509,7 @@ export function DriveBrowser({ projectId = null, departmentId = null, initialNod
         )}
         {showTagAction && <Button variant="outline" onClick={() => setTagOpen(true)}>Tag files</Button>}
         {showTagAction && tagOpen && user && (
-          <BulkTagDialog key={folderId ?? "root"} files={eligibleTagFiles} actorId={user.id} onClose={() => setTagOpen(false)} onApplied={() => qc.invalidateQueries({ queryKey: ["drive-document-tag-links"] })} />
+          <BulkTagDialog key={folderId ?? "root"} files={eligibleTagFiles} actorId={user.id} onClose={() => setTagOpen(false)} onApplied={() => qc.invalidateQueries({ queryKey: ["drive-document-tag-links"] }, { throwOnError: true })} />
         )}
         <input
           ref={fileInput}
