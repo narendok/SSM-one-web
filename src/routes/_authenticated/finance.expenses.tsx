@@ -84,6 +84,21 @@ function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: 
       return { expenses: data ?? [], count };
     },
   });
+  const managerRoute = useQuery({
+    queryKey: ["expense-manager-route", actorId, expenseId],
+    enabled: Boolean(expenseId && data?.expenses.length),
+    queryFn: async () => {
+      type ManagerRoute = { manager_name: string | null; route_status: string };
+      const client = supabase as unknown as {
+        rpc(name: "get_expense_manager_route", args: { p_expense: string }): PromiseLike<{
+          data: ManagerRoute[] | null; error: { message: string } | null;
+        }>;
+      };
+      const { data: route, error } = await client.rpc("get_expense_manager_route", { p_expense: expenseId! });
+      if (error) throw error;
+      return route?.[0] ?? null;
+    },
+  });
   const expenses = data?.expenses ?? [];
   const totalCount = data?.count;
   const loadedTotals = new Map<string, number>();
@@ -111,6 +126,23 @@ function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: 
         <Button asChild variant="link" className="px-0">
           <Link to="/finance/expenses" search={{}}>Show all expense requests</Link>
         </Button>
+      )}
+      {expenseId && expenses.length === 1 && (
+        <div className="text-sm text-muted-foreground">
+          {managerRoute.isPending && <p>Checking reporting manager…</p>}
+          {managerRoute.isError && <p role="alert">Reporting manager could not be verified.{" "}
+            <Button type="button" variant="link" onClick={() => void managerRoute.refetch()}>Retry</Button>
+          </p>}
+          {managerRoute.data && (
+            <p>Reporting manager{" "}
+              {managerRoute.data.route_status === "ASSIGNED"
+                ? managerRoute.data.manager_name || "Assigned"
+                : managerRoute.data.route_status === "NOT_ASSIGNED" ? "Not assigned"
+                  : managerRoute.data.route_status === "SELF_ASSIGNED" ? "Assignment needs correction"
+                    : "Unavailable"}
+            </p>
+          )}
+        </div>
       )}
       {!expenseId && <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
