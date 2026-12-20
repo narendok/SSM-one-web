@@ -8,15 +8,377 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-export const Route = createFileRoute("/_authenticated/production/dispatch")({ component: DispatchPage, head: () => ({ meta: [{ title: "Production dispatch — SSM One" }, { name: "description", content: "Controlled dispatch of released finished goods." }, { property: "og:title", content: "Production dispatch — SSM One" }, { property: "og:description", content: "Create traceable dispatches from approved, packaged production units." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }) });
+export const Route = createFileRoute("/_authenticated/production/dispatch")({
+  component: DispatchPage,
+  head: () => ({
+    meta: [
+      { title: "Production dispatch — SSM One" },
+      { name: "description", content: "Controlled dispatch of released finished goods." },
+      { property: "og:title", content: "Production dispatch — SSM One" },
+      {
+        property: "og:description",
+        content: "Create traceable dispatches from approved, packaged production units.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+});
 const sb = supabase as any;
-function DispatchPage() { const qc = useQueryClient(); const [open, setOpen] = useState(false); const { data: dispatches = [] } = useQuery({ queryKey: ["production_dispatches"], queryFn: async () => { const { data, error } = await sb.from("production_dispatches").select("*, customer:customers(name), units:production_dispatch_units(production_unit:production_units(serial_number))").order("created_at", { ascending: false }); if (error) throw error; return data as any[]; } }); return <div className="space-y-4 p-4 md:p-6"><div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-xl font-semibold">Production dispatch</h1><p className="text-sm text-muted-foreground">Dispatch only packaged units with an approved finished-goods release.</p></div><Button onClick={() => setOpen(true)}><Send />Create dispatch</Button></div><div className="grid gap-3 sm:grid-cols-3"><Metric icon={<Truck />} label="Dispatched" value={dispatches.filter((item) => item.status === "DISPATCHED").length} /><Metric icon={<Package />} label="Drafts" value={dispatches.filter((item) => item.status === "DRAFT").length} /><Metric icon={<Send />} label="Units shipped" value={dispatches.reduce((sum, item) => sum + (item.units?.length ?? 0), 0)} /></div><Card className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>Dispatch</TableHead><TableHead>Customer</TableHead><TableHead>Carrier</TableHead><TableHead>Tracking</TableHead><TableHead>Units</TableHead><TableHead>Status</TableHead></TableRow></TableHeader><TableBody>{dispatches.length === 0 ? <TableRow><TableCell colSpan={6} className="py-10 text-center text-muted-foreground">No production dispatches yet.</TableCell></TableRow> : dispatches.map((item) => <TableRow key={item.id}><TableCell className="font-medium">{item.dispatch_number}</TableCell><TableCell>{item.customer?.name ?? "—"}</TableCell><TableCell>{item.carrier_name ?? "—"}</TableCell><TableCell>{item.tracking_reference ?? "—"}</TableCell><TableCell>{item.units?.map((line: any) => line.production_unit?.serial_number).filter(Boolean).join(", ") || "—"}</TableCell><TableCell><Badge>{item.status}</Badge></TableCell></TableRow>)}</TableBody></Table></Card><CreateDispatch open={open} onClose={() => setOpen(false)} onSaved={() => { qc.invalidateQueries({ queryKey: ["production_dispatches"] }); setOpen(false); }} /></div>; }
-function Metric({ icon, label, value }: { icon: React.ReactNode; label: string; value: number }) { return <Card className="p-4"><div className="flex items-center gap-2 text-sm text-muted-foreground">{icon}{label}</div><p className="mt-1 text-2xl font-semibold">{value}</p></Card>; }
-function CreateDispatch({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: () => void }) { const [customerId, setCustomerId] = useState(""); const [recipient, setRecipient] = useState(""); const [carrier, setCarrier] = useState(""); const [tracking, setTracking] = useState(""); const [notes, setNotes] = useState(""); const [selected, setSelected] = useState<string[]>([]); const { data: units = [] } = useQuery({ queryKey: ["production_dispatch_candidates"], queryFn: async () => { const { data, error } = await sb.from("production_units").select("id,serial_number,work_order:work_orders(work_order_number),release:production_finished_goods_releases(status)").eq("unit_status", "PACKED"); if (error) throw error; return (data as any[]).filter((item) => item.release?.status === "RELEASED"); }, enabled: open }); const { data: customers = [] } = useQuery({ queryKey: ["production_dispatch_customers"], queryFn: async () => { const { data, error } = await sb.from("customers").select("id,name").order("name"); if (error) throw error; return data as any[]; }, enabled: open }); const mutation = useMutation({ mutationFn: () => createPhase7Dispatch({ data: { customerId: customerId || null, recipientName: recipient || null, carrierName: carrier || null, trackingReference: tracking || null, notes: notes || null, unitIds: selected } }), onSuccess: () => { toast.success("Production dispatch created"); onSaved(); }, onError: (error: Error) => toast.error(error.message) }); const toggle = (id: string) => setSelected((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]); return <Dialog open={open} onOpenChange={(value) => !value && onClose()}><DialogContent className="max-w-xl"><DialogHeader><DialogTitle>Create dispatch</DialogTitle><DialogDescription>Select packaged units with an approved finished-goods release.</DialogDescription></DialogHeader><div className="grid gap-4"><div className="grid gap-2"><Label>Customer</Label><Select value={customerId} onValueChange={setCustomerId}><SelectTrigger><SelectValue placeholder="Optional customer" /></SelectTrigger><SelectContent>{customers.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectContent></Select></div><div className="grid gap-2 sm:grid-cols-2"><div className="grid gap-2"><Label>Recipient</Label><Input value={recipient} onChange={(event) => setRecipient(event.target.value)} /></div><div className="grid gap-2"><Label>Carrier</Label><Input value={carrier} onChange={(event) => setCarrier(event.target.value)} /></div></div><div className="grid gap-2"><Label>Tracking reference</Label><Input value={tracking} onChange={(event) => setTracking(event.target.value)} /></div><div className="grid gap-2"><Label>Released units</Label><div className="max-h-40 space-y-2 overflow-auto rounded-md border p-3">{units.length === 0 ? <p className="text-sm text-muted-foreground">No packaged, released units are ready to dispatch.</p> : units.map((unit) => <label key={unit.id} className="flex items-center gap-2 text-sm"><Checkbox checked={selected.includes(unit.id)} onCheckedChange={() => toggle(unit.id)} />{unit.serial_number}<span className="text-muted-foreground">· {unit.work_order?.work_order_number}</span></label>)}</div></div><div className="grid gap-2"><Label>Dispatch notes</Label><Textarea value={notes} onChange={(event) => setNotes(event.target.value)} /></div></div><DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={!selected.length || mutation.isPending} onClick={() => mutation.mutate()}>Create dispatch</Button></DialogFooter></DialogContent></Dialog>; }
+function DispatchPage() {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const {
+    data: dispatches = [],
+    isPending,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: ["production_dispatches"],
+    queryFn: async () => {
+      const { data, error } = await sb
+        .from("production_dispatches")
+        .select(
+          "*, customer:customers(name), units:production_dispatch_units(production_unit:production_units(serial_number))",
+        )
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data as any[];
+    },
+  });
+  return (
+    <div className="space-y-4 p-4 md:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold">Production dispatch</h1>
+          <p className="text-sm text-muted-foreground">
+            Dispatch only packaged units with an approved finished-goods release.
+          </p>
+        </div>
+        <Button onClick={() => setOpen(true)}>
+          <Send />
+          Create dispatch
+        </Button>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Metric
+          icon={<Truck />}
+          label="Dispatched"
+          value={
+            isPending || isError
+              ? null
+              : dispatches.filter((item) => item.status === "DISPATCHED").length
+          }
+        />
+        <Metric
+          icon={<Package />}
+          label="Drafts"
+          value={dispatches.filter((item) => item.status === "DRAFT").length}
+        />
+        <Metric
+          icon={<Send />}
+          label="Units shipped"
+          value={
+            isPending || isError
+              ? null
+              : dispatches
+                  .filter((item) => item.status === "DISPATCHED")
+                  .reduce((sum, item) => sum + (item.units?.length ?? 0), 0)
+          }
+        />
+      </div>
+      <Card className="overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Dispatch</TableHead>
+              <TableHead>Customer</TableHead>
+              <TableHead>Carrier</TableHead>
+              <TableHead>Tracking</TableHead>
+              <TableHead>Units</TableHead>
+              <TableHead>Status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {isPending || isError ? (
+              <TableRow>
+                <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
+                  {isPending ? (
+                    "Loading dispatches…"
+                  ) : (
+                    <>
+                      Dispatches could not be loaded.{" "}
+                      <Button variant="link" onClick={() => void refetch()}>
+                        Retry
+                      </Button>
+                    </>
+                  )}
+                </TableCell>
+              </TableRow>
+            ) : dispatches.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
+                  No production dispatches yet.
+                </TableCell>
+              </TableRow>
+            ) : (
+              dispatches.map((item) => (
+                <TableRow key={item.id}>
+                  <TableCell className="font-medium">{item.dispatch_number}</TableCell>
+                  <TableCell>{item.customer?.name ?? "—"}</TableCell>
+                  <TableCell>{item.carrier_name ?? "—"}</TableCell>
+                  <TableCell>{item.tracking_reference ?? "—"}</TableCell>
+                  <TableCell>
+                    {item.units
+                      ?.map((line: any) => line.production_unit?.serial_number)
+                      .filter(Boolean)
+                      .join(", ") || "—"}
+                  </TableCell>
+                  <TableCell>
+                    <Badge>{item.status}</Badge>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </Card>
+      {open && (
+        <CreateDispatch
+          open={open}
+          onClose={() => setOpen(false)}
+          onSaved={() => {
+            void qc.invalidateQueries({ queryKey: ["production_dispatches"] });
+            void qc.invalidateQueries({ queryKey: ["production_dispatch_candidates"] });
+            setOpen(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+function Metric({
+  icon,
+  label,
+  value,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: number | null;
+}) {
+  return (
+    <Card className="p-4">
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        {icon}
+        {label}
+      </div>
+      <p className="mt-1 text-2xl font-semibold">{value ?? "—"}</p>
+    </Card>
+  );
+}
+function CreateDispatch({
+  open,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [customerId, setCustomerId] = useState("");
+  const [recipient, setRecipient] = useState("");
+  const [carrier, setCarrier] = useState("");
+  const [tracking, setTracking] = useState("");
+  const [notes, setNotes] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  const {
+    data: units = [],
+    isPending: unitsPending,
+    isError: unitsError,
+    refetch: reloadUnits,
+  } = useQuery({
+    queryKey: ["production_dispatch_candidates"],
+    queryFn: async () => {
+      const { data, error } = await sb
+        .from("production_units")
+        .select(
+          "id,serial_number,work_order:work_orders(work_order_number),release:production_finished_goods_releases(status)",
+        )
+        .eq("unit_status", "PACKED");
+      if (error) throw error;
+      return (data as any[]).filter((item) => item.release?.status === "RELEASED");
+    },
+    enabled: open,
+  });
+  const {
+    data: customers = [],
+    isError: customersError,
+    isSuccess: customersReady,
+    refetch: reloadCustomers,
+  } = useQuery({
+    queryKey: ["production_dispatch_customers"],
+    queryFn: async () => {
+      const { data, error } = await sb.from("customers").select("id,name").order("name");
+      if (error) throw error;
+      return data as any[];
+    },
+    enabled: open,
+  });
+  const eligibleUnitIds = selected.filter((id) => units.some((unit) => unit.id === id));
+  const mutation = useMutation({
+    mutationFn: () =>
+      createPhase7Dispatch({
+        data: {
+          customerId: customerId || null,
+          recipientName: recipient || null,
+          carrierName: carrier || null,
+          trackingReference: tracking || null,
+          notes: notes || null,
+          unitIds: eligibleUnitIds,
+        },
+      }),
+    onSuccess: () => {
+      toast.success("Production dispatch created");
+      onSaved();
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const toggle = (id: string) =>
+    setSelected((current) =>
+      current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
+    );
+  return (
+    <Dialog open={open} onOpenChange={(value) => !value && onClose()}>
+      <DialogContent className="max-w-xl">
+        <DialogHeader>
+          <DialogTitle>Create dispatch</DialogTitle>
+          <DialogDescription>
+            Select packaged units with an approved finished-goods release.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4">
+          <div className="grid gap-2">
+            <Label>Customer</Label>
+            <Select disabled={!customersReady} value={customerId} onValueChange={setCustomerId}>
+              <SelectTrigger>
+                <SelectValue placeholder="Optional customer" />
+              </SelectTrigger>
+              <SelectContent>
+                {customers.map((item) => (
+                  <SelectItem key={item.id} value={item.id}>
+                    {item.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {customersError && (
+              <p role="alert" className="text-sm">
+                Customers could not be loaded.{" "}
+                <Button variant="link" onClick={() => void reloadCustomers()}>
+                  Retry
+                </Button>
+              </p>
+            )}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid gap-2">
+              <Label>Recipient</Label>
+              <Input value={recipient} onChange={(event) => setRecipient(event.target.value)} />
+            </div>
+            <div className="grid gap-2">
+              <Label>Carrier</Label>
+              <Input value={carrier} onChange={(event) => setCarrier(event.target.value)} />
+            </div>
+          </div>
+          <div className="grid gap-2">
+            <Label>Tracking reference</Label>
+            <Input value={tracking} onChange={(event) => setTracking(event.target.value)} />
+          </div>
+          <div className="grid gap-2">
+            <Label>Released units</Label>
+            <div className="max-h-40 space-y-2 overflow-auto rounded-md border p-3">
+              {unitsPending ? (
+                <p role="status" className="text-sm">
+                  Loading released units…
+                </p>
+              ) : unitsError ? (
+                <p role="alert" className="text-sm">
+                  Released units could not be loaded.{" "}
+                  <Button variant="link" onClick={() => void reloadUnits()}>
+                    Retry
+                  </Button>
+                </p>
+              ) : units.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No packaged, released units are ready to dispatch.
+                </p>
+              ) : (
+                units.map((unit) => (
+                  <label key={unit.id} className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={selected.includes(unit.id)}
+                      onCheckedChange={() => toggle(unit.id)}
+                    />
+                    {unit.serial_number}
+                    <span className="text-muted-foreground">
+                      · {unit.work_order?.work_order_number}
+                    </span>
+                  </label>
+                ))
+              )}
+            </div>
+          </div>
+          <div className="grid gap-2">
+            <Label>Dispatch notes</Label>
+            <Textarea value={notes} onChange={(event) => setNotes(event.target.value)} />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            disabled={
+              !eligibleUnitIds.length ||
+              eligibleUnitIds.length !== selected.length ||
+              unitsError ||
+              unitsPending ||
+              (Boolean(customerId) && !customersReady) ||
+              mutation.isPending
+            }
+            onClick={() => mutation.mutate()}
+          >
+            Create dispatch
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
