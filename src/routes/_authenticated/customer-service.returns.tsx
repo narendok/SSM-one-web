@@ -1,4 +1,31 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PermissionGate } from "@/components/PermissionGate";
 import { Phase9ListPage } from "@/components/phase9/Phase9ListPage";
-export const Route = createFileRoute("/_authenticated/customer-service/returns")({ component: () => <PermissionGate permission="customer_service.view"><Phase9ListPage config={{eyebrow:"Customer service",title:"Customer returns",description:"Track RMA receipt and disposition with linked complaint and warranty evidence.",table:"customer_returns",columns:[{key:"return_code",label:"Return"},{key:"received_date",label:"Received"},{key:"return_reason",label:"Reason"},{key:"status",label:"Status"}],inputs:[{key:"received_date",label:"Received date",type:"date"},{key:"return_reason",label:"Return reason",type:"textarea"},{key:"disposition",label:"Disposition",type:"textarea"},{key:"status",label:"Status",required:true,options:[{value:"EXPECTED",label:"Expected"},{value:"RECEIVED",label:"Received"},{value:"ANALYSIS",label:"Analysis"},{value:"CLOSED",label:"Closed"}]}],createLabel:"Register return"}} /></PermissionGate> });
+export const Route = createFileRoute("/_authenticated/customer-service/returns")({
+  component: () => (
+    <PermissionGate permission="customer_service.view">
+      <Phase9ListPage
+        config={{
+          eyebrow: "Customer service",
+          title: "Customer returns",
+          description:
+            "Track RMA receipt and disposition with linked complaint and warranty evidence.",
+          table: "customer_returns",
+          columns: [
+            { key: "return_code", label: "Return" },
+            { key: "complaint_code", label: "Complaint" },
+            { key: "received_date", label: "Received" },
+            { key: "return_reason", label: "Reason" },
+            { key: "status", label: "Status" },
+          ],
+          inputs: [
+            { key: "complaint_id", label: "Complaint (optional)" },
+            { key: "received_date", label: "Received date", type: "date" },
+            { key: "return_reason", label: "Return reason", type: "textarea" },
+          ],
+          createLabel: "Register return",
+        }}
+      />
+    </PermissionGate>
+  ),
+});

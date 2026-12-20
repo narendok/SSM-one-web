@@ -92,6 +92,20 @@ export function Phase9ListPage({ config }: { config: Phase9Config }) {
             claim.complaint?.complaint_code ?? (claim.complaint_id ? "Unavailable" : null),
         }));
       }
+      if (config.table === "customer_returns") {
+        const { data, error } = await supabase
+          .from("customer_returns")
+          .select(
+            "id,return_code,received_date,return_reason,status,complaint_id,complaint:customer_complaints!customer_returns_complaint_id_fkey(complaint_code)",
+          )
+          .order("created_at", { ascending: false });
+        if (error) throw error;
+        return (data ?? []).map((record): Record<string, unknown> => ({
+          ...record,
+          complaint_code:
+            record.complaint?.complaint_code ?? (record.complaint_id ? "Unavailable" : null),
+        }));
+      }
       const { data, error } = await sb
         .from(config.table)
         .select(["id", ...config.columns.map((column) => column.key)].join(","))
@@ -246,9 +260,11 @@ function CreateDialog({
       return data ?? [];
     },
   });
+  const usesComplaintSource =
+    config.table === "customer_warranty_claims" || config.table === "customer_returns";
   const complaints = useQuery({
     queryKey: ["warranty-complaints", user?.id],
-    enabled: Boolean(open && config.table === "customer_warranty_claims" && user),
+    enabled: Boolean(open && usesComplaintSource && user),
     queryFn: async () => {
       const { data, error } = await supabase
         .from("customer_complaints")
@@ -288,7 +304,7 @@ function CreateDialog({
                 {input.label}
                 {input.required ? " *" : ""}
               </Label>
-              {config.table === "customer_warranty_claims" && input.key === "complaint_id" ? (
+              {usesComplaintSource && input.key === "complaint_id" ? (
                 <>
                   <Select
                     value={values.complaint_id || "none"}

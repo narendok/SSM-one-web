@@ -43,6 +43,18 @@ export const savePhase9Record = createServerFn({ method: "POST" })
       }
       payload = { claim_summary: claim_summary.trim(), complaint_id: complaint_id || null, customer_id: source?.customer_id ?? null, production_unit_id: source?.production_unit_id ?? null };
     }
+    if (data.table === "customer_returns" && !data.id) {
+      const { complaint_id, return_reason, received_date } = payload;
+      let source: { customer_id: string | null; production_unit_id: string | null } | null = null;
+      if (complaint_id) {
+        if (typeof complaint_id !== "string") throw new Error("Select an accessible complaint.");
+        const { data: complaint, error: readError } = await context.supabase.from("customer_complaints")
+          .select("customer_id,production_unit_id").eq("id", complaint_id).maybeSingle();
+        if (readError || !complaint) throw new Error("Select an accessible complaint.");
+        source = complaint;
+      }
+      payload = { complaint_id: complaint_id || null, return_reason, received_date, status: received_date ? "RECEIVED" : "EXPECTED", customer_id: source?.customer_id ?? null, production_unit_id: source?.production_unit_id ?? null };
+    }
     const query = data.id
       ? (supabaseAdmin.from(data.table) as any).update(data.payload).eq("id", data.id)
       : (supabaseAdmin.from(data.table) as any).insert({ ...payload, created_by: context.userId });
