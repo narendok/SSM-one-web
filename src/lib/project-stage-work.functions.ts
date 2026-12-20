@@ -202,3 +202,26 @@ export const assignProjectStagePeople = createServerFn({ method: "POST" })
     if (error || saved !== true) throw new Error("Stage assignments could not be confirmed.");
     return true;
   });
+
+export const listMyProjectLifecycleWork = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data: rows, error } = await (context.supabase as any).rpc(
+      "list_my_project_lifecycle_work",
+    );
+    if (error?.code === "PGRST202" || error?.code === "42883") return [];
+    if (error) throw new Error("Assigned lifecycle work could not be loaded.");
+    return z
+      .array(
+        z.object({
+          project_id: uuid,
+          project_name: z.string(),
+          stage_record_id: uuid,
+          stage_code: z.string(),
+          stage_title: z.string(),
+          stage_status: z.string(),
+          action: z.enum(["OWNER_WORK", "REVIEW", "ACCEPT_HANDOVER"]),
+        }),
+      )
+      .parse(rows);
+  });

@@ -332,4 +332,34 @@ REVOKE ALL ON FUNCTION public.project_stage_assignment_candidates(uuid, uuid),
   public.assign_project_stage_people(uuid, uuid, uuid, uuid, timestamptz) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.project_stage_assignment_candidates(uuid, uuid),
   public.assign_project_stage_people(uuid, uuid, uuid, uuid, timestamptz) TO authenticated;
+CREATE FUNCTION public.list_my_project_lifecycle_work()
+RETURNS TABLE(project_id uuid, project_name text, stage_record_id uuid, stage_code text,
+  stage_title text, stage_status text, action text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  WITH eligible AS (
+    SELECT project.id AS project_id, project.name AS project_name, record.id AS stage_record_id,
+      config.stage_code, config.title AS stage_title, record.status AS stage_status,
+      owner.user_id = auth.uid() AND record.status IN ('NOT_STARTED','IN_PROGRESS','BLOCKED','REDESIGN_REQUIRED') AS my_work,
+      reviewer.user_id = auth.uid() AND record.status = 'IN_REVIEW' AND handover.stage_record_id IS NULL AS my_review,
+      handover.stage_record_id IS NOT NULL AND handover.requested_by <> auth.uid()
+        AND COALESCE(public.has_permission(auth.uid(), 'projects.manage'), false) AS my_handover
+    FROM public.project_process_stage_records record
+    JOIN public.projects project ON project.id = record.project_id AND project.status = 'active'
+    JOIN public.company_process_stages config ON config.id = record.company_process_stage_id
+    LEFT JOIN public.employees owner ON owner.id = record.owner_employee_id AND owner.employment_status = 'ACTIVE'
+    LEFT JOIN public.employees reviewer ON reviewer.id = record.reviewer_employee_id AND reviewer.employment_status = 'ACTIVE'
+    LEFT JOIN public.project_stage_handover_requests handover
+      ON handover.stage_record_id = record.id AND handover.project_id = project.id
+      AND handover.accepted_at IS NULL AND record.status = 'IN_REVIEW'
+    WHERE auth.uid() IS NOT NULL AND public.can_access_department_drive(auth.uid(), project.department_id, project.id)
+  )
+  SELECT eligible.project_id, eligible.project_name, eligible.stage_record_id, eligible.stage_code,
+    eligible.stage_title, eligible.stage_status,
+    CASE WHEN my_handover THEN 'ACCEPT_HANDOVER' WHEN my_review THEN 'REVIEW' ELSE 'OWNER_WORK' END
+  FROM eligible WHERE my_work OR my_review OR my_handover
+  ORDER BY CASE WHEN my_handover THEN 0 WHEN my_review THEN 1 ELSE 2 END,
+    eligible.project_name, eligible.stage_code, eligible.stage_record_id
+$$;
+REVOKE ALL ON FUNCTION public.list_my_project_lifecycle_work() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.list_my_project_lifecycle_work() TO authenticated;
 COMMIT;

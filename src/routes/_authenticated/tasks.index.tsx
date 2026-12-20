@@ -1,3 +1,4 @@
+import { MyLifecycleWork } from "@/components/projects/MyLifecycleWork";
 import { MyFeasibilityReviews } from "@/components/sales/MyFeasibilityReviews";
 import { MyDirectPilotReviews } from "@/components/sales/MyDirectPilotReviews";
 import { useAuth } from "@/hooks/useAuth";
@@ -46,6 +47,7 @@ function TasksPage() {
       </div>
       {user && <MyFeasibilityReviews key={user.id} actorId={user.id} />}
       {user && <MyDirectPilotReviews key={user.id} actorId={user.id} />}
+      {user && <MyLifecycleWork key={user.id} actorId={user.id} />}
       <TaskBoard />
     </div>
   );

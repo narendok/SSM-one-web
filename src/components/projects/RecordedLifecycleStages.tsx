@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { useLocation } from "@tanstack/react-router";
 import { ProjectStageAssignment } from "./ProjectStageAssignment";
 import { PermissionGate } from "@/components/PermissionGate";
 import { ProjectStageHandoverDecision } from "./ProjectStageHandoverDecision";
@@ -67,6 +69,12 @@ export function RecordedLifecycleStages({
       );
     },
   });
+  const hash = useLocation({ select: (location) => location.hash });
+  useEffect(() => {
+    if (stages.isFetchedAfterMount && hash.startsWith("stage-")) {
+      document.getElementById(hash)?.scrollIntoView?.({ block: "start" });
+    }
+  }, [hash, stages.data, stages.isFetchedAfterMount]);
   const visibleIds = (stages.data ?? []).map((stage) => stage.id);
   const dependencies = useQuery({
     queryKey: ["recorded-lifecycle-dependencies", actorId, projectId, visibleIds],
@@ -123,7 +131,11 @@ export function RecordedLifecycleStages({
                   : []),
               ]);
               return (
-                <li key={record.id} className="space-y-2 py-3 text-sm">
+                <li
+                  key={record.id}
+                  id={`stage-${record.id}`}
+                  className="scroll-mt-24 space-y-2 py-3 text-sm"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="font-medium">
                       {record.stage

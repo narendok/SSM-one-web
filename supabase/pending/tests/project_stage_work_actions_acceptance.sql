@@ -1,14 +1,14 @@
 \set ON_ERROR_STOP on
 -- Run only in a disposable local PostgreSQL database.
 \ir client_requirement_intake_local_fixture.sql
-CREATE TABLE public.projects (id uuid PRIMARY KEY, department_id uuid, status text);
+CREATE TABLE public.projects (id uuid PRIMARY KEY, department_id uuid, status text, name text DEFAULT 'Fixture project');
 CREATE TABLE public.project_process_stage_records (
   id uuid PRIMARY KEY, project_id uuid, status text, predecessor_record_id uuid,
   reviewer_employee_id uuid, handover_note text, updated_at timestamptz DEFAULT now()
 );
 ALTER TABLE public.project_process_stage_records ADD COLUMN company_process_stage_id uuid,
   ADD COLUMN evidence_drive_node_id uuid, ADD COLUMN completed_at timestamptz, ADD COLUMN owner_employee_id uuid;
-CREATE TABLE public.company_process_stages (id uuid PRIMARY KEY, requires_gated_handover boolean, owning_department_id uuid, reviewer_department_id uuid);
+CREATE TABLE public.company_process_stages (id uuid PRIMARY KEY, requires_gated_handover boolean, owning_department_id uuid, reviewer_department_id uuid, stage_code text DEFAULT 'HW_02', title text DEFAULT 'Fixture stage');
 ALTER TABLE public.employees ADD COLUMN display_name text;
 CREATE TABLE public.project_team_members(project_id uuid, employee_id uuid);
 CREATE TABLE public.drive_nodes (
@@ -27,7 +27,7 @@ BEGIN NEW.updated_at := clock_timestamp(); RETURN NEW; END;
 $$;
 CREATE TRIGGER stage_timestamp BEFORE UPDATE ON public.project_process_stage_records
   FOR EACH ROW EXECUTE FUNCTION public.fixture_stage_timestamp();
-INSERT INTO public.projects VALUES ('00000000-0000-4000-8000-000000000091', '00000000-0000-4000-8000-000000000060', 'active');
+INSERT INTO public.projects (id, department_id, status) VALUES ('00000000-0000-4000-8000-000000000091', '00000000-0000-4000-8000-000000000060', 'active');
 INSERT INTO public.project_process_stage_records (id, project_id, status, reviewer_employee_id) VALUES
   ('00000000-0000-4000-8000-000000000092', '00000000-0000-4000-8000-000000000091', 'IN_PROGRESS', NULL),
   ('00000000-0000-4000-8000-000000000093', '00000000-0000-4000-8000-000000000091', 'NOT_STARTED', '00000000-0000-4000-8000-000000000061');
@@ -234,3 +234,37 @@ BEGIN
 END;
 $$;
 SELECT 'Stage assignment acceptance passed' AS result;
+
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000050';
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.list_my_project_lifecycle_work()
+    WHERE action = 'OWNER_WORK' AND stage_record_id = '00000000-0000-4000-8000-000000000092'
+  ) OR EXISTS (
+    SELECT 1 FROM public.list_my_project_lifecycle_work() WHERE stage_status = 'HANDED_OVER'
+  ) THEN RAISE EXCEPTION 'Incorrect owner lifecycle queue'; END IF;
+END;
+$$;
+RESET ROLE;
+UPDATE public.project_process_stage_records SET status = 'IN_REVIEW'
+WHERE id = '00000000-0000-4000-8000-000000000092';
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000062';
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.list_my_project_lifecycle_work()
+    WHERE action = 'REVIEW' AND stage_record_id = '00000000-0000-4000-8000-000000000092'
+  ) THEN RAISE EXCEPTION 'Missing assigned stage review in queue'; END IF;
+END;
+$$;
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000001';
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.list_my_project_lifecycle_work()) THEN RAISE EXCEPTION 'Unrelated caller can see lifecycle queue'; END IF;
+END;
+$$;
+RESET ROLE;
+SELECT 'Assigned Lifecycle work queue passed' AS result;

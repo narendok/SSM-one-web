@@ -134,3 +134,7 @@ An assigned reviewer can request gated handover with a specific project evidence
 ### Assigning project stage owners and reviewers
 
 Project managers can assign a distinct owner and reviewer from active project team members for an editable stage. Candidate discovery and the transactional assignment both apply the stage definition's configured departments. The review state is protected from reassignments. Disposable PostgreSQL rejected an out-of-department reviewer and verified the eligible assignment and audit record. Seven related Lifecycle tests and the local build passed. Hosted SQL activation and signed-in verification remain pending.
+
+### Personal Lifecycle work in Tasks
+
+Tasks lists active stage ownership, assigned stage reviews, and pending gated handovers the caller may accept. The scoped read excludes unrelated projects and terminal work. Each row links to its project Lifecycle tab and the exact recorded stage. Disposable PostgreSQL verified owner and reviewer visibility and unrelated caller denial. Seven related Lifecycle tests and the local build passed. Hosted activation and signed-in navigation verification remain pending.
