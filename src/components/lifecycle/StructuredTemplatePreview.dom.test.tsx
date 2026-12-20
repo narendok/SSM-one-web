@@ -498,8 +498,7 @@ describe("StructuredTemplatePreview mounted local interactions", () => {
     renderPreview();
     const scope = await screen.findByLabelText("Scope statement");
     const exact = '  Exact local <img src=x onerror="alert(1)">\nkept.  ';
-    await user.clear(scope);
-    await user.type(scope, exact);
+    fireEvent.change(scope, { target: { value: exact } });
     expect(
       (screen.getByRole("button", { name: "Refresh source" }) as HTMLButtonElement).disabled,
     ).toBe(false);
@@ -529,16 +528,13 @@ describe("StructuredTemplatePreview mounted local interactions", () => {
 
     expect(await screen.findByText("LOADING — authorized source request in progress")).toBeTruthy();
     const scope = screen.getByLabelText("Scope statement");
-    await user.clear(scope);
-    await user.type(scope, "Keep late SOR edit.");
+    fireEvent.change(scope, { target: { value: "Keep late SOR edit." } });
     await user.click(screen.getByRole("tab", { name: "Contract Review" }));
     const decision = screen.getByLabelText("Local decision note");
-    await user.clear(decision);
-    await user.type(decision, "Keep late Contract Review edit.");
+    fireEvent.change(decision, { target: { value: "Keep late Contract Review edit." } });
     await user.click(screen.getByRole("tab", { name: "Product Requirements Specification" }));
     const power = screen.getByLabelText("Power requirement");
-    await user.clear(power);
-    await user.type(power, "Keep late PRS edit.");
+    fireEvent.change(power, { target: { value: "Keep late PRS edit." } });
 
     resolveSource(source);
     expect(await screen.findByText("version-id")).toBeTruthy();
@@ -568,16 +564,13 @@ describe("StructuredTemplatePreview mounted local interactions", () => {
     );
 
     const scope = await screen.findByLabelText("Scope statement");
-    await user.clear(scope);
-    await user.type(scope, "Keep SOR while returning.");
+    fireEvent.change(scope, { target: { value: "Keep SOR while returning." } });
     await user.click(screen.getByRole("tab", { name: "Contract Review" }));
     const note = screen.getByLabelText("Local decision note");
-    await user.clear(note);
-    await user.type(note, "Keep review while returning.");
+    fireEvent.change(note, { target: { value: "Keep review while returning." } });
     await user.click(screen.getByRole("tab", { name: "Product Requirements Specification" }));
     const power = screen.getByLabelText("Power requirement");
-    await user.clear(power);
-    await user.type(power, "Keep PRS while returning.");
+    fireEvent.change(power, { target: { value: "Keep PRS while returning." } });
 
     await user.click(screen.getByRole("button", { name: "Back to proposal" }));
     expect(screen.getByText("Proposal overview")).toBeTruthy();
@@ -608,8 +601,7 @@ describe("StructuredTemplatePreview mounted local interactions", () => {
     );
 
     const scope = await screen.findByLabelText("Scope statement");
-    await user.clear(scope);
-    await user.type(scope, "Only the first proposal may show this.");
+    fireEvent.change(scope, { target: { value: "Only the first proposal may show this." } });
     await user.click(screen.getByRole("button", { name: "Back to proposal" }));
     await user.click(screen.getByRole("button", { name: "Open other proposal" }));
     expect(((await screen.findByLabelText("Scope statement")) as HTMLTextAreaElement).value).toBe(
