@@ -8,6 +8,11 @@ CREATE TABLE public.project_process_stage_records (
 );
 ALTER TABLE public.project_process_stage_records ADD COLUMN company_process_stage_id uuid,
   ADD COLUMN evidence_drive_node_id uuid, ADD COLUMN completed_at timestamptz, ADD COLUMN owner_employee_id uuid;
+ALTER TABLE public.project_process_stage_records ADD COLUMN linked_task_id uuid,
+  ADD COLUMN lifecycle_template_id uuid, ADD COLUMN lifecycle_template_version integer,
+  ADD COLUMN lifecycle_template_stage_id uuid;
+CREATE TYPE public.task_status AS ENUM ('todo', 'in_progress', 'in_review', 'blocked', 'done');
+CREATE TABLE public.project_tasks (id uuid PRIMARY KEY, project_id uuid, lifecycle_source_key text, status public.task_status);
 CREATE TABLE public.company_process_stages (id uuid PRIMARY KEY, requires_gated_handover boolean, owning_department_id uuid, reviewer_department_id uuid, stage_code text DEFAULT 'HW_02', title text DEFAULT 'Fixture stage');
 ALTER TABLE public.employees ADD COLUMN display_name text;
 CREATE TABLE public.project_team_members(project_id uuid, employee_id uuid);
@@ -32,7 +37,23 @@ INSERT INTO public.project_process_stage_records (id, project_id, status, review
   ('00000000-0000-4000-8000-000000000092', '00000000-0000-4000-8000-000000000091', 'IN_PROGRESS', NULL),
   ('00000000-0000-4000-8000-000000000093', '00000000-0000-4000-8000-000000000091', 'NOT_STARTED', '00000000-0000-4000-8000-000000000061');
 INSERT INTO public.project_stage_dependencies VALUES ('00000000-0000-4000-8000-000000000093','00000000-0000-4000-8000-000000000092');
+INSERT INTO public.project_tasks VALUES
+  ('00000000-0000-4000-8000-000000000097', '00000000-0000-4000-8000-000000000091', 'lifecycle:00000000-0000-4000-8000-000000000098:1:00000000-0000-4000-8000-000000000099', 'todo'),
+  ('00000000-0000-4000-8000-000000000100', '00000000-0000-4000-8000-000000000091', NULL, 'todo');
+UPDATE public.project_process_stage_records
+SET linked_task_id = CASE WHEN status = 'NOT_STARTED' THEN '00000000-0000-4000-8000-000000000097'::uuid ELSE '00000000-0000-4000-8000-000000000100'::uuid END,
+  lifecycle_template_id = '00000000-0000-4000-8000-000000000098', lifecycle_template_version = 1,
+  lifecycle_template_stage_id = '00000000-0000-4000-8000-000000000099';
 \ir ../20261024_project_stage_work_actions.sql
+CREATE FUNCTION pg_temp.assert_generated_task_status(expected public.task_status)
+RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  IF (SELECT status FROM public.project_tasks WHERE id = '00000000-0000-4000-8000-000000000097') IS DISTINCT FROM expected
+    OR (SELECT status FROM public.project_tasks WHERE id = '00000000-0000-4000-8000-000000000100') IS DISTINCT FROM 'todo'::public.task_status THEN
+    RAISE EXCEPTION 'Generated task status must be % and manual task must stay unchanged', expected;
+  END IF;
+END;
+$$;
 SELECT updated_at AS before_start FROM public.project_process_stage_records WHERE id = '00000000-0000-4000-8000-000000000093' \gset
 SET test.stage_before = :'before_start';
 CREATE FUNCTION pg_temp.advance(action text, updated_at timestamptz, note text DEFAULT NULL)
@@ -52,6 +73,7 @@ END;
 $$;
 RESET ROLE;
 UPDATE public.project_process_stage_records SET status = 'COMPLETE' WHERE id = '00000000-0000-4000-8000-000000000092';
+SELECT pg_temp.assert_generated_task_status('todo');
 SET ROLE authenticated;
 SELECT pg_temp.advance('START', current_setting('test.stage_before')::timestamptz);
 SELECT pg_temp.advance('START', current_setting('test.stage_before')::timestamptz);
@@ -64,6 +86,7 @@ EXCEPTION WHEN raise_exception THEN
 END;
 $$;
 RESET ROLE;
+SELECT pg_temp.assert_generated_task_status('in_progress');
 SELECT updated_at AS before_submit FROM public.project_process_stage_records WHERE id = '00000000-0000-4000-8000-000000000093' \gset
 SET ROLE authenticated;
 SELECT pg_temp.advance('SUBMIT_REVIEW', :'before_submit', 'Scope evidence attached.');
@@ -76,6 +99,7 @@ BEGIN
   THEN RAISE EXCEPTION 'Stage status and audit did not persist exactly once'; END IF;
 END;
 $$;
+SELECT pg_temp.assert_generated_task_status('in_review');
 SELECT 'Stage work actions passed' AS result;
 
 INSERT INTO public.company_process_stages (id, requires_gated_handover) VALUES ('00000000-0000-4000-8000-000000000094', true);
@@ -129,11 +153,13 @@ BEGIN
   ) THEN RAISE EXCEPTION 'Completion and exact evidence revision did not persist'; END IF;
 END;
 $$;
+SELECT pg_temp.assert_generated_task_status('done');
 SELECT 'Stage reviewer decision passed' AS result;
 
 UPDATE public.company_process_stages SET requires_gated_handover = true;
 UPDATE public.project_process_stage_records SET status = 'IN_REVIEW'
 WHERE id = '00000000-0000-4000-8000-000000000093';
+UPDATE public.project_tasks SET status = 'in_review' WHERE id = '00000000-0000-4000-8000-000000000097';
 SELECT updated_at AS before_handover FROM public.project_process_stage_records
 WHERE id = '00000000-0000-4000-8000-000000000093' \gset
 ALTER FUNCTION public.has_permission(uuid,text) RENAME TO stage_fixture_permission;
@@ -164,6 +190,7 @@ EXCEPTION WHEN raise_exception THEN
 END;
 $$;
 RESET ROLE;
+SELECT pg_temp.assert_generated_task_status('in_review');
 UPDATE public.drive_nodes SET current_version = 3;
 SET ROLE authenticated;
 SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000050';
@@ -192,6 +219,7 @@ BEGIN
   THEN RAISE EXCEPTION 'Gated handover did not record exactly one acceptance'; END IF;
 END;
 $$;
+SELECT pg_temp.assert_generated_task_status('done');
 SELECT 'Gated handover acceptance passed' AS result;
 
 UPDATE public.project_process_stage_records SET status = 'NOT_STARTED', reviewer_employee_id = NULL,

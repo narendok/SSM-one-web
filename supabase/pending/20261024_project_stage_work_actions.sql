@@ -1,5 +1,32 @@
 -- Pending lifecycle action. Completion and gated handover use separate review controls.
 BEGIN;
+CREATE FUNCTION public.sync_lifecycle_task_status(
+  p_record public.project_process_stage_records, p_stage_status text
+) RETURNS void LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE
+  v_task_status public.task_status;
+BEGIN
+  v_task_status := CASE p_stage_status
+    WHEN 'IN_PROGRESS' THEN 'in_progress'::public.task_status
+    WHEN 'IN_REVIEW' THEN 'in_review'::public.task_status
+    WHEN 'COMPLETE' THEN 'done'::public.task_status
+    WHEN 'HANDED_OVER' THEN 'done'::public.task_status
+  END;
+  IF v_task_status IS NOT NULL AND p_record.linked_task_id IS NOT NULL
+    AND p_record.lifecycle_template_id IS NOT NULL AND p_record.lifecycle_template_version IS NOT NULL
+    AND p_record.lifecycle_template_stage_id IS NOT NULL THEN
+    UPDATE public.project_tasks task
+    SET status = v_task_status
+    WHERE task.id = p_record.linked_task_id AND task.project_id = p_record.project_id
+      AND task.lifecycle_source_key = concat('lifecycle:', p_record.lifecycle_template_id, ':',
+        p_record.lifecycle_template_version, ':', p_record.lifecycle_template_stage_id)
+      AND task.status IS DISTINCT FROM v_task_status;
+  END IF;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.sync_lifecycle_task_status(public.project_process_stage_records, text)
+  FROM PUBLIC, anon, authenticated;
+
 CREATE FUNCTION public.advance_project_stage_work(
   p_project uuid, p_record uuid, p_action text, p_expected_updated_at timestamptz, p_note text
 ) RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -54,6 +81,7 @@ BEGIN
   UPDATE public.project_process_stage_records
   SET status = v_target, handover_note = CASE WHEN p_action = 'SUBMIT_REVIEW' THEN btrim(p_note) ELSE handover_note END
   WHERE id = v_record.id;
+  PERFORM public.sync_lifecycle_task_status(v_record, v_target);
   INSERT INTO public.activity_log (actor_user_id, module_key, entity_type, entity_id, action, summary, after_data)
   VALUES (
     v_actor, 'projects', 'project_process_stage', v_record.id, lower(p_action),
@@ -161,6 +189,7 @@ BEGIN
     evidence_drive_node_id = CASE WHEN v_target = 'COMPLETE' THEN v_evidence.id ELSE NULL END,
     completed_at = CASE WHEN v_target = 'COMPLETE' THEN clock_timestamp() ELSE NULL END
   WHERE id = v_record.id;
+  PERFORM public.sync_lifecycle_task_status(v_record, v_target);
 
   INSERT INTO public.activity_log (actor_user_id, module_key, entity_type, entity_id, action, summary, after_data)
   VALUES (
@@ -241,6 +270,7 @@ BEGIN
       jsonb_build_object('request', to_jsonb(v_handover), 'decision_note', btrim(p_note)));
     DELETE FROM public.project_stage_handover_requests WHERE stage_record_id = p_record;
     UPDATE public.project_process_stage_records SET status = 'IN_PROGRESS' WHERE id = p_record;
+    PERFORM public.sync_lifecycle_task_status(v_record, 'IN_PROGRESS');
     RETURN true;
   END IF;
   PERFORM 1 FROM public.drive_nodes node
@@ -255,6 +285,7 @@ BEGIN
   WHERE stage_record_id = p_record;
   UPDATE public.project_process_stage_records SET status = 'HANDED_OVER',
     evidence_drive_node_id = v_handover.evidence_node_id, completed_at = v_now WHERE id = p_record;
+  PERFORM public.sync_lifecycle_task_status(v_record, 'HANDED_OVER');
   INSERT INTO public.activity_log (actor_user_id, module_key, entity_type, entity_id, action, summary, after_data)
   VALUES (v_actor, 'projects', 'project_process_stage', p_record, 'handover_accepted',
     'Accepted the gated stage handover.',
