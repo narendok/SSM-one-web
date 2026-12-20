@@ -3,13 +3,14 @@
 \ir client_requirement_intake_local_fixture.sql
 CREATE TABLE public.production_units (id uuid PRIMARY KEY);
 CREATE TABLE public.customer_returns (id uuid PRIMARY KEY, status text, production_unit_id uuid, received_date date);
+GRANT SELECT ON public.customer_returns TO authenticated;
 CREATE TABLE public.production_unit_tests (
   id uuid PRIMARY KEY, production_unit_id uuid, test_type text, result text,
   tested_at timestamptz, created_at timestamptz DEFAULT now(), approved_at timestamptz, approved_by uuid
 );
 ALTER FUNCTION public.has_permission(uuid, text) RENAME TO fixture_shipment_previous_permission;
 CREATE FUNCTION public.has_permission(actor uuid, permission text) RETURNS boolean LANGUAGE sql AS $$
-  SELECT actor = '00000000-0000-4000-8000-000000000062' AND permission IN ('customer_service.edit', 'production.approve')
+  SELECT actor = '00000000-0000-4000-8000-000000000062' AND permission IN ('customer_service.edit', 'production.approve', 'customer_service.view')
 $$;
 INSERT INTO public.production_units VALUES ('00000000-0000-4000-8000-000000000091');
 INSERT INTO public.customer_returns VALUES ('00000000-0000-4000-8000-000000000090', 'ANALYSIS',
@@ -49,6 +50,19 @@ WHERE id = '00000000-0000-4000-8000-000000000093';
 SET ROLE authenticated;
 SELECT pg_temp.ship();
 SELECT pg_temp.ship();
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.customer_return_shipments WHERE tracking_reference = 'Tracking fixture')
+  THEN RAISE EXCEPTION 'Authorized Service shipment readback failed'; END IF;
+END;
+$$;
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000050';
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.customer_return_shipments)
+  THEN RAISE EXCEPTION 'Shipment history was visible without Service permission'; END IF;
+END;
+$$;
 RESET ROLE;
 DO $$
 BEGIN

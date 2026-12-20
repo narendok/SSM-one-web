@@ -13,6 +13,7 @@ const mock = vi.hoisted(() => ({
   serializedReturn: false,
   eolScope: vi.fn(),
   ship: vi.fn(),
+  readShipment: vi.fn(),
   eolApproved: false,
   save: vi.fn(),
 }));
@@ -29,6 +30,7 @@ vi.mock("@/lib/phase9.functions", () => ({
   }),
   recordWarrantyEligibility: mock.decide,
   recordCustomerReturnShipment: mock.ship,
+  readCustomerReturnShipment: mock.readShipment,
   savePhase9Record: mock.save,
 }));
 vi.mock("@/integrations/supabase/client", () => ({
@@ -106,6 +108,7 @@ afterEach(() => {
   mock.eolScope.mockClear();
   mock.eolApproved = false;
   mock.ship.mockReset();
+  mock.readShipment.mockReset().mockResolvedValue(null);
   mock.decide.mockReset();
 });
 
@@ -251,7 +254,10 @@ it("submits the approved EOL test and tracking for a repaired shipment", async (
   returnFixture.status = "ANALYSIS";
   mock.serializedReturn = true;
   mock.eolApproved = true;
-  mock.ship.mockResolvedValue({ id: "return" });
+  mock.ship.mockImplementation(async () => {
+    mock.readShipment.mockResolvedValue({ tracking_reference: "RMA-TRACK", shipped_at: "2026-09-28T12:00:00Z", repair_completed_at: "2026-09-26T12:00:00Z" });
+    return { id: "return" };
+  });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -268,4 +274,6 @@ it("submits the approved EOL test and tracking for a repaired shipment", async (
     returnId: "return", eolTestId: "approved-test",
     repairCompletedAt: new Date("2026-09-26T12:00").toISOString(), tracking: "RMA-TRACK",
   } }));
+  expect(await screen.findByText("2026-09-28")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Record return shipment" })).toBeNull();
 });

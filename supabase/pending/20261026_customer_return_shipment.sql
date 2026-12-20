@@ -12,6 +12,13 @@ CREATE TABLE public.customer_return_shipments (
 ALTER TABLE public.customer_return_shipments ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.customer_return_shipments FROM PUBLIC, anon, authenticated;
 
+GRANT SELECT ON public.customer_return_shipments TO authenticated;
+CREATE POLICY customer_return_shipments_service_read ON public.customer_return_shipments
+FOR SELECT TO authenticated USING (
+  public.has_permission(auth.uid(), 'customer_service.view')
+  AND EXISTS (SELECT 1 FROM public.customer_returns r WHERE r.id = return_id)
+);
+
 CREATE FUNCTION public.record_customer_return_shipment(
   p_return uuid, p_eol_test uuid, p_repair_completed_at timestamptz, p_tracking text
 ) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$

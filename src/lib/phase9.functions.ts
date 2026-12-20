@@ -280,3 +280,24 @@ export const recordCustomerReturnShipment = createServerFn({ method: "POST" })
     if (error || !id) throw new Error(error?.message ?? "Shipment recording could not be confirmed.");
     return { id };
   });
+
+export const readCustomerReturnShipment = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data) => z.object({ returnId: z.string().uuid() }).parse(data))
+  .handler(async ({ data, context }) => {
+    type Shipment = { tracking_reference: string; shipped_at: string; repair_completed_at: string };
+    // The pending table grants read access through the existing Service and return scope.
+    const client = context.supabase as unknown as {
+      from(name: "customer_return_shipments"): {
+        select(columns: string): { eq(column: string, value: string): {
+          maybeSingle(): PromiseLike<{ data: Shipment | null; error: { message: string } | null }>;
+        } };
+      };
+    };
+    const { data: shipment, error } = await client.from("customer_return_shipments")
+      .select("tracking_reference,shipped_at,repair_completed_at")
+      .eq("return_id", data.returnId)
+      .maybeSingle();
+    if (error) throw new Error("Return shipment history is unavailable in this environment.");
+    return shipment;
+  });

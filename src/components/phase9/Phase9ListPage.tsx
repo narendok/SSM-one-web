@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   advanceCustomerReturn,
   recordCustomerReturnShipment,
+  readCustomerReturnShipment,
   recordWarrantyEligibility,
   savePhase9Record,
 } from "@/lib/phase9.functions";
@@ -203,7 +204,7 @@ export function Phase9ListPage({
                         </details>
                       )}
                       <PermissionGate permission="customer_service.edit">
-                        {["EXPECTED", "RECEIVED", "ANALYSIS"].includes(String(record.status)) && (
+                        {(["EXPECTED", "RECEIVED", "ANALYSIS"].includes(String(record.status)) || (record.status === "CLOSED" && Boolean(record.production_unit_id))) && (
                           <Button
                             size="sm"
                             variant="outline"
@@ -218,7 +219,7 @@ export function Phase9ListPage({
                               })
                             }
                           >
-                            Update return
+                            {record.status === "CLOSED" ? "View return shipment" : "Update return"}
                           </Button>
                         )}
                       </PermissionGate>
@@ -703,9 +704,15 @@ function ReturnProgressDialog({
   const [disposition, setDisposition] = useState("");
   const receiving = record.status === "EXPECTED";
   const closing = record.status === "ANALYSIS";
-  const label = receiving ? "Record receipt" : closing ? "Close return" : "Start analysis";
+  const closed = record.status === "CLOSED";
+  const label = closed ? "Return shipment" : receiving ? "Record receipt" : closing ? "Close return" : "Start analysis";
   const { user } = useAuth();
-  const showRetest = closing && Boolean(record.unitId && record.receivedDate && user);
+  const showRetest = (closing || closed) && Boolean(record.unitId && record.receivedDate && user);
+  const shipmentRecord = useQuery({
+    queryKey: ["return-shipment", user?.id, record.id],
+    enabled: showRetest,
+    queryFn: () => readCustomerReturnShipment({ data: { returnId: record.id } }),
+  });
   const retest = useQuery({
     queryKey: ["return-eol-evidence", user?.id, record.id, record.unitId, record.receivedDate],
     enabled: showRetest,
@@ -740,8 +747,8 @@ function ReturnProgressDialog({
     },
     onSuccess: () => {
       toast.success("Return shipment recorded");
+      void shipmentRecord.refetch();
       onSaved();
-      onClose();
     },
   });
   const mutation = useMutation({
@@ -807,7 +814,20 @@ function ReturnProgressDialog({
                 retest.data.approved_at ? "Approval recorded" : "Approval pending"
               }</p>
             ) : <p>No accessible EOL test recorded since receipt.</p>)}
-            <PermissionGate permission="production.approve">
+            {shipmentRecord.isPending && <p>Loading return shipment…</p>}
+            {shipmentRecord.isError && (
+              <p role="alert">Return shipment history is unavailable.
+                <Button variant="link" onClick={() => void shipmentRecord.refetch()}>Retry</Button>
+              </p>
+            )}
+            {shipmentRecord.data && (
+              <dl className="mt-3 grid grid-cols-2 gap-1">
+                <dt>Tracking reference</dt><dd>{shipmentRecord.data.tracking_reference}</dd>
+                <dt>Shipped date (UTC)</dt><dd>{shipmentRecord.data.shipped_at.slice(0, 10)}</dd>
+                <dt>Repair completed (UTC)</dt><dd>{shipmentRecord.data.repair_completed_at.slice(0, 16).replace("T", " ")}</dd>
+              </dl>
+            )}
+            {shipmentRecord.isSuccess && !shipmentRecord.data && <PermissionGate permission="production.approve">
               <div className="mt-3 space-y-2">
                 <Label htmlFor="return-repair-completed">Repair completed (local time)</Label>
                 <Input id="return-repair-completed" type="datetime-local" value={repairCompleted}
@@ -822,7 +842,7 @@ function ReturnProgressDialog({
                   Record return shipment
                 </Button>
               </div>
-            </PermissionGate>
+            </PermissionGate>}
           </section>
         )}
         {closing && (
@@ -838,16 +858,16 @@ function ReturnProgressDialog({
         )}
         <DialogFooter>
           <Button variant="outline" disabled={mutation.isPending || shipment.isPending} onClick={onClose}>
-            Cancel
+            {closed ? "Done" : "Cancel"}
           </Button>
-          <Button
+          {!closed && <Button
             disabled={
               mutation.isPending || shipment.isPending || (receiving && (!receivedDate || (record.requiresSerial && !receivedSerial.trim()))) || (closing && !disposition.trim())
             }
             onClick={() => mutation.mutate()}
           >
             {label}
-          </Button>
+          </Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
