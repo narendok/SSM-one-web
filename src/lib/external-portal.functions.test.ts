@@ -98,3 +98,39 @@ it.each([
   })).rejects.toThrow("verified email address");
   expect(update).not.toHaveBeenCalled();
 });
+
+it("links the verified recipient and stamps invitation acceptance", async () => {
+  const bindUnassigned = vi.fn();
+  const stamp = vi.fn().mockResolvedValue({ error: null });
+  const contactUpdate = vi.fn();
+  adminFrom.mockImplementation((table: string) => {
+    const access = table === "external_portal_access";
+    const data = access
+      ? { id: "access", external_contact_id: "contact", is_active: true }
+      : { email: "Client@example.test", user_id: null };
+    const read = { select: () => read, eq: () => read, maybeSingle: async () => ({ data, error: null }) };
+    const update = {
+      eq: vi.fn().mockReturnThis(),
+      is: bindUnassigned,
+      select: vi.fn().mockReturnThis(),
+      maybeSingle: async () => ({ data: { id: "contact" }, error: null }),
+    };
+    bindUnassigned.mockReturnValue(update);
+    contactUpdate.mockReturnValue(update);
+    return { ...read, update: access ? () => ({ eq: stamp }) : contactUpdate };
+  });
+  const accept = acceptExternalInvitation as unknown as (input: unknown) => Promise<unknown>;
+  await expect(accept({
+    data: { token: "invitation" },
+    context: {
+      userId: "account",
+      supabase: { auth: { getUser: async () => ({
+        data: { user: { id: "account", email: "client@example.test", email_confirmed_at: "2026-10-17" } },
+        error: null,
+      }) } },
+    },
+  })).resolves.toEqual({ ok: true });
+  expect(bindUnassigned).toHaveBeenCalledWith("user_id", null);
+  expect(contactUpdate).toHaveBeenCalledWith(expect.objectContaining({ user_id: "account", portal_enabled: true }));
+  expect(stamp).toHaveBeenCalledWith("id", "access");
+});
