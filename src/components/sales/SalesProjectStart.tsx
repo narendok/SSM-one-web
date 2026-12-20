@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
   readSalesProjectStartEligibility,
+  readSalesDirectPilotReadiness,
   startSalesResearchProject,
 } from "@/lib/sales-project-start.functions";
 
@@ -18,9 +19,12 @@ export function SalesProjectStart({
   departments: Array<{ id: string; name: string }>;
 }) {
   const read = useServerFn(readSalesProjectStartEligibility);
+  const readPilot = useServerFn(readSalesDirectPilotReadiness);
   const start = useServerFn(startSalesResearchProject);
   const client = useQueryClient();
   const [departmentId, setDepartmentId] = useState("");
+  const [decision, setDecision] = useState<"RESEARCH_POC" | "DIRECT_PILOT">("RESEARCH_POC");
+  const label = decision === "DIRECT_PILOT" ? "Direct Pilot" : "Research/POC";
   const [notes, setNotes] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const requestKey = useRef<string | null>(null);
@@ -31,10 +35,17 @@ export function SalesProjectStart({
     staleTime: 0,
     refetchOnMount: "always",
   });
+  const pilot = useQuery({
+    queryKey: ["sales-direct-pilot", actorId, baseline.id],
+    queryFn: () => readPilot({ data: { baselineId: baseline.id } }),
+    enabled: eligibility.data === true,
+    retry: false,
+  });
   const submission = useMutation({
     mutationFn: (data: {
       baselineId: string;
       departmentId: string;
+      decision: "RESEARCH_POC" | "DIRECT_PILOT";
       notes: string;
       requestKey: string;
     }) => start({ data }),
@@ -46,18 +57,21 @@ export function SalesProjectStart({
     },
   });
 
-  if (submission.isSuccess) return <p role="status">Research/POC project started.</p>;
+  if (submission.isSuccess) return <p role="status">{label} project started.</p>;
   if (eligibility.isError)
     return <p role="alert">Project start eligibility could not be verified.</p>;
   if (!eligibility.isFetchedAfterMount || !eligibility.data) return null;
 
   const valid =
-    confirmed && notes.trim().length >= 3 && departments.some(({ id }) => id === departmentId);
+    confirmed &&
+    (decision === "RESEARCH_POC" || pilot.data === true) &&
+    notes.trim().length >= 3 &&
+    departments.some(({ id }) => id === departmentId);
 
   return (
     <form
       className="space-y-3 rounded-md border p-3"
-      aria-label="Start Research/POC"
+      aria-label={`Start ${label}`}
       onSubmit={(event) => {
         event.preventDefault();
         if (!valid || submission.isPending) return;
@@ -65,13 +79,31 @@ export function SalesProjectStart({
         submission.mutate({
           baselineId: baseline.id,
           departmentId,
+          decision,
           notes,
           requestKey: requestKey.current,
         });
       }}
     >
-      <h3 className="font-medium">Start Research/POC</h3>
+      <h3 className="font-medium">{`Start ${label}`}</h3>
       <p className="text-sm">Approved baseline {baseline.baseline_number}</p>
+      {pilot.data && (
+        <label className="grid gap-1 text-sm">
+          Start path
+          <select
+            className="h-9 rounded border bg-background px-2"
+            value={decision}
+            disabled={Boolean(requestKey.current)}
+            onChange={(event) => {
+              setDecision(event.target.value === "DIRECT_PILOT" ? "DIRECT_PILOT" : "RESEARCH_POC");
+              setConfirmed(false);
+            }}
+          >
+            <option value="RESEARCH_POC">Research/POC</option>
+            <option value="DIRECT_PILOT">Direct Pilot</option>
+          </select>
+        </label>
+      )}
       <label className="grid gap-1 text-sm">
         Owning department
         <select
@@ -89,7 +121,7 @@ export function SalesProjectStart({
         </select>
       </label>
       <label className="grid gap-1 text-sm">
-        Research/POC decision notes
+        {label} decision notes
         <Textarea
           value={notes}
           maxLength={4000}

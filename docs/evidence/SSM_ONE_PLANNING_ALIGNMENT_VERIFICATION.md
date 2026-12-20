@@ -72,3 +72,7 @@ The opportunity overview offers Research/POC start when the pending eligibility 
 ### Baseline lock in Sales Customer Inputs
 
 The Sales opportunity shows signed requirements pinned to the displayed Master Specification revision. Locking requires explicit confirmation, passes both requirement and specification revisions to the protected transaction, preserves the request key on retry, and reports the recorded baseline state. The local PostgreSQL chain rejected a wrong displayed revision and duplicate lock and continued from the correct lock to Research/POC start. The focused run passed 42 tests with two skipped and the local build passed. Pending SQL and hosted signed-in acceptance still gate activation.
+
+### Direct Pilot decision and Project Start
+
+The pending package records a Pilot justification and evidence reference from every applicable active technical reviewer assigned to the locked baseline. The Project Start transaction rechecks the source and review assignments and retains the Pilot evidence in the start audit. Sales sees Direct Pilot only when backend readiness is confirmed. Local PostgreSQL passed both start paths, missing evidence denial, and denial when Sales tried to record the technical decision. Five focused application tests and the local build passed. The reviewer entry screen, deployment, and hosted signed-in acceptance remain pending.

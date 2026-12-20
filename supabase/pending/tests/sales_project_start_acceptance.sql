@@ -63,12 +63,6 @@ $$;
 SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000050';
 DO $$
 BEGIN
-  BEGIN
-    PERFORM pg_temp.start_project('DIRECT_PILOT');
-    RAISE EXCEPTION 'Pilot started without the applicable prerequisite decision' USING ERRCODE = '22023';
-  EXCEPTION WHEN raise_exception THEN
-    IF SQLERRM <> 'A baseline, owning department and explicit Research/POC decision are required' THEN RAISE; END IF;
-  END;
   PERFORM pg_temp.start_project();
   RAISE EXCEPTION 'Stale baseline started a project' USING ERRCODE = '22023';
 EXCEPTION WHEN raise_exception THEN
@@ -107,12 +101,45 @@ END;
 $$;
 
 SET ROLE authenticated;
-SET test.no_drive_root = 'no';
-SELECT pg_temp.start_project() AS project_id \gset
-SET test.project_id = :'project_id';
 DO $$
 BEGIN
-  IF pg_temp.start_project() IS DISTINCT FROM current_setting('test.project_id')::uuid THEN
+  IF public.read_sales_direct_pilot_readiness(current_setting('test.baseline_id')::uuid) THEN
+    RAISE EXCEPTION 'Pilot showed as ready before review';
+  END IF;
+  BEGIN
+    PERFORM pg_temp.start_project('DIRECT_PILOT');
+    RAISE EXCEPTION 'Pilot started without reviewer evidence' USING ERRCODE = '22023';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'Direct Pilot requires a recorded decision and evidence from every applicable reviewer' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM public.record_sales_direct_pilot_review(current_setting('test.baseline_id')::uuid,
+      '00000000-0000-4000-8000-000000000060', 'TEST-01', 'Reuse verified prior hardware design.');
+    RAISE EXCEPTION 'Sales could impersonate technical reviewer' USING ERRCODE = '22023';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'An assigned baseline reviewer is required' THEN RAISE; END IF;
+  END;
+END;
+$$;
+
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000062';
+SELECT public.record_sales_direct_pilot_review(current_setting('test.baseline_id')::uuid,
+  '00000000-0000-4000-8000-000000000060', 'TEST-01', 'Reuse verified prior hardware design.');
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000050';
+DO $$
+BEGIN
+  IF NOT public.read_sales_direct_pilot_readiness(current_setting('test.baseline_id')::uuid) THEN
+    RAISE EXCEPTION 'Eligible Pilot did not become ready after exact reviewer evidence';
+  END IF;
+END;
+$$;
+SET test.no_drive_root = 'no';
+SELECT pg_temp.start_project(:'start_decision') AS project_id \gset
+SET test.project_id = :'project_id';
+SET test.start_decision = :'start_decision';
+DO $$
+BEGIN
+  IF pg_temp.start_project(current_setting('test.start_decision')) IS DISTINCT FROM current_setting('test.project_id')::uuid THEN
     RAISE EXCEPTION 'Exact retry did not return the original project';
   END IF;
   PERFORM pg_temp.start_project('RESEARCH_POC', '00000000-0000-4000-8000-000000000092');
@@ -133,7 +160,8 @@ BEGIN
     JOIN public.activity_log audit ON audit.entity_id = project.id AND audit.action = 'started'
     WHERE project.id = current_setting('test.project_id')::uuid
       AND baseline.status = 'project_initiated' AND handover.status = 'completed'
-      AND receipt.decision = 'RESEARCH_POC' AND audit.after_data->>'decision' = receipt.decision
+      AND receipt.decision = current_setting('test.start_decision') AND audit.after_data->>'decision' = receipt.decision
+      AND (receipt.decision <> 'DIRECT_PILOT' OR audit.after_data #>> '{pilot_reviews,0,evidence_reference}' = 'TEST-01')
   ) OR (SELECT count(*) FROM public.projects) <> 1 OR (SELECT count(*) FROM public.fixture_drive_roots) <> 1
   THEN RAISE EXCEPTION 'Project, handover, root, baseline, receipt and audit did not commit together'; END IF;
 END;

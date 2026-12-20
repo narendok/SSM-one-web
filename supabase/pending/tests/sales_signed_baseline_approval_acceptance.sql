@@ -27,10 +27,10 @@ UPDATE public.master_specifications SET current_version = 1;
 UPDATE public.customer_requirement_revisions
 SET requirement_data = jsonb_set(requirement_data, '{source,applicable_workstreams}', '["HARDWARE"]');
 INSERT INTO public.requirement_feasibility_reviews (
-  requirement_id, department_id, status, source_revision_id, source_revision_number,
+  requirement_id, department_id, reviewer_user_id, status, source_revision_id, source_revision_number,
   master_specification_version_id, master_specification_version_number, applicable_workstreams
 ) VALUES (
-  '00000000-0000-4000-8000-000000000080', '00000000-0000-4000-8000-000000000060', 'feasible',
+  '00000000-0000-4000-8000-000000000080', '00000000-0000-4000-8000-000000000060', '00000000-0000-4000-8000-000000000062', 'feasible',
   '00000000-0000-4000-8000-000000000081', 1, '00000000-0000-4000-8000-000000000071', 1, '["HARDWARE"]'
 );
 INSERT INTO public.sales_commercial_records (requirement_id, status, customer_authorized_at, authorization_reference)

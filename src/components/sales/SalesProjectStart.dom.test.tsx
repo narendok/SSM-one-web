@@ -9,6 +9,7 @@ const { read, start } = vi.hoisted(() => ({ read: vi.fn(), start: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/sales-project-start.functions", () => ({
   readSalesProjectStartEligibility: read,
+  readSalesDirectPilotReadiness: async () => true,
   startSalesResearchProject: start,
 }));
 afterEach(() => {
@@ -34,11 +35,12 @@ it("requires a department, notes and confirmation and retries with the same requ
   const user = userEvent.setup();
   renderStart();
 
+  await user.selectOptions(await screen.findByLabelText("Start path"), "DIRECT_PILOT");
   const button = await screen.findByRole<HTMLButtonElement>("button", { name: "Start project" });
   expect(button.disabled).toBe(true);
   await user.selectOptions(screen.getByLabelText("Owning department"), "engineering");
   await user.type(
-    screen.getByLabelText("Research/POC decision notes"),
+    screen.getByLabelText("Direct Pilot decision notes"),
     "Validate controller assumptions.",
   );
   await user.click(screen.getByRole("checkbox"));
@@ -49,6 +51,7 @@ it("requires a department, notes and confirmation and retries with the same requ
   expect(first.data).toMatchObject({
     baselineId: "baseline-one",
     departmentId: "engineering",
+    decision: "DIRECT_PILOT",
     notes: "Validate controller assumptions.",
     requestKey: expect.any(String),
   });

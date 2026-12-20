@@ -1,5 +1,5 @@
 -- Pending Project Start transaction. Install after the signed baseline approval package.
--- Research/POC is the first supported decision. A direct Pilot requires its own
+-- Research/POC and direct Pilot are supported. A direct Pilot requires a
 -- prerequisite decision from the applicable reviewers before it can be offered.
 BEGIN;
 
@@ -10,7 +10,7 @@ CREATE TABLE public.sales_project_start_receipts (
   handover_id uuid NOT NULL UNIQUE REFERENCES public.sales_project_handovers(id),
   actor_id uuid NOT NULL,
   department_id uuid NOT NULL REFERENCES public.departments(id),
-  decision text NOT NULL CHECK (decision = 'RESEARCH_POC'),
+  decision text NOT NULL CHECK (decision IN ('RESEARCH_POC', 'DIRECT_PILOT')),
   notes text NOT NULL,
   started_at timestamptz NOT NULL DEFAULT now()
 );
@@ -50,6 +50,101 @@ REVOKE ALL ON FUNCTION public.sales_project_start_has_signed_source(
   public.requirement_baselines, public.customer_requirements
 ) FROM PUBLIC, anon, authenticated;
 
+CREATE TABLE public.sales_direct_pilot_reviews (
+  baseline_id uuid NOT NULL REFERENCES public.requirement_baselines(id),
+  department_id uuid NOT NULL REFERENCES public.departments(id),
+  reviewer_id uuid NOT NULL,
+  evidence_reference text NOT NULL CHECK (char_length(btrim(evidence_reference)) BETWEEN 3 AND 1000),
+  justification text NOT NULL CHECK (char_length(btrim(justification)) BETWEEN 10 AND 4000),
+  reviewed_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (baseline_id, department_id)
+);
+ALTER TABLE public.sales_direct_pilot_reviews ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.sales_direct_pilot_reviews FROM PUBLIC, anon, authenticated;
+
+-- Match the assignments captured in the baseline with the still-current assignments.
+CREATE FUNCTION public.sales_direct_pilot_reviewers(p_baseline public.requirement_baselines)
+RETURNS TABLE(department_id uuid, reviewer_id uuid) LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = public, pg_temp AS $$
+  SELECT DISTINCT current_review.department_id, current_review.reviewer_user_id
+  FROM jsonb_array_elements(
+    CASE WHEN jsonb_typeof(p_baseline.requirement_snapshot->'feasibility_reviews') = 'array'
+      THEN p_baseline.requirement_snapshot->'feasibility_reviews' ELSE '[]'::jsonb END
+  ) AS snapshot(review)
+  JOIN public.requirement_feasibility_reviews current_review
+    ON current_review.id::text = snapshot.review->>'id'
+    AND current_review.department_id::text = snapshot.review->>'department_id'
+    AND current_review.reviewer_user_id::text = snapshot.review->>'reviewer_user_id'
+    AND current_review.source_revision_id::text = p_baseline.requirement_snapshot->>'source_revision_id'
+    AND current_review.master_specification_version_id::text = p_baseline.requirement_snapshot->>'master_specification_version_id'
+    AND current_review.status IN ('feasible', 'feasible_with_conditions')
+  JOIN public.departments department ON department.id = current_review.department_id AND department.is_active
+  JOIN public.employees employee ON employee.user_id = current_review.reviewer_user_id
+    AND employee.employment_status = 'ACTIVE'
+  JOIN public.employee_departments membership ON membership.employee_id = employee.id
+    AND membership.department_id = department.id
+$$;
+REVOKE ALL ON FUNCTION public.sales_direct_pilot_reviewers(public.requirement_baselines)
+  FROM PUBLIC, anon, authenticated;
+
+CREATE FUNCTION public.record_sales_direct_pilot_review(
+  p_baseline uuid, p_department uuid, p_evidence_reference text, p_justification text
+) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_baseline public.requirement_baselines%ROWTYPE;
+  v_requirement public.customer_requirements%ROWTYPE;
+BEGIN
+  SELECT * INTO v_baseline FROM public.requirement_baselines WHERE id = p_baseline FOR UPDATE;
+  IF NOT FOUND OR v_actor IS NULL OR v_baseline.status IS DISTINCT FROM 'active'
+    OR NOT EXISTS (
+      SELECT 1 FROM public.sales_direct_pilot_reviewers(v_baseline) reviewer
+      WHERE reviewer.department_id = p_department AND reviewer.reviewer_id = v_actor
+    ) THEN
+    RAISE EXCEPTION 'An assigned baseline reviewer is required';
+  END IF;
+  SELECT * INTO v_requirement FROM public.customer_requirements WHERE id = v_baseline.requirement_id FOR UPDATE;
+  IF NOT FOUND OR v_requirement.current_revision IS DISTINCT FROM v_baseline.revision_number
+    OR NOT public.sales_project_start_has_signed_source(v_baseline, v_requirement) THEN
+    RAISE EXCEPTION 'The signed baseline revision is no longer current';
+  END IF;
+  INSERT INTO public.sales_direct_pilot_reviews (
+    baseline_id, department_id, reviewer_id, evidence_reference, justification
+  ) VALUES (p_baseline, p_department, v_actor, btrim(p_evidence_reference), btrim(p_justification))
+  ON CONFLICT (baseline_id, department_id) DO NOTHING;
+  IF NOT FOUND THEN
+    IF EXISTS (
+      SELECT 1 FROM public.sales_direct_pilot_reviews review
+      WHERE review.baseline_id = p_baseline AND review.department_id = p_department
+        AND review.reviewer_id = v_actor AND review.evidence_reference = btrim(p_evidence_reference)
+        AND review.justification = btrim(p_justification)
+    ) THEN RETURN true; END IF;
+    RAISE EXCEPTION 'A different Pilot decision already exists for this department and baseline';
+  END IF;
+  RETURN true;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.record_sales_direct_pilot_review(uuid, uuid, text, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.record_sales_direct_pilot_review(uuid, uuid, text, text) TO authenticated;
+
+CREATE FUNCTION public.sales_direct_pilot_evidence(p_baseline public.requirement_baselines)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT CASE
+    WHEN jsonb_typeof(p_baseline.requirement_snapshot->'applicable_workstreams') = 'array'
+      AND jsonb_array_length(p_baseline.requirement_snapshot->'applicable_workstreams') > 0
+      AND count(*) = jsonb_array_length(p_baseline.requirement_snapshot->'applicable_workstreams')
+    THEN jsonb_agg(to_jsonb(recommendation) ORDER BY recommendation.department_id)
+  END
+  FROM public.sales_direct_pilot_reviewers(p_baseline) reviewer
+  JOIN public.sales_direct_pilot_reviews recommendation
+    ON recommendation.baseline_id = p_baseline.id
+    AND recommendation.department_id = reviewer.department_id
+    AND recommendation.reviewer_id = reviewer.reviewer_id
+$$;
+REVOKE ALL ON FUNCTION public.sales_direct_pilot_evidence(public.requirement_baselines)
+  FROM PUBLIC, anon, authenticated;
+
 CREATE FUNCTION public.read_sales_project_start_eligibility(p_baseline uuid)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
@@ -82,6 +177,20 @@ $$;
 REVOKE ALL ON FUNCTION public.read_sales_project_start_eligibility(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.read_sales_project_start_eligibility(uuid) TO authenticated;
 
+CREATE FUNCTION public.read_sales_direct_pilot_readiness(p_baseline uuid)
+RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT CASE
+    WHEN public.read_sales_project_start_eligibility(p_baseline)
+    THEN EXISTS (
+      SELECT 1 FROM public.requirement_baselines baseline
+      WHERE baseline.id = p_baseline AND public.sales_direct_pilot_evidence(baseline) IS NOT NULL
+    )
+    ELSE false
+  END
+$$;
+REVOKE ALL ON FUNCTION public.read_sales_direct_pilot_readiness(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.read_sales_direct_pilot_readiness(uuid) TO authenticated;
+
 CREATE FUNCTION public.start_sales_project(
   p_baseline uuid, p_department uuid, p_decision text, p_notes text, p_request_key uuid
 ) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -94,15 +203,16 @@ DECLARE
   v_project uuid;
   v_handover uuid;
   v_drive_root uuid;
+  v_pilot_evidence jsonb;
 BEGIN
   IF v_actor IS NULL OR NOT COALESCE(public.has_permission(v_actor, 'sales.manage'), false)
     OR NOT COALESCE(public.has_permission(v_actor, 'projects.create'), false) THEN
     RAISE EXCEPTION 'Sales management and project creation permissions are required';
   END IF;
   IF p_baseline IS NULL OR p_department IS NULL OR p_request_key IS NULL
-    OR p_decision IS DISTINCT FROM 'RESEARCH_POC'
+    OR p_decision IS NULL OR p_decision NOT IN ('RESEARCH_POC', 'DIRECT_PILOT')
     OR v_notes IS NULL OR char_length(v_notes) NOT BETWEEN 3 AND 4000 THEN
-    RAISE EXCEPTION 'A baseline, owning department and explicit Research/POC decision are required';
+    RAISE EXCEPTION 'A baseline, owning department and explicit start decision are required';
   END IF;
 
   PERFORM pg_advisory_xact_lock(hashtextextended(p_request_key::text, 0));
@@ -134,6 +244,17 @@ BEGIN
   -- Hold the current specification pointer through the write.
   IF NOT public.sales_project_start_has_signed_source(v_baseline, v_requirement) THEN
     RAISE EXCEPTION 'The exact signed baseline is no longer eligible to start';
+  END IF;
+
+  IF p_decision = 'DIRECT_PILOT' THEN
+    PERFORM 1
+    FROM public.requirement_feasibility_reviews review
+    WHERE review.source_revision_id::text = v_baseline.requirement_snapshot->>'source_revision_id'
+    ORDER BY review.id FOR SHARE;
+    v_pilot_evidence := public.sales_direct_pilot_evidence(v_baseline);
+    IF v_pilot_evidence IS NULL THEN
+      RAISE EXCEPTION 'Direct Pilot requires a recorded decision and evidence from every applicable reviewer';
+    END IF;
   END IF;
 
   PERFORM 1 FROM public.departments WHERE id = p_department AND is_active FOR SHARE;
@@ -171,7 +292,7 @@ BEGIN
   VALUES (
     v_actor, 'sales', 'project', v_project, 'started', 'Started project from signed baseline.',
     jsonb_build_object('baseline_id', v_baseline.id, 'handover_id', v_handover,
-      'drive_root_id', v_drive_root, 'decision', p_decision, 'request_key', p_request_key)
+      'drive_root_id', v_drive_root, 'decision', p_decision, 'pilot_reviews', v_pilot_evidence, 'request_key', p_request_key)
   );
   RETURN v_project;
 END;
