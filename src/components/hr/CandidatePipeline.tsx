@@ -122,7 +122,7 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
         </div>
       </CardContent>
       <CandidateJourneyDialog application={journeyApplication} interviews={interviews} offer={offers.find((offer) => offer.application_id === journeyApplication?.id)} interviewers={interviewers} open={Boolean(journeyApplication)} onOpenChange={(open) => { if (!open) setJourneyApplication(null); }} />
-      <StartEmployeeOnboardingDialog application={onboardingApplication} plans={onboardingPlans} open={onboardingPlansReady && Boolean(onboardingApplication)} onOpenChange={(open) => { if (!open) setOnboardingApplication(null); }} />
+      <StartEmployeeOnboardingDialog key={onboardingApplication?.id ?? "closed"} application={onboardingApplication} plans={onboardingPlans} open={onboardingPlansReady && Boolean(onboardingApplication)} onOpenChange={(open) => { if (!open) setOnboardingApplication(null); }} />
     </Card>
   );
 }
