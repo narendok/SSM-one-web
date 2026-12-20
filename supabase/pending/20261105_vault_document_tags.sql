@@ -14,7 +14,7 @@ ALTER TABLE public.drive_document_tag_links ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.drive_document_tags, public.drive_document_tag_links FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.drive_document_tags, public.drive_document_tag_links TO authenticated;
 CREATE POLICY drive_document_tags_read ON public.drive_document_tags FOR SELECT TO authenticated USING (
-  public.has_role(auth.uid(), 'admin') OR public.has_permission(auth.uid(), 'documents.view') OR public.has_permission(auth.uid(), 'documents.edit')
+  public.has_role(auth.uid(), 'admin') OR public.has_permission(auth.uid(), 'documents.view') OR public.has_permission(auth.uid(), 'documents.edit') OR public.has_permission(auth.uid(), 'documents.bulk_tag')
 );
 CREATE POLICY drive_document_tag_links_read ON public.drive_document_tag_links FOR SELECT TO authenticated USING (
   EXISTS (SELECT 1 FROM public.drive_nodes n WHERE n.id = node_id AND NOT n.is_trashed

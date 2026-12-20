@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
 import {
   Folder, FileText, FileCode2, Box, Image as ImageIcon, FileSpreadsheet, File as FileIcon,
   Star, MoreVertical, Upload, FolderPlus, Search, LayoutGrid, List, Loader2, Download,
@@ -182,17 +183,53 @@ export function DriveBrowser({ projectId = null, departmentId = null, initialNod
   };
 
   const activeNodes = acrossProjects ? departmentNodes : nodes;
+  const tagReadable = Boolean(user && (role === "admin" || permissions?.some((permission) =>
+    permission === "documents.view" || permission === "documents.edit" || permission === "documents.bulk_tag"
+  )) && employeeStatus !== "EXITED" && employeeStatus !== "SUSPENDED");
+  const nodeIdsForTags = useMemo(() => activeNodes.filter((node) => node.node_type === "FILE")
+    .map((node) => node.id).sort(), [activeNodes]);
+  const fileTags = useQuery({
+    queryKey: ["drive-document-tag-links", user?.id, nodeIdsForTags],
+    enabled: tagReadable && !isRestrictedFolder && nodeIdsForTags.length > 0,
+    queryFn: async () => {
+      type TagRow = { node_id: string; tag: { label: string; is_active: boolean } | null };
+      const client = supabase as unknown as {
+        from(name: "drive_document_tag_links"): {
+          select(columns: string): { in(column: string, ids: string[]): {
+            order(column: string): { order(column: string): { range(from: number, to: number): PromiseLike<{
+              data: TagRow[] | null; error: { message: string } | null;
+            }> } };
+          } };
+        };
+      };
+      const map = new Map<string, { label: string; is_active: boolean }[]>();
+      for (let start = 0; start < nodeIdsForTags.length; start += 100) {
+        const ids = nodeIdsForTags.slice(start, start + 100);
+        for (let offset = 0; ; offset += 250) {
+          const { data, error } = await client.from("drive_document_tag_links")
+            .select("node_id,tag:drive_document_tags!inner(label,is_active)").in("node_id", ids)
+            .order("node_id").order("tag_id").range(offset, offset + 249);
+          if (error) throw error;
+          for (const row of data ?? []) {
+            if (row.tag) map.set(row.node_id, [...(map.get(row.node_id) ?? []), row.tag]);
+          }
+          if ((data?.length ?? 0) < 250) break;
+        }
+      }
+      return map;
+    },
+  });
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
     return activeNodes.filter((n) => {
-      if (q && !n.name.toLowerCase().includes(q)) return false;
+      if (q && !n.name.toLowerCase().includes(q) && !fileTags.data?.get(n.id)?.some((tag) => tag.label.toLowerCase().includes(q))) return false;
       if (filter === "starred" && !(n.is_starred || favorites.has(n.id))) return false;
       if (fileType === "ppap" && !n.slug.startsWith("ppap") && !n.name.includes("PPAP") && n.file_type !== "PPAP_DOC") return false;
       if (filter === "other") return false;
       if (fileType !== "all" && fileType !== "ppap" && n.file_type !== fileType) return false;
       return true;
     });
-  }, [activeNodes, search, filter, fileType, favorites]);
+  }, [activeNodes, search, filter, fileType, favorites, fileTags.data]);
   const eligibleTagFiles = visible.filter((node) => node.node_type === "FILE" && Boolean(node.department_id) && !node.is_locked && !node.is_trashed);
   const showTagAction = mayTag && !isRestrictedFolder && !acrossProjects && filter !== "boms" && eligibleTagFiles.length > 0;
   const availableFileTypes = useMemo(() => Array.from(new Set(
@@ -362,6 +399,7 @@ export function DriveBrowser({ projectId = null, departmentId = null, initialNod
             </div>
           </div>
           <p className="mt-2 truncate text-sm font-medium" title={node.name}>{node.name}</p>
+          <DocumentTagBadges tags={fileTags.data?.get(node.id)} />
           <p className="text-xs text-muted-foreground">
             {node.node_type === "FOLDER" ? "Folder" : formatBytes(node.file_size_bytes)}
           </p>
@@ -375,7 +413,7 @@ export function DriveBrowser({ projectId = null, departmentId = null, initialNod
         onClick={() => openNode(node)}
       >
         <Icon className={cn("h-4 w-4 flex-shrink-0", node.node_type === "FOLDER" ? FOLDER_COLOR[node.slug] ?? "text-muted-foreground" : "text-muted-foreground")} />
-        <span className="flex-1 truncate">{node.name}</span>
+        <span className="min-w-0 flex-1"><span className="block truncate">{node.name}</span><DocumentTagBadges tags={fileTags.data?.get(node.id)} /></span>
         {node.is_locked && <Lock className="h-3 w-3 text-muted-foreground" />}
         {starred && <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />}
         {node.node_type === "FILE" && node.current_version > 1 && (
@@ -401,7 +439,7 @@ export function DriveBrowser({ projectId = null, departmentId = null, initialNod
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={acrossProjects ? "Search authorized project folders…" : "Search this folder…"}
+              placeholder={acrossProjects ? "Search authorized project folders…" : "Search file names or tags…"}
               className="pl-8"
             />
           </div>
@@ -455,7 +493,7 @@ export function DriveBrowser({ projectId = null, departmentId = null, initialNod
         </Button>
         {showTagAction && <Button variant="outline" onClick={() => setTagOpen(true)}>Tag files</Button>}
         {showTagAction && tagOpen && user && (
-          <BulkTagDialog key={folderId ?? "root"} files={eligibleTagFiles} actorId={user.id} onClose={() => setTagOpen(false)} />
+          <BulkTagDialog key={folderId ?? "root"} files={eligibleTagFiles} actorId={user.id} onClose={() => setTagOpen(false)} onApplied={() => qc.invalidateQueries({ queryKey: ["drive-document-tag-links"] })} />
         )}
         <input
           ref={fileInput}
@@ -633,4 +671,13 @@ export function DriveBrowser({ projectId = null, departmentId = null, initialNod
 
 function UnavailableSalesRegister({ icon, label }: { icon: React.ReactNode; label: string }) {
   return <Button variant="outline" className="justify-start" disabled title="No authorized register view is available yet">{icon} {label}</Button>;
+}
+
+function DocumentTagBadges({ tags }: { tags?: { label: string; is_active: boolean }[] }) {
+  if (!tags?.length) return null;
+  return <span className="mt-1 flex flex-wrap gap-1">
+    {tags.map((tag) => <Badge key={tag.label} variant={tag.is_active ? "secondary" : "outline"}>
+      {tag.label}{!tag.is_active && " (retired)"}
+    </Badge>)}
+  </span>;
 }

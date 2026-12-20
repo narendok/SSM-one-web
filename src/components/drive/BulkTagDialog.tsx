@@ -21,8 +21,8 @@ type TagClient = {
 const client = supabase as unknown as TagClient;
 const maxFiles = 50;
 
-export function BulkTagDialog({ files, actorId, onClose }: {
-  files: DriveNode[]; actorId: string; onClose: () => void;
+export function BulkTagDialog({ files, actorId, onClose, onApplied }: {
+  files: DriveNode[]; actorId: string; onClose: () => void; onApplied: () => Promise<void>;
 }) {
   const [selection, setSelection] = useState<string[]>([]);
   const [tag, setTag] = useState("");
@@ -52,7 +52,8 @@ export function BulkTagDialog({ files, actorId, onClose }: {
       if (error || typeof data !== "number") throw new Error(error?.message ?? "Tagging could not be confirmed.");
       return data;
     },
-    onSuccess: (count) => {
+    onSuccess: async (count) => {
+      await onApplied();
       toast.success(count ? `Tag added to ${count} file${count === 1 ? "" : "s"}` : "The selected files already have this tag");
       onClose();
     },
