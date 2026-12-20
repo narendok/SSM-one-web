@@ -28,6 +28,7 @@ export function TaskBoard({ projectId, compact = false, assigneeId, taskId, onTa
   const [view, setView] = useState<"board" | "table">(initialView);
   const [deps, setDeps] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
+  const [dailyFocus, setDailyFocus] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<ProjectTask | null>(null);
   const [openId, setOpenId] = useState<string | null>(activeTaskId ?? null);
@@ -49,17 +50,19 @@ export function TaskBoard({ projectId, compact = false, assigneeId, taskId, onTa
       )
     : [];
   const today = new Intl.DateTimeFormat("sv-SE").format(new Date());
-  const myTaskCounts = [
-    { label: "Due today", count: myOpenTasks.filter((task) => task.due_date === today).length },
-    { label: "Overdue", count: myOpenTasks.filter((task) => task.due_date && task.due_date < today).length },
-    { label: "Blocked", count: myOpenTasks.filter((task) => task.status === "blocked").length },
-  ];
+  const dailyGroups = useMemo(() => [
+    { label: "Due today", tasks: myOpenTasks.filter((task) => task.due_date === today) },
+    { label: "Overdue", tasks: myOpenTasks.filter((task) => task.due_date && task.due_date < today) },
+    { label: "Blocked", tasks: myOpenTasks.filter((task) => task.status === "blocked") },
+  ], [myOpenTasks, today]);
+  const focusedTasks = dailyGroups.find((group) => group.label === dailyFocus)?.tasks;
   const hasTaskData = data !== undefined;
   const initialReadFailed = isError && !hasTaskData;
   const readError = error instanceof Error ? error.message : "Read unavailable";
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
+    if (focusedTasks) return focusedTasks;
     return tasks.filter((t) => {
       if (deps.size && !deps.has(t.department)) return false;
       if (activeAssigneeId && t.assignee_id !== activeAssigneeId) return false;
@@ -70,7 +73,7 @@ export function TaskBoard({ projectId, compact = false, assigneeId, taskId, onTa
         (t.project?.code ?? "").toLowerCase().includes(q)
       );
     });
-  }, [tasks, deps, search, activeAssigneeId]);
+  }, [tasks, deps, search, activeAssigneeId, focusedTasks]);
 
   const grouped = useMemo(() => {
     const m: Record<string, ProjectTask[]> = {};
@@ -144,10 +147,18 @@ export function TaskBoard({ projectId, compact = false, assigneeId, taskId, onTa
             <p className="text-sm text-muted-foreground">No open tasks match your account email.</p>
           ) : (
             <dl className="grid grid-cols-3 gap-3">
-              {myTaskCounts.map(({ label, count }) => (
+              {dailyGroups.map(({ label, tasks: groupTasks }) => (
                 <div key={label}>
                   <dt className="text-xs text-muted-foreground">{label}</dt>
-                  <dd className="text-lg font-semibold tabular-nums">{count}</dd>
+                  <dd>
+                    <Button size="sm" variant={dailyFocus === label ? "secondary" : "ghost"}
+                      aria-label={`Show my ${label.toLowerCase()} tasks`}
+                      aria-pressed={dailyFocus === label}
+                      className="text-lg font-semibold tabular-nums"
+                      onClick={() => setDailyFocus((current) => current === label ? null : label)}>
+                      {groupTasks.length}
+                    </Button>
+                  </dd>
                 </div>
               ))}
             </dl>
@@ -155,15 +166,17 @@ export function TaskBoard({ projectId, compact = false, assigneeId, taskId, onTa
         </Card>
       )}
       <div className="flex flex-wrap items-center gap-2">
+        {dailyFocus && <Button variant="outline" size="sm" onClick={() => setDailyFocus(null)}>Clear daily task filter</Button>}
         <Input
           value={search}
+          disabled={Boolean(dailyFocus)}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search tasks, people, projects…"
           className="h-9 w-full sm:max-w-xs"
         />
         <Popover>
           <PopoverTrigger asChild>
-            <Button variant="outline" size="sm"><SlidersHorizontal className="size-4" /> Departments{deps.size ? ` (${deps.size})` : ""}<ChevronDown className="size-3.5" /></Button>
+            <Button variant="outline" size="sm" disabled={Boolean(dailyFocus)}><SlidersHorizontal className="size-4" /> Departments{deps.size ? ` (${deps.size})` : ""}<ChevronDown className="size-3.5" /></Button>
           </PopoverTrigger>
           <PopoverContent align="start" className="w-60 p-2">
             <div className="space-y-1">

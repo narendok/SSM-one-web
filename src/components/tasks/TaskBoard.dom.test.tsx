@@ -2,7 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TaskBoard } from "./TaskBoard";
@@ -172,4 +172,8 @@ it("counts only open tasks assigned to the signed-in account", async () => {
   for (const label of ["Due today", "Overdue", "Blocked"]) {
     expect(screen.getByText(label, { selector: "dt" }).nextElementSibling?.textContent).toBe("1");
   }
+  fireEvent.click(screen.getByRole("button", { name: "Show my blocked tasks" }));
+  expect(screen.getAllByRole("row")).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "Clear daily task filter" }));
+  expect(screen.getAllByRole("row")).toHaveLength(5);
 });
