@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
@@ -48,4 +49,24 @@ export const savePhase9Record = createServerFn({ method: "POST" })
     const { data: saved, error } = await query.select("id").single();
     if (error || !saved) throw new Error(error?.message ?? "Could not save the record.");
     return saved as { id: string };
+  });
+
+export const recordWarrantyEligibility = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data) => z.object({
+    claimId: z.string().uuid(),
+    eligibility: z.enum(["IN_WARRANTY", "OUT_OF_WARRANTY"]),
+    notes: z.string().trim().min(1).max(2000),
+  }).parse(data))
+  .handler(async ({ data, context }) => {
+    const { data: allowed, error: accessError } = await context.supabase.rpc("has_permission", {
+      _user_id: context.userId, _permission_key: "customer_service.edit",
+    });
+    if (accessError || !allowed) throw new Error("Warranty review permission is required.");
+    const { data: claim, error } = await context.supabase.from("customer_warranty_claims")
+      .update({ eligibility_status: data.eligibility, eligibility_notes: data.notes })
+      .eq("id", data.claimId).eq("eligibility_status", "REVIEW_REQUIRED").eq("status", "OPEN")
+      .select("id").maybeSingle();
+    if (error || !claim) throw new Error("The open warranty claim could not be updated. Refresh the register before retrying.");
+    return claim;
   });

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { savePhase9Record } from "@/lib/phase9.functions";
+import { recordWarrantyEligibility, savePhase9Record } from "@/lib/phase9.functions";
 import { useAuth } from "@/hooks/useAuth";
 import { PermissionGate } from "@/components/PermissionGate";
 import { phase9WritePermissions, type Phase9Table } from "@/lib/phase9-permissions";
@@ -53,6 +53,8 @@ export type Phase9Config = {
 };
 export function Phase9ListPage({ config }: { config: Phase9Config }) {
   const [open, setOpen] = useState(false);
+  const [warrantyClaim, setWarrantyClaim] = useState<{ id: string; code: string } | null>(null);
+  const isWarrantyRegister = config.table === "customer_warranty_claims";
   const queryClient = useQueryClient();
   const {
     data = [],
@@ -120,12 +122,16 @@ export function Phase9ListPage({ config }: { config: Phase9Config }) {
               {config.columns.map((c) => (
                 <TableHead key={c.key}>{c.label}</TableHead>
               ))}
+              {isWarrantyRegister && <TableHead>Review</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
             {isError ? (
               <TableRow>
-                <TableCell className="py-10 text-center" colSpan={config.columns.length}>
+                <TableCell
+                  className="py-10 text-center"
+                  colSpan={config.columns.length + (isWarrantyRegister ? 1 : 0)}
+                >
                   Records could not be loaded.{" "}
                   <Button variant="link" onClick={() => void refetch()}>
                     Retry
@@ -146,6 +152,27 @@ export function Phase9ListPage({ config }: { config: Phase9Config }) {
                       {String(record[column.key] ?? "—").replaceAll("_", " ")}
                     </TableCell>
                   ))}
+                  {isWarrantyRegister && (
+                    <TableCell>
+                      <PermissionGate permission="customer_service.edit">
+                        {record.eligibility_status === "REVIEW_REQUIRED" &&
+                          record.status === "OPEN" && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                setWarrantyClaim({
+                                  id: String(record.id),
+                                  code: String(record.claim_code),
+                                })
+                              }
+                            >
+                              Review eligibility
+                            </Button>
+                          )}
+                      </PermissionGate>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))
             ) : (
@@ -162,6 +189,14 @@ export function Phase9ListPage({ config }: { config: Phase9Config }) {
         </Table>
       </Card>
       <PermissionGate permission={phase9WritePermissions[config.table]}>
+        {warrantyClaim && (
+          <WarrantyEligibilityDialog
+            key={warrantyClaim.id}
+            claim={warrantyClaim}
+            onClose={() => setWarrantyClaim(null)}
+            onSaved={() => void queryClient.invalidateQueries({ queryKey: [config.table] })}
+          />
+        )}
         <CreateDialog
           key={config.table}
           config={config}
@@ -361,6 +396,64 @@ function CreateDialog({
             onClick={() => mutation.mutate()}
           >
             {mutation.isPending ? "Saving…" : "Save"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function WarrantyEligibilityDialog({
+  claim,
+  onClose,
+  onSaved,
+}: {
+  claim: { id: string; code: string };
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [notes, setNotes] = useState("");
+  const decision = useMutation({
+    mutationFn: (eligibility: "IN_WARRANTY" | "OUT_OF_WARRANTY") =>
+      recordWarrantyEligibility({ data: { claimId: claim.id, eligibility, notes } }),
+    onSuccess: () => {
+      toast.success("Warranty eligibility recorded");
+      onSaved();
+      onClose();
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !decision.isPending) onClose();
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Review warranty eligibility · {claim.code}</DialogTitle>
+        </DialogHeader>
+        <Label htmlFor="warranty-review-notes">Decision evidence</Label>
+        <Textarea
+          id="warranty-review-notes"
+          value={notes}
+          maxLength={2000}
+          onChange={(event) => setNotes(event.target.value)}
+        />
+        <DialogFooter>
+          <Button
+            variant="outline"
+            disabled={decision.isPending || !notes.trim()}
+            onClick={() => decision.mutate("OUT_OF_WARRANTY")}
+          >
+            Out of warranty
+          </Button>
+          <Button
+            disabled={decision.isPending || !notes.trim()}
+            onClick={() => decision.mutate("IN_WARRANTY")}
+          >
+            In warranty
           </Button>
         </DialogFooter>
       </DialogContent>
