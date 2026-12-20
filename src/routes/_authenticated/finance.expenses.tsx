@@ -8,6 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { departmentDashboardKey } from "@/lib/department-dashboard";
 import { formatMoney } from "@/lib/procurement";
 import { createExpense } from "@/lib/phase6.functions";
+import { PermissionGate } from "@/components/PermissionGate";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -224,6 +225,9 @@ function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: 
           </Button>
         )}
       </div>}
+      {!expenseId && !invalidRange && from && through && (
+        <PermissionGate permission="finance.edit"><ExpensePeriodTotals actorId={actorId} from={from} through={through} /></PermissionGate>
+      )}
       {!expenseId && !invalidRange && !isPending && !isError && expenses.length > 0 && (
         <Card className="space-y-2 p-4">
           <h2 className="font-medium">Page request amounts</h2>
@@ -488,6 +492,7 @@ function ExpenseReview({ expenseId, actorId }: { expenseId: string; actorId: str
         qc.invalidateQueries({ queryKey: ["my-expense-reviews"] }),
         qc.invalidateQueries({ queryKey: ["quick_expenses"] }),
         qc.invalidateQueries({ queryKey: departmentDashboardKey("finance") }),
+        qc.invalidateQueries({ queryKey: ["finance-expense-period-totals"] }),
       ]);
       toast.success("Expense review recorded");
     },
@@ -601,6 +606,7 @@ function ExpenseSettlement({ expenseId, actorId }: { expenseId: string; actorId:
       await Promise.all([
         settlement.refetch(),
         qc.invalidateQueries({ queryKey: departmentDashboardKey("finance") }),
+        qc.invalidateQueries({ queryKey: ["finance-expense-period-totals"] }),
       ]);
     },
     onError: (error: Error) => toast.error(error.message),
@@ -635,6 +641,47 @@ function ExpenseSettlement({ expenseId, actorId }: { expenseId: string; actorId:
           </Button>
         </div>
       )}
+    </Card>
+  );
+}
+
+function ExpensePeriodTotals({ actorId, from, through }: { actorId: string; from: string; through: string }) {
+  type Totals = {
+    currency: string; approved_count: number; approved_amount: number;
+    settled_count: number; settled_amount: number;
+  };
+  const period = useQuery({
+    queryKey: ["finance-expense-period-totals", actorId, from, through],
+    queryFn: async () => {
+      const client = supabase as unknown as {
+        rpc(name: "get_finance_expense_period_totals", args: { p_from: string; p_through: string }): PromiseLike<{
+          data: Totals[] | null; error: { message: string } | null;
+        }>;
+      };
+      const { data, error } = await client.rpc("get_finance_expense_period_totals", { p_from: from, p_through: through });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  return (
+    <Card className="space-y-2 p-4">
+      <h2 className="font-medium">Expense totals for selected dates</h2>
+      <p className="text-sm text-muted-foreground">
+        Approvals use Finance review date (UTC). Settlements use recorded payment date. Totals are independent of page and register filters.
+      </p>
+      {period.isPending && <p>Loading expense totals…</p>}
+      {period.isError && <p role="alert">Expense totals could not be loaded. <Button variant="link" onClick={() => void period.refetch()}>Retry</Button></p>}
+      {period.isSuccess && !period.data.length && <p className="text-sm">No approvals or settlements in this period.</p>}
+      {!!period.data?.length && <Table>
+        <TableHeader><TableRow><TableHead>Currency</TableHead><TableHead>Approved during period</TableHead><TableHead>Paid during period</TableHead></TableRow></TableHeader>
+        <TableBody>
+          {period.data.map((row) => <TableRow key={row.currency}>
+            <TableCell>{row.currency}</TableCell>
+            <TableCell>{formatMoney(row.approved_amount, row.currency)} ({row.approved_count})</TableCell>
+            <TableCell>{formatMoney(row.settled_amount, row.currency)} ({row.settled_count})</TableCell>
+          </TableRow>)}
+        </TableBody>
+      </Table>}
     </Card>
   );
 }
