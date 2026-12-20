@@ -82,7 +82,7 @@ export function Phase9ListPage({ config }: { config: Phase9Config }) {
         const { data, error } = await supabase
           .from("customer_warranty_claims")
           .select(
-            "id,claim_code,claim_summary,complaint_id,eligibility_status,status,complaint:customer_complaints!customer_warranty_claims_complaint_id_fkey(complaint_code)",
+            "id,claim_code,claim_summary,complaint_id,eligibility_status,eligibility_notes,status,complaint:customer_complaints!customer_warranty_claims_complaint_id_fkey(complaint_code)",
           )
           .order("created_at", { ascending: false });
         if (error) throw error;
@@ -154,6 +154,17 @@ export function Phase9ListPage({ config }: { config: Phase9Config }) {
                   ))}
                   {isWarrantyRegister && (
                     <TableCell>
+                      {typeof record.eligibility_notes === "string" &&
+                        record.eligibility_notes.trim() && (
+                          <details className="max-w-sm text-sm">
+                            <summary className="cursor-pointer text-primary">
+                              Decision evidence
+                            </summary>
+                            <p className="mt-1 whitespace-pre-wrap break-words">
+                              {record.eligibility_notes}
+                            </p>
+                          </details>
+                        )}
                       <PermissionGate permission="customer_service.edit">
                         {record.eligibility_status === "REVIEW_REQUIRED" &&
                           record.status === "OPEN" && (
