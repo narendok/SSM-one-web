@@ -434,6 +434,11 @@ function ReviewDialog({
         </DialogHeader>
         <div className="grid gap-2">
           <Label>Decision notes</Label>
+          {config.review.type === "payment_milestone" && record?.status !== "APPROVED" && (
+            <p className="text-sm text-muted-foreground">
+              Approve this milestone before marking it paid.
+            </p>
+          )}
           <Textarea
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
@@ -448,7 +453,12 @@ function ReviewDialog({
             <Button
               key={decision.value}
               variant={decision.tone ?? "default"}
-              disabled={mutation.isPending}
+              disabled={
+                mutation.isPending ||
+                (config.review?.type === "payment_milestone" &&
+                  decision.value === "PAID" &&
+                  record?.status !== "APPROVED")
+              }
               onClick={() => mutation.mutate(decision.value)}
             >
               {decision.value === "APPROVED" ||

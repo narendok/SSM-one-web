@@ -69,6 +69,13 @@ export const reviewPhase6Record = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const permission = data.recordType === "expense" || data.recordType === "payment_milestone" ? "finance.edit" : data.recordType === "rtv" ? "quality.edit" : "procurement.edit";
     await requirePermission(context, permission);
+    if (data.recordType === "payment_milestone" && data.decision === "PAID") {
+      const { data: milestone, error: readError } = await context.supabase
+        .from("payment_milestones").select("status").eq("id", data.recordId).maybeSingle();
+      if (readError || milestone?.status !== "APPROVED") {
+        throw new Error("Only an approved payment milestone can be marked paid.");
+      }
+    }
     const { error } = await context.supabase.rpc("review_phase6_record", {
       _record_type: data.recordType,
       _record_id: data.recordId,
