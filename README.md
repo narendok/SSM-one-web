@@ -420,7 +420,7 @@ Web-standard APIs are used throughout.
 | Substitutes | `src/lib/substitutes.ts`, `src/components/inventory/SubstitutePicker.tsx` |
 | BOM share | `src/lib/bom-share.ts`, `src/lib/shared-boms.ts`, `src/lib/shared-bom.functions.ts`, `src/components/inventory/ShareSelectionBar.tsx`, `src/components/inventory/ShareLinkDialog.tsx`, `src/routes/share.$token.tsx` |
 | Procurement | `src/lib/procurement.ts`, `src/lib/procurement.functions.ts`, `src/routes/_authenticated/procurement.{orders,inward,vendors}.tsx`, `src/components/procurement/{CreatePODialog,PODetailView,CreateGRNDialog,VendorDialog}.tsx` |
-| Demo accounts | `src/lib/demo-auth.functions.ts`, `src/routes/auth.tsx` |
+| Demo accounts | `src/lib/demo-auth.ts`, `src/routes/auth.tsx` |
 | Voice assistant | `src/lib/voice-assistant.functions.ts`, `src/components/inventory/VoiceAssistant.tsx` |
 | Supplier lookup (Mouser) | `src/lib/nexar.server.ts`, `src/lib/supplier.functions.ts` |
 | Datasheet proxy + cache | `src/routes/api/public/datasheet-proxy.ts`, `src/lib/nexar.server.ts` |
