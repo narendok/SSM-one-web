@@ -418,8 +418,11 @@ export async function createShareLink(
 }
 
 export async function revokeShareLink(id: string) {
-  const { error } = await sb.from("drive_share_links").update({ revoked_at: new Date().toISOString() }).eq("id", id);
+  const { data, error } = await sb.from("drive_share_links")
+    .update({ revoked_at: new Date().toISOString() }).eq("id", id).is("revoked_at", null)
+    .select("id").maybeSingle();
   if (error) throw error;
+  if (!data) throw new Error("Revocation could not be confirmed. Refresh the link list.");
 }
 
 export async function updateNodeMetadata(id: string, metadata: Record<string, any>) {

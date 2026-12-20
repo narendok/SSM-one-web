@@ -30,6 +30,7 @@ export function ShareNodeDialog({
   const [permission, setPermission] = useState<"VIEW" | "DOWNLOAD">("VIEW");
   const [expiry, setExpiry] = useState("7");
   const [creating, setCreating] = useState(false);
+  const [revoking, setRevoking] = useState<string | null>(null);
 
   const {
     data: links = [],
@@ -71,7 +72,7 @@ export function ShareNodeDialog({
     <Dialog
       open={!!node}
       onOpenChange={(open) => {
-        if (!creating) onOpenChange(open);
+        if (!creating && !revoking) onOpenChange(open);
       }}
     >
       <DialogContent>
@@ -114,7 +115,7 @@ export function ShareNodeDialog({
           </div>
         </div>
 
-        <Button onClick={handleCreate} disabled={creating}>
+        <Button onClick={handleCreate} disabled={creating || Boolean(revoking)}>
           <Link2 className="h-4 w-4 mr-1" /> {creating ? "Creating…" : "Create external link"}
         </Button>
 
@@ -173,9 +174,24 @@ export function ShareNodeDialog({
                         size="icon"
                         variant="ghost"
                         className="h-7 w-7 text-destructive"
+                        aria-label="Revoke external link"
+                        disabled={creating || Boolean(revoking)}
                         onClick={async () => {
-                          await revokeShareLink(l.id);
-                          refetch();
+                          if (revoking) return;
+                          setRevoking(l.id);
+                          try {
+                            await revokeShareLink(l.id);
+                            toast.success("External link revoked");
+                          } catch (error) {
+                            toast.error(
+                              error instanceof Error
+                                ? error.message
+                                : "Could not revoke the external link.",
+                            );
+                          } finally {
+                            await refetch();
+                            setRevoking(null);
+                          }
                         }}
                       >
                         <Ban className="h-3.5 w-3.5" />
