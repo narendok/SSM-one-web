@@ -56,6 +56,7 @@ const sb = supabase as any;
 function DispatchPage() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [savedDispatchId, setSavedDispatchId] = useState<string | null>(null);
   const {
     data: dispatches = [],
     isPending,
@@ -74,6 +75,7 @@ function DispatchPage() {
       return data as any[];
     },
   });
+  const savedDispatch = dispatches.find((item) => item.id === savedDispatchId);
   return (
     <div className="space-y-4 p-4 md:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -152,7 +154,7 @@ function DispatchPage() {
               </TableRow>
             ) : (
               dispatches.map((item) => (
-                <TableRow key={item.id}>
+                <TableRow key={item.id} className={item.id === savedDispatchId ? "bg-primary/5" : undefined}>
                   <TableCell className="font-medium">{item.dispatch_number}</TableCell>
                   <TableCell>{item.customer?.name ?? "—"}</TableCell>
                   <TableCell>{item.carrier_name ?? "—"}</TableCell>
@@ -185,11 +187,19 @@ function DispatchPage() {
           </TableBody>
         </Table>
       </Card>
+      {savedDispatchId && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {savedDispatch?.dispatch_number
+            ? `Dispatch ${savedDispatch.dispatch_number} created.`
+            : "Dispatch saved. Its reference will appear once the register refreshes."}
+        </p>
+      )}
       {open && (
         <CreateDispatch
           open={open}
           onClose={() => setOpen(false)}
-          onSaved={() => {
+          onSaved={(id) => {
+            setSavedDispatchId(id);
             void qc.invalidateQueries({ queryKey: ["production_dispatches"] });
             void qc.invalidateQueries({ queryKey: ["production_dispatch_candidates"] });
             void qc.invalidateQueries({ queryKey: ["complaint-dispatches"] });
@@ -226,7 +236,7 @@ function CreateDispatch({
 }: {
   open: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (id: string) => void;
 }) {
   const [customerId, setCustomerId] = useState("");
   const [recipient, setRecipient] = useState("");
@@ -280,9 +290,9 @@ function CreateDispatch({
           unitIds: eligibleUnitIds,
         },
       }),
-    onSuccess: () => {
+    onSuccess: (id) => {
       toast.success("Production dispatch created");
-      onSaved();
+      onSaved(id);
     },
     onError: (error: Error) => toast.error(error.message),
   });
@@ -291,7 +301,7 @@ function CreateDispatch({
       current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
     );
   return (
-    <Dialog open={open} onOpenChange={(value) => !value && onClose()}>
+    <Dialog open={open} onOpenChange={(value) => !value && !mutation.isPending && onClose()}>
       <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle>Create dispatch</DialogTitle>
