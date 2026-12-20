@@ -44,6 +44,22 @@ function RecruitmentWorkspace() {
   const [postingOpen, setPostingOpen] = useState(false);
   const snapshot = useQuery({ queryKey: ["hr_recruitment_snapshot"], queryFn: fetchRecruitmentSnapshot });
   const onboardingPlans = useQuery({ queryKey: ["hr_onboarding"], queryFn: fetchOnboardingOverview });
+  const publication = useMutation({
+    mutationFn: async (id: string) => {
+      const client = supabase as unknown as {
+        rpc(name: "publish_recruitment_posting", args: { p_posting: string }): PromiseLike<{
+          data: string | null; error: { message: string } | null;
+        }>;
+      };
+      const { data, error } = await client.rpc("publish_recruitment_posting", { p_posting: id });
+      if (error || data !== id) throw new Error(error?.message ?? "Career publication could not be confirmed.");
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["hr_recruitment_snapshot"] });
+      toast.success("Career opening published");
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
   const jobProfiles = useQuery({ queryKey: ["hr_job_profiles"], queryFn: fetchJobProfiles });
   const departments = useQuery({
     queryKey: ["departments", "hr"],
@@ -135,7 +151,16 @@ function RecruitmentWorkspace() {
                     </TableCell>
                     <TableCell>{posting.location ?? "—"}</TableCell>
                     <TableCell>{posting.work_mode}</TableCell>
-                    <TableCell><Badge variant={posting.is_published ? "default" : "secondary"}>{posting.is_published ? "Published" : "Draft"}</Badge></TableCell>
+                    <TableCell>
+                      <Badge variant={posting.is_published ? "default" : "secondary"}>{posting.is_published ? "Published" : "Draft"}</Badge>
+                      {!posting.is_published && snapshot.data?.requisitions.some((requisition) =>
+                        requisition.id === posting.requisition_id && requisition.department_id === posting.department_id &&
+                        Boolean(posting.department_id) && ["approved", "open"].includes(requisition.status)
+                      ) && (
+                        <Button size="sm" variant="outline" className="ml-2" disabled={publication.isPending}
+                          onClick={() => publication.mutate(posting.id)}>Publish opening</Button>
+                      )}
+                    </TableCell>
                   </TableRow>
                 ))}
                 {!snapshot.data?.postings.length && <TableRow><TableCell colSpan={4} className="py-8 text-center text-muted-foreground">No openings yet.</TableCell></TableRow>}
