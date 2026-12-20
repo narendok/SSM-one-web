@@ -37,13 +37,15 @@ export const savePhase9Record = createServerFn({ method: "POST" })
       ) {
         throw new Error("Closure due date must be on or after the response due date.");
       }
+      const dispatchId = typeof dispatch_id === "string" ? dispatch_id.trim() : dispatch_id;
+      const dispatchKey = z.string().uuid().nullish().safeParse(dispatchId === "" ? null : dispatchId);
+      if (!dispatchKey.success) throw new Error("Enter a valid dispatch ID.");
       let customerId: string | null = null;
-      if (dispatch_id) {
-        if (typeof dispatch_id !== "string") throw new Error("Enter a valid dispatch ID.");
+      if (dispatchKey.data) {
         const { data: dispatch, error: dispatchError } = await context.supabase
           .from("production_dispatches")
           .select("customer_id,status")
-          .eq("id", dispatch_id.trim())
+          .eq("id", dispatchKey.data)
           .maybeSingle();
         if (dispatchError || dispatch?.status !== "DISPATCHED")
           throw new Error("Select an accessible completed dispatch.");
@@ -52,13 +54,13 @@ export const savePhase9Record = createServerFn({ method: "POST" })
       let unitId: string | null = null;
       if (production_unit_id) {
         const unit = z.string().uuid().safeParse(production_unit_id);
-        if (!unit.success || typeof dispatch_id !== "string" || !dispatch_id.trim()) {
+        if (!unit.success || !dispatchKey.data) {
           throw new Error("Select a shipped unit from the selected dispatch.");
         }
         const { data: line, error: lineError } = await context.supabase
           .from("production_dispatch_units")
           .select("production_unit_id,unit:production_units!inner(id)")
-          .eq("dispatch_id", dispatch_id.trim())
+          .eq("dispatch_id", dispatchKey.data)
           .eq("production_unit_id", unit.data)
           .maybeSingle();
         if (lineError || !line) throw new Error("Select an accessible shipped unit from the selected dispatch.");
@@ -70,7 +72,7 @@ export const savePhase9Record = createServerFn({ method: "POST" })
         severity,
         response_due_date,
         closure_due_date,
-        dispatch_id: typeof dispatch_id === "string" ? dispatch_id.trim() || null : null,
+        dispatch_id: dispatchKey.data ?? null,
         customer_id: customerId,
         production_unit_id: unitId,
       };
