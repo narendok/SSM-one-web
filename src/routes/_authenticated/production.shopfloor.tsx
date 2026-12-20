@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ClipboardCheck, Play, TestTube2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { recordPhase7UnitExecution, recordPhase7UnitInspection, recordPhase7UnitTest } from "@/lib/production.functions";
+import { PermissionGate } from "@/components/PermissionGate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -26,11 +27,12 @@ const pretty = (value: string) => value.replaceAll("_", " ");
 function ShopFloorPage() {
   const qc = useQueryClient();
   const [unit, setUnit] = useState<any | null>(null);
+  const [eolUnit, setEolUnit] = useState<{id: string; serial_number: string} | null>(null);
   const [mode, setMode] = useState<"execution" | "inspection" | "test">("execution");
   const { data: units = [], isLoading } = useQuery({ queryKey: ["production_units_shop_floor"], queryFn: async () => { const { data, error } = await sb.from("production_units").select("*, work_order:work_orders(work_order_number,product_name,status,route_id), current_step:production_route_steps(name,step_number)").order("created_at", { ascending: false }); if (error) throw error; return data as any[]; } });
   const stats = useMemo(() => ({ active: units.filter((item) => ["IN_PROCESS", "TESTING"].includes(item.unit_status)).length, hold: units.filter((item) => item.unit_status === "HOLD").length, passed: units.filter((item) => item.unit_status === "PASSED").length }), [units]);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["production_units_shop_floor"] }); qc.invalidateQueries({ queryKey: ["work_orders"] }); };
-  return <div className="space-y-4 p-4 md:p-6"><div className="flex items-center gap-2"><div className="flex-1"><h1 className="text-xl font-semibold">Shop floor</h1><p className="text-sm text-muted-foreground">Capture execution, inspection, and test evidence against serialized production units.</p></div></div><div className="grid gap-3 sm:grid-cols-3"><Stat label="Active units" value={stats.active} icon={<Play className="size-4" />} /><Stat label="On hold" value={stats.hold} icon={<ClipboardCheck className="size-4" />} /><Stat label="Passed test" value={stats.passed} icon={<CheckCircle2 className="size-4" />} /></div><Card className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>Serial number</TableHead><TableHead>Work order</TableHead><TableHead>Current step</TableHead><TableHead>Unit status</TableHead><TableHead>Record</TableHead></TableRow></TableHeader><TableBody>{isLoading ? <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">Loading…</TableCell></TableRow> : units.length === 0 ? <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">No serialized units are available yet.</TableCell></TableRow> : units.map((item) => <TableRow key={item.id}><TableCell className="font-medium">{item.serial_number}</TableCell><TableCell><div>{item.work_order?.work_order_number ?? "—"}</div><div className="text-xs text-muted-foreground">{item.work_order?.product_name ?? ""}</div></TableCell><TableCell>{item.current_step ? `${item.current_step.step_number}. ${item.current_step.name}` : "Not started"}</TableCell><TableCell><Badge variant={item.unit_status === "FAILED" || item.unit_status === "SCRAPPED" ? "destructive" : "secondary"}>{pretty(item.unit_status)}</Badge></TableCell><TableCell><div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" onClick={() => { setMode("execution"); setUnit(item); }}>Execute</Button><Button size="sm" variant="outline" onClick={() => { setMode("inspection"); setUnit(item); }}>Inspect</Button><Button size="sm" onClick={() => { setMode("test"); setUnit(item); }}>Test</Button></div></TableCell></TableRow>)}</TableBody></Table></Card><RecordUnitDialog unit={unit} mode={mode} onOpenChange={(open) => { if (!open) setUnit(null); }} onSaved={() => { refresh(); setUnit(null); }} /></div>;
+  return <div className="space-y-4 p-4 md:p-6"><div className="flex items-center gap-2"><div className="flex-1"><h1 className="text-xl font-semibold">Shop floor</h1><p className="text-sm text-muted-foreground">Capture execution, inspection, and test evidence against serialized production units.</p></div></div><div className="grid gap-3 sm:grid-cols-3"><Stat label="Active units" value={stats.active} icon={<Play className="size-4" />} /><Stat label="On hold" value={stats.hold} icon={<ClipboardCheck className="size-4" />} /><Stat label="Passed test" value={stats.passed} icon={<CheckCircle2 className="size-4" />} /></div><Card className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>Serial number</TableHead><TableHead>Work order</TableHead><TableHead>Current step</TableHead><TableHead>Unit status</TableHead><TableHead>Record</TableHead></TableRow></TableHeader><TableBody>{isLoading ? <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">Loading…</TableCell></TableRow> : units.length === 0 ? <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">No serialized units are available yet.</TableCell></TableRow> : units.map((item) => <TableRow key={item.id}><TableCell className="font-medium">{item.serial_number}</TableCell><TableCell><div>{item.work_order?.work_order_number ?? "—"}</div><div className="text-xs text-muted-foreground">{item.work_order?.product_name ?? ""}</div></TableCell><TableCell>{item.current_step ? `${item.current_step.step_number}. ${item.current_step.name}` : "Not started"}</TableCell><TableCell><Badge variant={item.unit_status === "FAILED" || item.unit_status === "SCRAPPED" ? "destructive" : "secondary"}>{pretty(item.unit_status)}</Badge></TableCell><TableCell><div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" onClick={() => { setMode("execution"); setUnit(item); }}>Execute</Button><Button size="sm" variant="outline" onClick={() => { setMode("inspection"); setUnit(item); }}>Inspect</Button><Button size="sm" onClick={() => { setMode("test"); setUnit(item); }}>Test</Button><PermissionGate permission="production.approve"><Button size="sm" variant="outline" onClick={() => setEolUnit(item)}>Review EOL</Button></PermissionGate></div></TableCell></TableRow>)}</TableBody></Table></Card><RecordUnitDialog unit={unit} mode={mode} onOpenChange={(open) => { if (!open) setUnit(null); }} onSaved={() => { refresh(); setUnit(null); }} />{eolUnit && <EolApprovalDialog key={eolUnit.id} unit={eolUnit} onClose={() => setEolUnit(null)} />}</div>;
 }
 
 function Stat({ label, value, icon }: { label: string; value: number; icon: React.ReactNode }) { return <Card className="p-4"><div className="flex items-center gap-2 text-sm text-muted-foreground">{icon}{label}</div><p className="mt-1 text-2xl font-semibold">{value}</p></Card>; }
@@ -41,4 +43,61 @@ function RecordUnitDialog({ unit, mode, onOpenChange, onSaved }: { unit: any | n
   const mutation = useMutation({ mutationFn: async () => { if (!unit) return; const stepId = unit.current_step_id ?? steps[0]?.id ?? null; if (mode === "execution") return recordPhase7UnitExecution({ data: { workOrderId: unit.work_order_id, unitId: unit.id, routeStepId: stepId, status: result as "STARTED" | "COMPLETED" | "HOLD" | "REWORK", notes } }); if (mode === "inspection") return recordPhase7UnitInspection({ data: { workOrderId: unit.work_order_id, unitId: unit.id, routeStepId: stepId, result: result as "PASS" | "HOLD" | "FAIL" | "REWORK", findings: notes } }); return recordPhase7UnitTest({ data: { workOrderId: unit.work_order_id, unitId: unit.id, testType, result: result as "PASS" | "FAIL" | "INCONCLUSIVE", notes } }); }, onSuccess: () => { toast.success(`${mode === "test" ? "Test" : mode === "inspection" ? "Inspection" : "Execution"} record saved`); setNotes(""); onSaved(); }, onError: (error: Error) => toast.error(error.message) });
   const title = mode === "execution" ? "Record shop-floor execution" : mode === "inspection" ? "Record in-process inspection" : "Record unit test"; const options = mode === "execution" ? ["STARTED", "COMPLETED", "HOLD", "REWORK"] : mode === "inspection" ? ["PASS", "HOLD", "FAIL", "REWORK"] : ["PASS", "FAIL", "INCONCLUSIVE"];
   return <Dialog open={Boolean(unit)} onOpenChange={onOpenChange}><DialogContent><DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{unit?.serial_number ?? ""}</DialogDescription></DialogHeader><div className="grid gap-4 py-2">{mode === "test" && <div className="grid gap-2"><Label>Test type</Label><Input value={testType} onChange={(event) => setTestType(event.target.value)} /></div>}<div className="grid gap-2"><Label>Result</Label><Select value={result} onValueChange={setResult}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{options.map((option) => <SelectItem value={option} key={option}>{pretty(option)}</SelectItem>)}</SelectContent></Select></div><div className="grid gap-2"><Label>Notes</Label><Textarea value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Findings, evidence, or handover note" /></div></div><DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button><Button disabled={mutation.isPending || (mode === "test" && !testType.trim())} onClick={() => mutation.mutate()}><TestTube2 className="size-4" /> Save record</Button></DialogFooter></DialogContent></Dialog>;
+}
+function EolApprovalDialog({ unit, onClose }: { unit: { id: string; serial_number: string }; onClose: () => void }) {
+  const [note, setNote] = useState("");
+  const test = useQuery({
+    queryKey: ["production-eol-review", unit.id],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("production_unit_tests")
+        .select("id,result,tested_at,approved_at")
+        .eq("production_unit_id", unit.id)
+        .ilike("test_type", "EOL")
+        .order("tested_at", { ascending: false })
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
+  const approval = useMutation({
+    mutationFn: async (testId: string) => {
+      const { data, error } = await sb.rpc("approve_production_eol_test", {
+        p_unit: unit.id, p_test: testId, p_note: note.trim(),
+      });
+      if (error?.code === "PGRST202") throw new Error("EOL approval is unavailable in this environment.");
+      if (error || data !== testId) throw new Error(error?.message ?? "Approval could not be confirmed.");
+    },
+    onSuccess: async () => {
+      toast.success("EOL approval recorded");
+      await test.refetch();
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const current = test.isSuccess ? test.data : null;
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !approval.isPending) onClose(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Review EOL test</DialogTitle>
+          <DialogDescription>{unit.serial_number}</DialogDescription>
+        </DialogHeader>
+        {test.isPending && <p>Loading EOL evidence…</p>}
+        {test.isError && <p role="alert">EOL evidence is unavailable. <Button variant="link" onClick={() => void test.refetch()}>Retry</Button></p>}
+        {test.isSuccess && !current && <p>No recorded EOL test for this unit.</p>}
+        {current && <p>{current.result} · {current.tested_at.slice(0, 10)} UTC · {current.approved_at ? "Approved" : "Approval pending"}</p>}
+        {current?.result === "PASS" && !current.approved_at && (
+          <>
+            <Label htmlFor="production-eol-note">Review note</Label>
+            <Textarea id="production-eol-note" maxLength={2000} value={note} onChange={(event) => setNote(event.target.value)} />
+            <Button disabled={!note.trim() || approval.isPending} onClick={() => approval.mutate(current.id)}>
+              Approve EOL test
+            </Button>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
 }
