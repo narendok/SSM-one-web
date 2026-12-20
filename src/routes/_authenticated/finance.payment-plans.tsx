@@ -1,3 +1,61 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { PermissionGate } from "@/components/PermissionGate";
 import { OperationalListPage } from "@/components/phase6/OperationalListPage";
-export const Route = createFileRoute("/_authenticated/finance/payment-plans")({ head: () => ({ meta: [{ title: "Payment milestones — SSM One" }, { name: "description", content: "Review, approve, block, and record supplier payment milestones." }, { property: "og:title", content: "Payment milestones — SSM One" }, { property: "og:description", content: "Finance controls for supplier payment milestones." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }), component: () => <OperationalListPage config={{ title: "Payment milestones", description: "Plan vendor advances and milestone payments with finance review before release.", table: "payment_milestones", columns: [{ key: "vendor_id", label: "Vendor" }, { key: "milestone_type", label: "Milestone" }, { key: "amount", label: "Amount" }, { key: "due_date", label: "Due" }, { key: "status", label: "Status" }], inputs: [{ key: "vendor_id", label: "Vendor ID" }, { key: "milestone_type", label: "Milestone type" }, { key: "amount", label: "Amount (GST-exclusive)", type: "number" }, { key: "due_date", label: "Due date", type: "date" }, { key: "status", label: "Status" }, { key: "notes", label: "Notes", type: "textarea" }], review: { type: "payment_milestone", decisions: [{ value: "APPROVED", label: "Approve" }, { value: "BLOCKED", label: "Block", tone: "outline" }, { value: "PAID", label: "Mark paid" }, { value: "CANCELLED", label: "Cancel", tone: "destructive" }] } }} /> });
+export const Route = createFileRoute("/_authenticated/finance/payment-plans")({
+  head: () => ({
+    meta: [
+      { title: "Payment milestones — SSM One" },
+      {
+        name: "description",
+        content: "Review, approve, block, and record supplier payment milestones.",
+      },
+      { property: "og:title", content: "Payment milestones — SSM One" },
+      { property: "og:description", content: "Finance controls for supplier payment milestones." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: () => (
+    <PermissionGate
+      permission="finance.view"
+      fallback={
+        <p className="p-6 text-sm text-muted-foreground">
+          You do not have access to payment milestones.
+        </p>
+      }
+    >
+      <OperationalListPage
+        config={{
+          title: "Payment milestones",
+          description:
+            "Plan vendor advances and milestone payments with finance review before release.",
+          table: "payment_milestones",
+          columns: [
+            { key: "vendor_id", label: "Vendor" },
+            { key: "milestone_type", label: "Milestone" },
+            { key: "amount", label: "Amount" },
+            { key: "due_date", label: "Due" },
+            { key: "status", label: "Status" },
+          ],
+          inputs: [
+            { key: "vendor_id", label: "Vendor ID" },
+            { key: "milestone_type", label: "Milestone type" },
+            { key: "amount", label: "Amount (GST-exclusive)", type: "number" },
+            { key: "due_date", label: "Due date", type: "date" },
+            { key: "status", label: "Status" },
+            { key: "notes", label: "Notes", type: "textarea" },
+          ],
+          review: {
+            type: "payment_milestone",
+            decisions: [
+              { value: "APPROVED", label: "Approve" },
+              { value: "BLOCKED", label: "Block", tone: "outline" },
+              { value: "PAID", label: "Mark paid" },
+              { value: "CANCELLED", label: "Cancel", tone: "destructive" },
+            ],
+          },
+        }}
+      />
+    </PermissionGate>
+  ),
+});
