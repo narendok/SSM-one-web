@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { lotStockBucket } from "@/lib/inventory";
@@ -32,6 +33,7 @@ function StoresInventoryPage() {
   );
 }
 function StoresInventoryContent() {
+  const [bucket, setBucket] = useState("all");
   const {
     data: lots = [],
     isLoading,
@@ -50,6 +52,7 @@ function StoresInventoryContent() {
       return data ?? [];
     },
   });
+  const visibleLots = bucket === "all" ? lots : lots.filter((lot) => lotStockBucket(lot.quality_status) === bucket);
   return (
     <div className="space-y-4 p-4 md:p-6">
       <div>
@@ -58,6 +61,15 @@ function StoresInventoryContent() {
           Lot-level stock, status, and receiving traceability.
         </p>
       </div>
+      <label className="block max-w-xs space-y-1 text-sm font-medium">
+        <span>Stock status</span>
+        <select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={bucket} onChange={(event) => setBucket(event.target.value)}>
+          <option value="all">All lots</option>
+          <option value="released">Released</option>
+          <option value="held">On hold</option>
+          <option value="rejected">Rejected</option>
+        </select>
+      </label>
       <Card className="overflow-x-auto">
         <Table>
           <TableHeader>
@@ -88,14 +100,14 @@ function StoresInventoryContent() {
                   Loading…
                 </TableCell>
               </TableRow>
-            ) : lots.length === 0 ? (
+            ) : visibleLots.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
-                  No lot records yet. Receive material through GRN to create traceable stock.
+                  {lots.length ? "No lots match the selected stock status." : "No lot records yet. Receive material through GRN to create traceable stock."}
                 </TableCell>
               </TableRow>
             ) : (
-              lots.map((lot) => {
+              visibleLots.map((lot) => {
                 const receipt = lot.receipt_item?.receipt;
                 const released = lotStockBucket(lot.quality_status) === "released";
                 return (
