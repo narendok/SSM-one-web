@@ -249,17 +249,46 @@ export const saveOffer = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const sb = context.supabase as any;
     await requireRecruitment(sb, context.userId);
-    const compensation = data.annualCompensation === null ? {} : { annual_compensation: data.annualCompensation, currency: data.currency };
-    const { data: offer, error } = await sb.from("hr_offers").upsert({
-      application_id: data.applicationId,
+    const { data: current, error: readError } = await sb.from("hr_offers")
+      .select("id,status,compensation,approved_by,sent_at,created_by")
+      .eq("application_id", data.applicationId).maybeSingle();
+    if (readError) throw new Error("Could not verify the existing offer.");
+    const transitions: Record<string, string[]> = {
+      draft: ["draft", "pending_approval"],
+      pending_approval: ["draft", "pending_approval", "approved"],
+      approved: ["sent", "withdrawn"],
+      sent: ["accepted", "declined", "withdrawn"],
+    };
+    if (!current ? data.status !== "draft" : !transitions[current.status]?.includes(data.status)) {
+      throw new Error("Save a draft, record approval and mark the offer sent before recording a candidate response.");
+    }
+    if (data.status === "approved" && (!current?.created_by || current.created_by === context.userId)) {
+      throw new Error("A different authorized reviewer must approve this offer.");
+    }
+    if (data.status === "sent" && !current?.approved_by) throw new Error("An offer approval record is required before sending.");
+    if (["accepted", "declined"].includes(data.status) && (!current?.sent_at || !current.approved_by)) {
+      throw new Error("Verify the approval and sending record before recording the candidate response.");
+    }
+
+    const mutableTerms = !current || ["draft", "pending_approval"].includes(current.status);
+    const proposedTerms = data.annualCompensation === null ? {} : {
+      annual_compensation: data.annualCompensation, currency: data.currency,
+    };
+    const compensation = mutableTerms && data.status !== "approved" ? proposedTerms : current.compensation;
+    const fields = {
       status: data.status,
       compensation,
       notes: data.notes,
-      approved_by: data.status === "approved" ? context.userId : null,
-      sent_at: data.status === "sent" ? new Date().toISOString() : null,
-      created_by: context.userId,
-    }, { onConflict: "application_id" }).select("id").single();
-    if (error || !offer) throw new Error(error?.message ?? "Could not save the offer.");
+      approved_by: data.status === "approved" ? context.userId : current?.approved_by ?? null,
+      sent_at: data.status === "sent" ? new Date().toISOString() : current?.sent_at ?? null,
+    };
+    const write = current
+      ? sb.from("hr_offers").update(fields).eq("id", current.id).eq("status", current.status)
+      : sb.from("hr_offers").insert({ ...fields, application_id: data.applicationId, created_by: context.userId });
+    const { data: offer, error } = await write.select("id,status").maybeSingle();
+    if (error || !offer || offer.status !== data.status) {
+      throw new Error("Could not confirm the offer update. Refresh the candidate before retrying.");
+    }
     await logActivity(sb, context.userId, "offer", offer.id, "saved", `Updated offer as ${data.status}`, { status: data.status });
     return { id: offer.id };
   });
