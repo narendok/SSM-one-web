@@ -27,3 +27,9 @@ After using a single change event for field replacements in four preview scenari
 The existing local wizard bridge, enquiries workspace and intake dialog passed nine focused tests in the original checkout. Those edits are still local. The current coverage checks mapping into a Master Specification draft. It does not establish configurable steps, exact-row client review, PRS and DVP revision linkage, or sign-off and explicit project-start acceptance.
 
 Two integration gaps remain in the local wizard: applying a draft remounts the proposal form, so unrelated manually entered fields need explicit preservation and a regression check. The message handler also needs to verify the sending window against the active iframe, in addition to checking the origin and bridge identifier.
+
+### Pre-sign-off document ownership and source pin
+
+The guided intake and proposal-row review are synced through c572eed. The proposal catalogue currently exposes SOR and Contract Review. PRS and DVP&R previews already exist, with explicit R&D or Production responsibility rules. The current project document resolver deliberately reports unavailable until the accepted assigned-person backend contract can establish access.
+
+The Planning baseline requires early PRS and DVP review drafts from the same selected scope, before client sign-off and project start. This needs an authorized pre-project source and responsibility path. Acceptance must show both draft types rendered against the same immutable specification revision, the client reviewing the exact row set, and the resulting sign-off staying bound to that revision when a newer draft exists. DVP results and evidence remain a separate later state.
