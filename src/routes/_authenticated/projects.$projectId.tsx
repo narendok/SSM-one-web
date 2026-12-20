@@ -357,6 +357,16 @@ function ProjectDetailPage() {
         </TabsContent>
         <TabsContent value="inputs" className="pt-4 space-y-8">
           <ProjectRequirementContext projectId={projectId} baselineId={project.requirement_baseline_id} />
+          {project.requirement_baseline_id && (
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Engineering handover actions">
+              <Button type="button" variant="outline" onClick={() => openProjectTab("engineering")}>
+                Open Engineering register
+              </Button>
+              <Button type="button" variant="outline" onClick={() => openProjectTab("bom")}>
+                Open project BOMs
+              </Button>
+            </div>
+          )}
           <ProjectOperationalTab projectId={projectId} kind="design" />
           <ProjectOperationalTab projectId={projectId} kind="research" />
         </TabsContent>
