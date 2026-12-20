@@ -521,7 +521,10 @@ export const updateEmployeeOnboardingItem = createServerFn({ method: "POST" })
     const { data: managesOnboarding } = await sb.rpc("can_manage_onboarding", { _uid: context.userId });
     const isOwner = item.owner_user_id === context.userId;
     const { data: ownEmployee } = await sb.from("employees").select("id").eq("user_id", context.userId).maybeSingle();
-    if (!managesOnboarding && !isOwner && ownEmployee?.id !== employeeId) throw new Error("You do not have permission to update this onboarding step.");
+    const isOnboardingEmployee = Boolean(employeeId && ownEmployee?.id === employeeId);
+    if (!managesOnboarding && !isOwner && !isOnboardingEmployee) {
+      throw new Error("You do not have permission to update this onboarding step.");
+    }
     if (item.status === data.status) return { id: item.id, status: item.status };
     const completed = data.status === "completed";
     const { data: saved, error } = await sb.from("hr_employee_onboarding_items").update({
