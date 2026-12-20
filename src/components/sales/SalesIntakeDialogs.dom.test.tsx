@@ -45,14 +45,14 @@ afterAll(() => {
   HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
 });
 
-async function completeRequiredFields(user: ReturnType<typeof userEvent.setup>) {
+async function completeRequiredFields() {
   fireEvent.click(screen.getAllByRole("combobox")[0]);
   fireEvent.click(await screen.findByRole("option", { name: "CUST-001 · Northwind" }));
-  await user.type(screen.getByPlaceholderText("Possible / proposed project name"), "Manual proposal name");
-  await user.type(screen.getAllByPlaceholderText("Unknown / To be confirmed")[0], "Medical");
-  await user.type(screen.getAllByPlaceholderText("Unknown / To be confirmed")[1], "Controller");
-  await user.type(screen.getByPlaceholderText(/What development is proposed/), "Manual scope retained after a partial result");
-  await user.type(screen.getByPlaceholderText("Controlled summary of the proposed product need."), "Manual requirement retained after a partial result");
+  fireEvent.change(screen.getByPlaceholderText("Possible / proposed project name"), { target: { value: "Manual proposal name" } });
+  fireEvent.change(screen.getAllByPlaceholderText("Unknown / To be confirmed")[0], { target: { value: "Medical" } });
+  fireEvent.change(screen.getAllByPlaceholderText("Unknown / To be confirmed")[1], { target: { value: "Controller" } });
+  fireEvent.change(screen.getByPlaceholderText(/What development is proposed/), { target: { value: "Manual scope retained after a partial result" } });
+  fireEvent.change(screen.getByPlaceholderText("Controlled summary of the proposed product need."), { target: { value: "Manual requirement retained after a partial result" } });
 }
 
 afterEach(() => {
@@ -63,11 +63,10 @@ afterEach(() => {
 
 describe("OpportunityDialog partial-save recovery", () => {
   it("retains a known opportunity and manual inputs after specification failure without creating it again", async () => {
-    const user = userEvent.setup();
     createOpportunity.mockResolvedValue({ id: "opportunity-1", opportunityNumber: "OPPORTUNITY-2026-0099" });
     saveSpecification.mockRejectedValue(new Error("Specification transport lost"));
     renderDialog();
-    await completeRequiredFields(user);
+    await completeRequiredFields();
 
     fireEvent.submit(screen.getByRole("button", { name: "Save proposed project" }).closest("form") as HTMLFormElement);
 
@@ -87,7 +86,7 @@ describe("OpportunityDialog partial-save recovery", () => {
     saveSpecification.mockResolvedValue({ specificationId: "spec-1", versionId: "version-1", specificationNumber: "MASTER-2026-0099", versionNumber: 1 });
     const { queryClient, onOpenChange } = renderDialog();
     const invalidate = vi.spyOn(queryClient, "invalidateQueries").mockRejectedValueOnce(new Error("Overview unavailable")).mockResolvedValueOnce(undefined);
-    await completeRequiredFields(user);
+    await completeRequiredFields();
 
     fireEvent.submit(screen.getByRole("button", { name: "Save proposed project" }).closest("form") as HTMLFormElement);
 
@@ -109,7 +108,7 @@ describe("OpportunityDialog partial-save recovery", () => {
     saveSpecification.mockResolvedValue({ specificationId: "spec-1", versionId: "version-1", specificationNumber: "MASTER-2026-0099", versionNumber: 1 });
     const { queryClient } = renderControlledDialog();
     vi.spyOn(queryClient, "invalidateQueries").mockResolvedValue(undefined);
-    await completeRequiredFields(user);
+    await completeRequiredFields();
 
     fireEvent.submit(screen.getByRole("button", { name: "Save proposed project" }).closest("form") as HTMLFormElement);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -126,7 +125,7 @@ describe("OpportunityDialog partial-save recovery", () => {
     createOpportunity.mockResolvedValue({ id: "opportunity-1", opportunityNumber: "OPPORTUNITY-2026-0099" });
     saveSpecification.mockRejectedValue(new Error("Specification transport lost"));
     renderControlledDialog();
-    await completeRequiredFields(user);
+    await completeRequiredFields();
 
     fireEvent.submit(screen.getByRole("button", { name: "Save proposed project" }).closest("form") as HTMLFormElement);
     await screen.findByRole("alert", { name: "" });
@@ -139,12 +138,11 @@ describe("OpportunityDialog partial-save recovery", () => {
   });
 
   it("uses a synchronous in-flight lock so two submissions create only one opportunity", async () => {
-    const user = userEvent.setup();
     let resolveCreate: ((value: { id: string; opportunityNumber: string }) => void) | undefined;
     createOpportunity.mockImplementation(() => new Promise((resolve) => { resolveCreate = resolve; }));
     saveSpecification.mockResolvedValue({ specificationId: "spec-1", versionId: "version-1", specificationNumber: "MASTER-2026-0099", versionNumber: 1 });
     renderDialog();
-    await completeRequiredFields(user);
+    await completeRequiredFields();
     const form = screen.getByRole("button", { name: "Save proposed project" }).closest("form") as HTMLFormElement;
 
     fireEvent.submit(form);
@@ -154,8 +152,11 @@ describe("OpportunityDialog partial-save recovery", () => {
     await waitFor(() => expect(saveSpecification).toHaveBeenCalledTimes(1));
   });
 });
-it("applies only the active wizard draft and preserves fields until the proposal closes", async () => {
+it("saves only the active wizard draft and clears it after the proposal closes", async () => {
+  createOpportunity.mockResolvedValue({ id: "opportunity-1", opportunityNumber: "OPPORTUNITY-2026-0099" });
+  saveSpecification.mockResolvedValue({ specificationNumber: "MASTER-2026-0099", versionNumber: 1 });
   renderControlledDialog();
+  await completeRequiredFields();
   const proposalName = screen.getByPlaceholderText("Possible / proposed project name");
   fireEvent.change(proposalName, { target: { value: "Manual proposal" } });
   const summary = screen.getByPlaceholderText("Controlled summary of the proposed product need.");
@@ -188,8 +189,20 @@ it("applies only the active wizard draft and preserves fields until the proposal
   expect(screen.getByText("Example region")).toBeTruthy();
   expect(createOpportunity).not.toHaveBeenCalled();
 
-  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  fireEvent.submit(form);
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(createOpportunity).toHaveBeenCalledTimes(1);
+  expect(saveSpecification).toHaveBeenCalledExactlyOnceWith({
+    data: expect.objectContaining({
+      opportunityId: "opportunity-1",
+      draft: expect.objectContaining({
+        proposedName: "Manual proposal",
+        requirementSummary: "Manual requirement",
+        powerAndUnits: expect.stringContaining("24V"),
+        guidedParameters: [{ id: "INT-0012", value: "Example region" }],
+      }),
+    }),
+  });
   fireEvent.click(screen.getByRole("button", { name: "Open proposal" }));
   expect(screen.queryByText("Selected wizard parameters (1)")).toBeNull();
   expect(screen.queryByDisplayValue("Manual proposal")).toBeNull();
