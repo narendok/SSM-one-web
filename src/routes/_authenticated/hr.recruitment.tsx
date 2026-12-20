@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/hooks/useAuth";
+import { Input } from "@/components/ui/input";
+import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { CreatePostingDialog, CreateRequisitionDialog } from "@/components/hr/RecruitmentDialogs";
 import { CandidatePipeline } from "@/components/hr/CandidatePipeline";
@@ -36,6 +39,7 @@ function RecruitmentPage() {
 
 function RecruitmentWorkspace() {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   const [requisitionOpen, setRequisitionOpen] = useState(false);
   const [postingOpen, setPostingOpen] = useState(false);
   const snapshot = useQuery({ queryKey: ["hr_recruitment_snapshot"], queryFn: fetchRecruitmentSnapshot });
@@ -81,6 +85,7 @@ function RecruitmentWorkspace() {
                   <TableHead>Department</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Need</TableHead>
+                  <TableHead>Review</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -90,9 +95,15 @@ function RecruitmentWorkspace() {
                     <TableCell>{requisition.department?.name ?? "—"}</TableCell>
                     <TableCell><Badge variant="outline">{requisition.status}</Badge></TableCell>
                     <TableCell>{requisition.headcount} seat{requisition.headcount > 1 ? "s" : ""}</TableCell>
+                    <TableCell>{user && <RequisitionReview
+                      id={requisition.id}
+                      status={requisition.status}
+                      isOwner={user.id === requisition.created_by || user.id === requisition.hiring_manager_user_id}
+                      onSaved={() => queryClient.invalidateQueries({ queryKey: ["hr_recruitment_snapshot"] })}
+                    />}</TableCell>
                   </TableRow>
                 ))}
-                {!snapshot.data?.requisitions.length && <TableRow><TableCell colSpan={4} className="py-8 text-center text-muted-foreground">No requisitions yet.</TableCell></TableRow>}
+                {!snapshot.data?.requisitions.length && <TableRow><TableCell colSpan={5} className="py-8 text-center text-muted-foreground">No requisitions yet.</TableCell></TableRow>}
               </TableBody>
             </Table>
           </CardContent>
@@ -156,6 +167,48 @@ function RecruitmentWorkspace() {
           void queryClient.invalidateQueries({ queryKey: ["hr_dashboard"] });
         }}
       />
+    </div>
+  );
+}
+
+function RequisitionReview({ id, status, isOwner, onSaved }: {
+  id: string; status: string; isOwner: boolean; onSaved: () => Promise<void>;
+}) {
+  const [note, setNote] = useState("");
+  type Action = "submit" | "approve" | "return";
+  const change = useMutation({
+    mutationFn: async (action: Action) => {
+      const client = supabase as unknown as {
+        rpc(name: "advance_recruitment_requisition", args: {
+          p_requisition: string; p_action: Action; p_note: string;
+        }): PromiseLike<{ data: string | null; error: { message: string } | null }>;
+      };
+      const { data, error } = await client.rpc("advance_recruitment_requisition", {
+        p_requisition: id, p_action: action, p_note: note.trim(),
+      });
+      if (error || !data) throw new Error(error?.message ?? "The requisition decision could not be confirmed.");
+    },
+    onSuccess: async () => {
+      setNote("");
+      await onSaved();
+      toast.success("Requisition review updated");
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const canSubmit = isOwner && status === "draft";
+  const canReview = !isOwner && status === "pending_approval";
+  if (!canSubmit && !canReview) return null;
+  return (
+    <div className="min-w-40 space-y-2">
+      <Input aria-label="Requisition review note" placeholder="Review note" maxLength={2000}
+        value={note} onChange={(event) => setNote(event.target.value)} disabled={change.isPending} />
+      <div className="flex flex-wrap gap-1">
+        {canSubmit && <Button size="sm" disabled={!note.trim() || change.isPending} onClick={() => change.mutate("submit")}>Submit for review</Button>}
+        {canReview && <>
+          <Button size="sm" disabled={!note.trim() || change.isPending} onClick={() => change.mutate("approve")}>Approve</Button>
+          <Button size="sm" variant="outline" disabled={!note.trim() || change.isPending} onClick={() => change.mutate("return")}>Return</Button>
+        </>}
+      </div>
     </div>
   );
 }
