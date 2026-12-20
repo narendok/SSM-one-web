@@ -13,7 +13,7 @@ import { StructuredTemplatePreview } from "@/components/lifecycle/StructuredTemp
 import { LifecycleResponsibilityPlan } from "@/components/projects/LifecycleResponsibilityPlan";
 import { fetchCanonicalDepartments } from "@/lib/tasks";
 import { retireLifecycleTemplate } from "@/lib/lifecycle-actions.functions";
-import { fetchLifecycleTemplateSettings, lifecycleTemplateMutationStatus, structuredDocxRegistryStatus, type LifecycleTemplateRead, type LifecycleTemplateStageRead } from "@/lib/lifecycle-template-settings";
+import { selectLifecycleSettingsDepartment, fetchLifecycleTemplateSettings, lifecycleTemplateMutationStatus, structuredDocxRegistryStatus, type LifecycleTemplateRead, type LifecycleTemplateStageRead } from "@/lib/lifecycle-template-settings";
 import { readWorkspaceDepartmentId, WORKSPACE_CONTEXT_EVENT } from "@/lib/workspace-context";
 
 export const Route = createFileRoute("/_authenticated/settings/lifecycle")({
@@ -38,9 +38,7 @@ function LifecycleTemplateSettings() {
     return () => { window.removeEventListener(WORKSPACE_CONTEXT_EVENT, syncWorkspace); window.removeEventListener("storage", syncWorkspace); };
   }, []);
   const { data: departments, isPending: departmentsPending, isError: departmentsFailed, refetch: refetchDepartments } = useQuery({ queryKey: ["active-departments"], queryFn: fetchCanonicalDepartments });
-  const selectedId = [departmentId, workspaceDepartmentId].find((id) =>
-    departments?.some((department) => department.id === id)
-  ) ?? departments?.[0]?.id ?? "";
+  const selectedId = selectLifecycleSettingsDepartment(departments ?? [], departmentId, workspaceDepartmentId);
   useEffect(() => { setEditing(null); }, [selectedId]);
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["lifecycle-template-settings", selectedId], queryFn: () => fetchLifecycleTemplateSettings(selectedId), enabled: Boolean(selectedId) });
   const stagesByTemplate = useMemo(() => {

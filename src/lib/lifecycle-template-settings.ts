@@ -77,3 +77,13 @@ export function lifecycleTemplateMutationStatus() {
 }
 
 export { structuredDocxRegistryStatus };
+
+export function selectLifecycleSettingsDepartment(
+  departments: readonly { id: string }[],
+  selectedDepartmentId: string,
+  workspaceDepartmentId: string | null,
+): string {
+  return [selectedDepartmentId, workspaceDepartmentId].find((id) =>
+    departments.some((department) => department.id === id)
+  ) ?? departments[0]?.id ?? "";
+}
