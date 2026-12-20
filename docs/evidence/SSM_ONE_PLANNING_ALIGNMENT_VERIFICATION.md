@@ -110,3 +110,7 @@ The internal Approved project source card now shows the signed PRS parameter val
 ### Recorded lifecycle view and demo separation
 
 The Lifecycle page shows the recorded project stage, approved Sales source and signed parameters on linked real projects. The interactive nine-stage example remains available on the two existing Telematics demo projects. Governed stage, gate, task, file and document panels remain accessible. Six lifecycle and approved-source tests and the local build passed. Hosted activation and signed-in checks remain pending.
+
+### Recorded project stage progression
+
+The Lifecycle page now lists project-scoped stage records in canonical order, with saved status, owner, reviewer, template revision, completion date and visible predecessor status. Hidden predecessor identifiers stay out of the display and a failed dependency read does not hide available stage records. Seven focused lifecycle tests and the local build passed. This checkpoint does not establish hosted signed-in read acceptance.

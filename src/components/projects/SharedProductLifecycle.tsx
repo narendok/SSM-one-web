@@ -1,3 +1,4 @@
+import { RecordedLifecycleStages } from "./RecordedLifecycleStages";
 import { ProjectApprovedBaseline } from "./ProjectApprovedBaseline";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -870,6 +871,7 @@ export function SharedProductLifecycle({
       </div>
 
       </>}
+      {!showExample && actorId && <RecordedLifecycleStages projectId={project.id} actorId={actorId} />}
       {/* Governed Stage Context & Requirements Revision Relationship */}
       <Card className="p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">

@@ -1,0 +1,152 @@
+import { useQuery } from "@tanstack/react-query";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { supabase } from "@/integrations/supabase/client";
+
+const label = (status: string) => status.replaceAll("_", " ");
+
+export function RecordedLifecycleStages({
+  projectId,
+  actorId,
+}: {
+  projectId: string;
+  actorId: string;
+}) {
+  const stages = useQuery({
+    queryKey: ["recorded-lifecycle-stages", actorId, projectId],
+    retry: false,
+    refetchOnMount: "always",
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("project_process_stage_records")
+        .select(
+          "id,status,completed_at,lifecycle_template_version,predecessor_record_id,owner_employee_id,reviewer_employee_id,stage:company_process_stages(stage_code,title,sort_order),owner:employees!project_process_stage_records_owner_employee_id_fkey(display_name),reviewer:employees!project_process_stage_records_reviewer_employee_id_fkey(display_name)",
+        )
+        .eq("project_id", projectId);
+      if (error) throw error;
+      return (data ?? []).sort(
+        (a, b) =>
+          (a.stage?.sort_order ?? Infinity) - (b.stage?.sort_order ?? Infinity) ||
+          (a.stage?.stage_code ?? a.id).localeCompare(b.stage?.stage_code ?? b.id),
+      );
+    },
+  });
+  const visibleIds = (stages.data ?? []).map((stage) => stage.id);
+  const dependencies = useQuery({
+    queryKey: ["recorded-lifecycle-dependencies", actorId, projectId, visibleIds],
+    enabled: stages.isFetchedAfterMount && !stages.isError && visibleIds.length > 0,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("project_stage_dependencies")
+        .select("project_stage_record_id,predecessor_stage_record_id")
+        .in("project_stage_record_id", visibleIds);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const visibleStages = new Map((stages.data ?? []).map((stage) => [stage.id, stage]));
+
+  return (
+    <Card className="space-y-3 p-5">
+      <h3 className="text-sm font-semibold">Recorded lifecycle stages</h3>
+      {stages.isError ? (
+        <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
+          Lifecycle stages could not be loaded.
+          <Button variant="outline" size="sm" onClick={() => void stages.refetch()}>
+            Retry stages
+          </Button>
+        </div>
+      ) : !stages.isFetchedAfterMount ? (
+        <p className="text-sm text-muted-foreground">Loading project stages…</p>
+      ) : !stages.data?.length ? (
+        <p className="text-sm text-muted-foreground">
+          No stage records are visible for this project.
+        </p>
+      ) : (
+        <>
+          {dependencies.isError && (
+            <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
+              Linked stage dependencies could not be loaded.
+              <Button variant="outline" size="sm" onClick={() => void dependencies.refetch()}>
+                Retry dependencies
+              </Button>
+            </div>
+          )}
+          <ol className="divide-y">
+            {stages.data.map((record) => {
+              const predecessors = new Set([
+                ...(record.predecessor_record_id ? [record.predecessor_record_id] : []),
+                ...(!dependencies.isError
+                  ? (dependencies.data ?? [])
+                      .filter((edge) => edge.project_stage_record_id === record.id)
+                      .map((edge) => edge.predecessor_stage_record_id)
+                  : []),
+              ]);
+              return (
+                <li key={record.id} className="space-y-2 py-3 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="font-medium">
+                      {record.stage
+                        ? `${record.stage.stage_code} · ${record.stage.title}`
+                        : "Stage definition unavailable"}
+                    </h4>
+                    <Badge variant="outline">{label(record.status)}</Badge>
+                  </div>
+                  <dl className="grid gap-1 text-muted-foreground sm:grid-cols-2">
+                    <div>
+                      <dt className="inline font-medium">Owner </dt>
+                      <dd className="inline">
+                        {record.owner?.display_name ??
+                          (record.owner_employee_id ? "Name unavailable" : "Unassigned")}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="inline font-medium">Reviewer </dt>
+                      <dd className="inline">
+                        {record.reviewer?.display_name ??
+                          (record.reviewer_employee_id ? "Name unavailable" : "Unassigned")}
+                      </dd>
+                    </div>
+                    {record.lifecycle_template_version && (
+                      <div>
+                        <dt className="inline font-medium">Template revision </dt>
+                        <dd className="inline">{record.lifecycle_template_version}</dd>
+                      </div>
+                    )}
+                    {record.completed_at && (
+                      <div>
+                        <dt className="inline font-medium">Completion recorded </dt>
+                        <dd className="inline">
+                          {new Date(record.completed_at).toLocaleDateString()}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                  {predecessors.size > 0 && (
+                    <ul
+                      className="list-disc space-y-1 pl-5 text-muted-foreground"
+                      aria-label="Predecessor stages"
+                    >
+                      {[...predecessors].map((id) => {
+                        const prior = visibleStages.get(id);
+                        return (
+                          <li key={id}>
+                            {prior?.stage
+                              ? `${prior.stage.stage_code} · ${prior.stage.title} · ${label(prior.status)}`
+                              : "Linked predecessor details unavailable"}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </>
+      )}
+    </Card>
+  );
+}
