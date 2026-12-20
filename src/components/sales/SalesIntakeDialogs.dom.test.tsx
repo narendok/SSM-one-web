@@ -274,10 +274,16 @@ it("retries only the read after an enquiry has been saved", async () => {
 it("clears a mismatched enquiry and preserves manual proposal edits on customer changes", () => {
   const client = new QueryClient();
   const other = { ...customer, id: "customer-2", customer_code: "CUST-002", legal_name: "Contoso" };
+  const detail = {
+    source: "manual", enquiry_date: "2026-10-09", priority: "medium", status: "draft",
+    application: null, product_type: null, estimated_volume: null, expected_timeline: null,
+    next_action: null, next_action_date: null, notes: null,
+    created_at: customer.created_at, updated_at: customer.updated_at,
+  };
   const enquiries = [
-    { id: "enquiry-1", enquiry_number: "ENQ-001", customer, requirement_summary: "Northwind pilot" },
-    { id: "enquiry-2", enquiry_number: "ENQ-002", customer: other, requirement_summary: "Contoso pilot" },
-  ] as Parameters<typeof OpportunityDialog>[0]["enquiries"];
+    { ...detail, id: "enquiry-1", enquiry_number: "ENQ-001", customer, requirement_summary: "Northwind pilot" },
+    { ...detail, id: "enquiry-2", enquiry_number: "ENQ-002", customer: other, requirement_summary: "Contoso pilot" },
+  ] satisfies Parameters<typeof OpportunityDialog>[0]["enquiries"];
   render(
     <QueryClientProvider client={client}>
       <OpportunityDialog open onOpenChange={vi.fn()} customers={[customer, other]} contacts={[]} enquiries={enquiries} />

@@ -37,10 +37,12 @@ function LifecycleTemplateSettings() {
     window.addEventListener("storage", syncWorkspace);
     return () => { window.removeEventListener(WORKSPACE_CONTEXT_EVENT, syncWorkspace); window.removeEventListener("storage", syncWorkspace); };
   }, []);
-  const { data: departments = [] } = useQuery({ queryKey: ["active-departments"], queryFn: fetchCanonicalDepartments });
-  const selectedId = departmentId || workspaceDepartmentId || departments[0]?.id || "";
+  const { data: departments, isPending: departmentsPending, isError: departmentsFailed, refetch: refetchDepartments } = useQuery({ queryKey: ["active-departments"], queryFn: fetchCanonicalDepartments });
+  const selectedId = [departmentId, workspaceDepartmentId].find((id) =>
+    departments?.some((department) => department.id === id)
+  ) ?? departments?.[0]?.id ?? "";
   useEffect(() => { setEditing(null); }, [selectedId]);
-  const { data, isLoading, isError } = useQuery({ queryKey: ["lifecycle-template-settings", selectedId], queryFn: () => fetchLifecycleTemplateSettings(selectedId), enabled: Boolean(selectedId) });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["lifecycle-template-settings", selectedId], queryFn: () => fetchLifecycleTemplateSettings(selectedId), enabled: Boolean(selectedId) });
   const stagesByTemplate = useMemo(() => {
     const grouped = new Map<string, LifecycleTemplateStageRead[]>();
     for (const stage of data?.stages ?? []) grouped.set(stage.template_id, [...(grouped.get(stage.template_id) ?? []), stage]);
@@ -81,11 +83,13 @@ function LifecycleTemplateSettings() {
     </Card>
     <LifecycleResponsibilityPlan />
     <StructuredTemplatePreview />
-    <div className="flex flex-wrap gap-2">{departments.map((department) =>
+    <div className="flex flex-wrap gap-2">{departments?.map((department) =>
       <Button key={department.id} size="sm" variant={department.id === selectedId ? "default" : "outline"} onClick={() => setDepartmentId(department.id)}>{department.name}</Button>
     )}</div>
-    {isLoading ? <Card className="p-8 text-center text-muted-foreground">Loading template register…</Card>
-      : isError ? <Card className="p-8 text-center text-destructive">Templates could not be read with your current department access.</Card>
+    {departmentsPending || isLoading ? <Card className="p-8 text-center text-muted-foreground">Loading template register…</Card>
+      : departmentsFailed ? <Card role="alert" className="space-y-2 p-8 text-center text-destructive"><p>Departments could not be loaded.</p><Button variant="outline" onClick={() => void refetchDepartments()}>Retry departments</Button></Card>
+      : !selectedId ? <Card className="p-8 text-center text-muted-foreground">No departments are available.</Card>
+      : isError ? <Card role="alert" className="space-y-2 p-8 text-center text-destructive"><p>Templates could not be loaded for this department.</p><Button variant="outline" onClick={() => void refetch()}>Retry templates</Button></Card>
         : !data?.templates.length ? <Card className="p-8 text-center text-muted-foreground">No templates are available for this department.</Card>
           : <div className="space-y-3">{data.templates.map((template) => <Card key={template.id} className="p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -109,6 +113,6 @@ function LifecycleTemplateSettings() {
                 </div>)}
             </div>
           </Card>)}</div>}
-    {editing && <LifecycleTemplateEditor key={editing.id} template={editing} departmentName={departments.find((department) => department.id === editing.department_id)?.name ?? "Example department"} onClose={() => setEditing(null)} />}
+    {editing && <LifecycleTemplateEditor key={editing.id} template={editing} departmentName={departments?.find((department) => department.id === editing.department_id)?.name ?? "Example department"} onClose={() => setEditing(null)} />}
   </div>;
 }
