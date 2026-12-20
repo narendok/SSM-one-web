@@ -15,6 +15,7 @@ createdb --host="$socket_dir" --port="$port" --username=lovable procurement_loca
 args=(--set=ON_ERROR_STOP=1 --host="$socket_dir" --port="$port" --username=lovable --dbname=procurement_local)
 psql "${args[@]}" -f "$root/supabase/pending/tests/project_bom_procurement_review_local_fixture.sql"
 psql "${args[@]}" -f "$root/supabase/pending/20261012_project_bom_procurement_review_contract.sql"
+psql "${args[@]}" -f "$root/supabase/pending/20261108_project_bom_procurement_assigned_queue.sql"
 psql "${args[@]}" -f "$root/supabase/pending/tests/project_bom_procurement_review_local_acceptance.sql"
 python3 "$root/supabase/pending/tests/check_project_bom_procurement_review_contract_static.py"
 printf 'PROJECT_BOM_PROCUREMENT_REVIEW_LOCAL_ACCEPTANCE_PASS=true\n'

@@ -71,6 +71,32 @@ DO $$ BEGIN
  IF NOT (SELECT replayed FROM exact_replay) OR (SELECT request_id FROM exact_replay)<>(SELECT request_id FROM first_submit) THEN RAISE EXCEPTION 'Exact replay mismatch'; END IF;
  BEGIN PERFORM * FROM public.submit_project_bom_procurement_review('00000000-0000-4000-8000-000000000020','00000000-0000-4000-8000-000000000030','7','[{"kind":"new","mpn":"CHANGED","description":"Changed","referenceDesignators":"U1","quantity":1}]'::jsonb,'00000000-0000-4000-8000-000000000060'); RAISE EXCEPTION 'Changed replay accepted'; EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE 'Request key conflicts%' THEN RAISE; END IF; END;
 END $$;
+RESET ROLE;
+GRANT EXECUTE ON FUNCTION public.list_assigned_project_bom_reviews()
+  TO procurement_requester_test, procurement_assigned_test, procurement_other_department_test, procurement_unassigned_test;
+SET ROLE procurement_assigned_test;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM public.list_assigned_project_bom_reviews() WHERE bom_revision = '7') <> 1
+  THEN RAISE EXCEPTION 'Assigned Procurement caller cannot see the submitted revision'; END IF;
+END;
+$$;
+RESET ROLE;
+SET ROLE procurement_other_department_test;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000003',true);
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM public.list_assigned_project_bom_reviews())
+  THEN RAISE EXCEPTION 'Non-Procurement caller can see the assigned queue'; END IF;
+END $$;
+RESET ROLE;
+SET ROLE procurement_unassigned_test;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000004',true);
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM public.list_assigned_project_bom_reviews())
+  THEN RAISE EXCEPTION 'Unassigned caller can see the assigned queue'; END IF;
+END $$;
+RESET ROLE;
 SET ROLE procurement_assigned_test;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',false);
 DO $$ DECLARE v_request uuid:=(SELECT request_id FROM first_submit); v_existing_line uuid; v_new_line uuid; BEGIN
