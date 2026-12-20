@@ -47,8 +47,14 @@ export const respondToExternalReview = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => responseInput.parse(input))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.from("external_review_requests").update({ response: data.response, status: data.status }).eq("id", data.reviewId);
+    const { data: saved, error } = await context.supabase
+      .from("external_review_requests")
+      .update({ response: data.response, status: data.status })
+      .eq("id", data.reviewId)
+      .select("id")
+      .maybeSingle();
     if (error) throw new Error(error.message);
+    if (!saved) throw new Error("The review response could not be confirmed. Refresh the request and check your access.");
     await context.supabase.rpc("external_log_access", { _entity_type: "external_review_request", _entity_id: data.reviewId, _event_type: "RESPONSE_SUBMITTED", _metadata: { status: data.status } });
     return { ok: true };
   });
