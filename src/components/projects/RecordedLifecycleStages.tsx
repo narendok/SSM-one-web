@@ -1,7 +1,9 @@
+import { ProjectStageHandoverDecision } from "./ProjectStageHandoverDecision";
 import { ProjectStageReviewDecision } from "./ProjectStageReviewDecision";
 import { ProjectStageWorkActions } from "./ProjectStageWorkActions";
 import {
   listMyProjectStageReviewIds,
+  listProjectStageHandovers,
   readProjectStageWorkAvailability,
 } from "@/lib/project-stage-work.functions";
 import { useServerFn } from "@tanstack/react-start";
@@ -34,6 +36,13 @@ export function RecordedLifecycleStages({
   const reviews = useQuery({
     queryKey: ["my-project-stage-reviews", actorId, projectId],
     queryFn: () => readReviewIds({ data: { projectId } }),
+    retry: false,
+    refetchOnMount: "always",
+  });
+  const readHandovers = useServerFn(listProjectStageHandovers);
+  const handovers = useQuery({
+    queryKey: ["project-stage-handovers", actorId, projectId],
+    queryFn: () => readHandovers({ data: { projectId } }),
     retry: false,
     refetchOnMount: "always",
   });
@@ -100,6 +109,9 @@ export function RecordedLifecycleStages({
           )}
           <ol className="divide-y">
             {stages.data.map((record) => {
+              const handover =
+                !handovers.isError &&
+                handovers.data?.find((row) => row.stage_record_id === record.id);
               const predecessors = new Set([
                 ...(record.predecessor_record_id ? [record.predecessor_record_id] : []),
                 ...(!dependencies.isError
@@ -165,7 +177,25 @@ export function RecordedLifecycleStages({
                       })}
                     </ul>
                   )}
-                  {record.status === "IN_REVIEW" &&
+                  {handover && (
+                    <ProjectStageHandoverDecision
+                      projectId={projectId}
+                      recordId={record.id}
+                      evidenceVersion={handover.evidence_version}
+                      evidenceName={handover.evidence_name}
+                      requestNote={handover.request_note}
+                      mayAccept={handover.may_accept}
+                      onSaved={async () => {
+                        await Promise.all([
+                          stages.refetch(),
+                          reviews.refetch(),
+                          handovers.refetch(),
+                        ]);
+                      }}
+                    />
+                  )}
+                  {!handover &&
+                    record.status === "IN_REVIEW" &&
                     reviews.isFetchedAfterMount &&
                     !reviews.isError &&
                     reviews.data?.includes(record.id) && (
@@ -177,7 +207,11 @@ export function RecordedLifecycleStages({
                         updatedAt={record.updated_at}
                         gated={record.stage?.requires_gated_handover !== false}
                         onSaved={async () => {
-                          await Promise.all([stages.refetch(), reviews.refetch()]);
+                          await Promise.all([
+                            stages.refetch(),
+                            reviews.refetch(),
+                            handovers.refetch(),
+                          ]);
                         }}
                       />
                     )}

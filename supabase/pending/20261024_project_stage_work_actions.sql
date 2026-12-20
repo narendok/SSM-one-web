@@ -78,6 +78,22 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, p
 $$;
 REVOKE ALL ON FUNCTION public.project_stage_work_available(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.project_stage_work_available(uuid) TO authenticated;
+CREATE TABLE public.project_stage_handover_requests (
+  stage_record_id uuid PRIMARY KEY REFERENCES public.project_process_stage_records(id),
+  project_id uuid NOT NULL REFERENCES public.projects(id),
+  evidence_node_id uuid NOT NULL REFERENCES public.drive_nodes(id),
+  evidence_version integer NOT NULL CHECK (evidence_version > 0),
+  requested_by uuid NOT NULL,
+  request_note text NOT NULL,
+  requested_at timestamptz NOT NULL DEFAULT now(),
+  accepted_by uuid,
+  accepted_at timestamptz,
+  CHECK ((accepted_by IS NULL) = (accepted_at IS NULL)),
+  CHECK (accepted_by IS NULL OR accepted_by <> requested_by)
+);
+ALTER TABLE public.project_stage_handover_requests ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.project_stage_handover_requests FROM PUBLIC, anon, authenticated;
+
 CREATE FUNCTION public.review_project_stage_work(
   p_project uuid, p_record uuid, p_decision text, p_expected_updated_at timestamptz,
   p_note text, p_evidence uuid, p_evidence_version integer
@@ -90,7 +106,7 @@ DECLARE
   v_gated boolean;
   v_target text;
 BEGIN
-  IF v_actor IS NULL OR p_decision IS NULL OR p_decision NOT IN ('COMPLETE','REQUEST_REWORK')
+  IF v_actor IS NULL OR p_decision IS NULL OR p_decision NOT IN ('COMPLETE','REQUEST_REWORK','PROPOSE_HANDOVER')
     OR p_expected_updated_at IS NULL OR p_note IS NULL OR char_length(btrim(p_note)) NOT BETWEEN 3 AND 4000 THEN
     RAISE EXCEPTION 'A review decision and note are required';
   END IF;
@@ -109,10 +125,13 @@ BEGIN
     RAISE EXCEPTION 'Reload the current stage in review before deciding';
   END IF;
 
-  IF p_decision = 'COMPLETE' THEN
+  IF EXISTS (SELECT 1 FROM public.project_stage_handover_requests WHERE stage_record_id = v_record.id) THEN
+    RAISE EXCEPTION 'This stage already has a recorded handover request';
+  END IF;
+  IF p_decision IN ('COMPLETE','PROPOSE_HANDOVER') THEN
     SELECT requires_gated_handover INTO v_gated FROM public.company_process_stages
     WHERE id = v_record.company_process_stage_id FOR SHARE;
-    IF NOT FOUND OR v_gated IS DISTINCT FROM false THEN
+    IF NOT FOUND OR v_gated IS DISTINCT FROM (p_decision = 'PROPOSE_HANDOVER') THEN
       RAISE EXCEPTION 'This stage requires a governed handover before completion';
     END IF;
     SELECT * INTO v_evidence FROM public.drive_nodes node
@@ -122,6 +141,16 @@ BEGIN
       AND public.can_access_department_drive(v_actor, node.department_id, v_project.id)
     FOR SHARE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Select the current revision of an accessible project evidence file'; END IF;
+    IF p_decision = 'PROPOSE_HANDOVER' THEN
+      INSERT INTO public.project_stage_handover_requests (
+        stage_record_id, project_id, evidence_node_id, evidence_version, requested_by, request_note
+      ) VALUES (v_record.id, v_project.id, v_evidence.id, v_evidence.current_version, v_actor, btrim(p_note));
+      INSERT INTO public.activity_log (actor_user_id, module_key, entity_type, entity_id, action, summary, after_data)
+      VALUES (v_actor, 'projects', 'project_process_stage', v_record.id, 'handover_requested',
+        'Requested gated stage handover.', jsonb_build_object('project_id', v_project.id,
+          'evidence_node_id', v_evidence.id, 'evidence_version', v_evidence.current_version));
+      RETURN 'HANDOVER_REQUESTED';
+    END IF;
     v_target := 'COMPLETE';
   ELSE
     v_target := 'IN_PROGRESS';
@@ -160,4 +189,82 @@ RETURNS SETOF uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
 $$;
 REVOKE ALL ON FUNCTION public.list_my_project_stage_review_ids(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.list_my_project_stage_review_ids(uuid) TO authenticated;
+CREATE FUNCTION public.list_project_stage_handover_actions(p_project uuid)
+RETURNS TABLE(stage_record_id uuid, evidence_version integer, evidence_name text, request_note text, may_accept boolean)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT handover.stage_record_id, handover.evidence_version, node.name, handover.request_note,
+    handover.requested_by <> auth.uid() AND COALESCE(public.has_permission(auth.uid(), 'projects.manage'), false)
+  FROM public.project_stage_handover_requests handover
+  JOIN public.projects project ON project.id = handover.project_id AND project.status = 'active'
+  LEFT JOIN public.drive_nodes node ON node.id = handover.evidence_node_id AND node.project_id = project.id
+    AND NOT node.is_trashed AND node.current_version = handover.evidence_version
+    AND public.can_access_department_drive(auth.uid(), node.department_id, project.id)
+  WHERE project.id = p_project AND handover.accepted_at IS NULL AND auth.uid() IS NOT NULL
+    AND public.can_access_department_drive(auth.uid(), project.department_id, project.id)
+$$;
+
+CREATE FUNCTION public.accept_project_stage_handover(p_project uuid, p_record uuid, p_note text, p_accept boolean)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_project public.projects%ROWTYPE;
+  v_record public.project_process_stage_records%ROWTYPE;
+  v_handover public.project_stage_handover_requests%ROWTYPE;
+  v_now timestamptz := clock_timestamp();
+BEGIN
+  IF v_actor IS NULL OR p_accept IS NULL OR NOT COALESCE(public.has_permission(v_actor, 'projects.manage'), false)
+    OR p_note IS NULL OR char_length(btrim(p_note)) NOT BETWEEN 3 AND 4000 THEN
+    RAISE EXCEPTION 'Project handover approval authority and a note are required';
+  END IF;
+  SELECT * INTO v_project FROM public.projects WHERE id = p_project FOR UPDATE;
+  IF NOT FOUND OR v_project.status IS DISTINCT FROM 'active'
+    OR NOT COALESCE(public.can_access_department_drive(v_actor, v_project.department_id, v_project.id), false) THEN
+    RAISE EXCEPTION 'An accessible active project is required';
+  END IF;
+  SELECT * INTO v_record FROM public.project_process_stage_records
+  WHERE id = p_record AND project_id = p_project FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'The project stage is unavailable'; END IF;
+  SELECT * INTO v_handover FROM public.project_stage_handover_requests
+  WHERE stage_record_id = p_record AND project_id = p_project FOR UPDATE;
+  IF NOT FOUND OR v_handover.requested_by = v_actor THEN
+    RAISE EXCEPTION 'A different authorized person must accept the requested handover';
+  END IF;
+  IF v_handover.accepted_at IS NOT NULL THEN
+    IF p_accept AND v_handover.accepted_by = v_actor AND v_record.status = 'HANDED_OVER' THEN RETURN true; END IF;
+    RAISE EXCEPTION 'The handover is already decided';
+  END IF;
+  IF v_record.status IS DISTINCT FROM 'IN_REVIEW' THEN RAISE EXCEPTION 'The stage is no longer in review'; END IF;
+  IF NOT p_accept THEN
+    INSERT INTO public.activity_log (actor_user_id, module_key, entity_type, entity_id, action, summary, after_data)
+    VALUES (v_actor, 'projects', 'project_process_stage', p_record, 'handover_returned',
+      'Returned the gated stage handover for rework.',
+      jsonb_build_object('request', to_jsonb(v_handover), 'decision_note', btrim(p_note)));
+    DELETE FROM public.project_stage_handover_requests WHERE stage_record_id = p_record;
+    UPDATE public.project_process_stage_records SET status = 'IN_PROGRESS' WHERE id = p_record;
+    RETURN true;
+  END IF;
+  PERFORM 1 FROM public.drive_nodes node
+  WHERE node.id = v_handover.evidence_node_id AND node.project_id = p_project
+    AND node.node_type = 'FILE' AND NOT node.is_trashed AND node.storage_path IS NOT NULL
+    AND node.current_version = v_handover.evidence_version
+    AND public.can_access_department_drive(v_actor, node.department_id, p_project)
+  FOR SHARE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'The handed-over evidence revision is no longer available'; END IF;
+
+  UPDATE public.project_stage_handover_requests SET accepted_by = v_actor, accepted_at = v_now
+  WHERE stage_record_id = p_record;
+  UPDATE public.project_process_stage_records SET status = 'HANDED_OVER',
+    evidence_drive_node_id = v_handover.evidence_node_id, completed_at = v_now WHERE id = p_record;
+  INSERT INTO public.activity_log (actor_user_id, module_key, entity_type, entity_id, action, summary, after_data)
+  VALUES (v_actor, 'projects', 'project_process_stage', p_record, 'handover_accepted',
+    'Accepted the gated stage handover.',
+    jsonb_build_object('project_id', p_project, 'evidence_node_id', v_handover.evidence_node_id,
+      'evidence_version', v_handover.evidence_version, 'acceptance_note', btrim(p_note)));
+  RETURN true;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.list_project_stage_handover_actions(uuid),
+  public.accept_project_stage_handover(uuid, uuid, text, boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.list_project_stage_handover_actions(uuid),
+  public.accept_project_stage_handover(uuid, uuid, text, boolean) TO authenticated;
 COMMIT;

@@ -11,7 +11,7 @@ ALTER TABLE public.project_process_stage_records ADD COLUMN company_process_stag
 CREATE TABLE public.company_process_stages (id uuid PRIMARY KEY, requires_gated_handover boolean);
 CREATE TABLE public.drive_nodes (
   id uuid PRIMARY KEY, project_id uuid, department_id uuid, node_type text, is_trashed boolean,
-  current_version integer, storage_path text
+  current_version integer, storage_path text, name text DEFAULT 'Fixture evidence'
 );
 CREATE TABLE public.project_stage_dependencies (project_stage_record_id uuid, predecessor_stage_record_id uuid);
 CREATE FUNCTION public.can_access_department_drive(actor uuid, department uuid, project uuid)
@@ -79,7 +79,7 @@ SELECT 'Stage work actions passed' AS result;
 INSERT INTO public.company_process_stages VALUES ('00000000-0000-4000-8000-000000000094', true);
 UPDATE public.project_process_stage_records SET company_process_stage_id = '00000000-0000-4000-8000-000000000094'
 WHERE id = '00000000-0000-4000-8000-000000000093';
-INSERT INTO public.drive_nodes VALUES (
+INSERT INTO public.drive_nodes (id, project_id, department_id, node_type, is_trashed, current_version, storage_path) VALUES (
   '00000000-0000-4000-8000-000000000096', '00000000-0000-4000-8000-000000000091',
   '00000000-0000-4000-8000-000000000060', 'FILE', false, 2, 'fixture.pdf'
 );
@@ -128,3 +128,66 @@ BEGIN
 END;
 $$;
 SELECT 'Stage reviewer decision passed' AS result;
+
+UPDATE public.company_process_stages SET requires_gated_handover = true;
+UPDATE public.project_process_stage_records SET status = 'IN_REVIEW'
+WHERE id = '00000000-0000-4000-8000-000000000093';
+SELECT updated_at AS before_handover FROM public.project_process_stage_records
+WHERE id = '00000000-0000-4000-8000-000000000093' \gset
+ALTER FUNCTION public.has_permission(uuid,text) RENAME TO stage_fixture_permission;
+CREATE FUNCTION public.has_permission(actor uuid, permission text) RETURNS boolean LANGUAGE sql AS $$
+  SELECT public.stage_fixture_permission(actor,permission) OR
+    (actor IN ('00000000-0000-4000-8000-000000000050','00000000-0000-4000-8000-000000000062') AND permission = 'projects.manage')
+$$;
+CREATE OR REPLACE FUNCTION public.can_access_department_drive(actor uuid, department uuid, project uuid)
+RETURNS boolean LANGUAGE sql AS $$
+  SELECT actor IN ('00000000-0000-4000-8000-000000000050','00000000-0000-4000-8000-000000000062')
+$$;
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000062';
+SELECT public.review_project_stage_work('00000000-0000-4000-8000-000000000091',
+  '00000000-0000-4000-8000-000000000093', 'PROPOSE_HANDOVER', :'before_handover',
+  'Reviewed pilot readiness.', '00000000-0000-4000-8000-000000000096', 2);
+CREATE FUNCTION pg_temp.accept_handover()
+RETURNS boolean LANGUAGE sql AS $$
+  SELECT public.accept_project_stage_handover('00000000-0000-4000-8000-000000000091',
+    '00000000-0000-4000-8000-000000000093', 'Accepted verified handover.', true)
+$$;
+DO $$
+BEGIN
+  PERFORM pg_temp.accept_handover();
+  RAISE EXCEPTION 'Reviewer accepted own handover' USING ERRCODE = '22023';
+EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM <> 'A different authorized person must accept the requested handover' THEN RAISE; END IF;
+END;
+$$;
+RESET ROLE;
+UPDATE public.drive_nodes SET current_version = 3;
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000050';
+DO $$
+BEGIN
+  PERFORM pg_temp.accept_handover();
+  RAISE EXCEPTION 'Manager accepted obsolete evidence' USING ERRCODE = '22023';
+EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM <> 'The handed-over evidence revision is no longer available' THEN RAISE; END IF;
+END;
+$$;
+RESET ROLE;
+UPDATE public.drive_nodes SET current_version = 2;
+SET ROLE authenticated;
+SELECT pg_temp.accept_handover();
+SELECT pg_temp.accept_handover();
+RESET ROLE;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.project_process_stage_records record
+    JOIN public.project_stage_handover_requests handover ON handover.stage_record_id = record.id
+    WHERE record.status = 'HANDED_OVER' AND handover.evidence_version = 2
+      AND handover.accepted_by IS DISTINCT FROM handover.requested_by AND handover.accepted_at IS NOT NULL
+  ) OR (SELECT count(*) FROM public.activity_log WHERE action = 'handover_accepted') <> 1
+  THEN RAISE EXCEPTION 'Gated handover did not record exactly one acceptance'; END IF;
+END;
+$$;
+SELECT 'Gated handover acceptance passed' AS result;

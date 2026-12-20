@@ -26,7 +26,7 @@ export function ProjectStageReviewDecision({
   const save = useServerFn(reviewProjectStageWork);
   const files = useQuery({
     queryKey: ["stage-review-evidence", actorId, projectId],
-    enabled: !gated,
+
     retry: false,
     queryFn: async () => {
       const { data, error } = await supabase
@@ -44,7 +44,7 @@ export function ProjectStageReviewDecision({
   });
   const selected = files.data?.find((file) => file.id === evidenceId);
   const decision = useMutation({
-    mutationFn: (action: "COMPLETE" | "REQUEST_REWORK") =>
+    mutationFn: (action: "COMPLETE" | "REQUEST_REWORK" | "PROPOSE_HANDOVER") =>
       save({
         data: {
           projectId,
@@ -52,8 +52,8 @@ export function ProjectStageReviewDecision({
           expectedUpdatedAt: updatedAt,
           decision: action,
           note,
-          evidenceId: action === "COMPLETE" ? (selected?.id ?? null) : null,
-          evidenceVersion: action === "COMPLETE" ? (selected?.current_version ?? null) : null,
+          evidenceId: action !== "REQUEST_REWORK" ? (selected?.id ?? null) : null,
+          evidenceVersion: action !== "REQUEST_REWORK" ? (selected?.current_version ?? null) : null,
         },
       }),
     onSuccess: onSaved,
@@ -72,9 +72,7 @@ export function ProjectStageReviewDecision({
           onChange={(event) => setNote(event.target.value)}
         />
       </label>
-      {gated ? (
-        <p className="text-muted-foreground">Completion requires a governed handover.</p>
-      ) : (
+      {
         <label className="grid gap-1">
           Project evidence revision
           <select
@@ -91,7 +89,7 @@ export function ProjectStageReviewDecision({
             ))}
           </select>
         </label>
-      )}
+      }
       {files.isError && <p role="alert">Project evidence could not be loaded.</p>}
       <div className="flex flex-wrap gap-2">
         <Button
@@ -103,16 +101,16 @@ export function ProjectStageReviewDecision({
         >
           Request rework
         </Button>
-        {!gated && (
+        {
           <Button
             type="button"
             size="sm"
             disabled={busy || note.trim().length < 3 || !selected}
-            onClick={() => decision.mutate("COMPLETE")}
+            onClick={() => decision.mutate(gated ? "PROPOSE_HANDOVER" : "COMPLETE")}
           >
-            Complete with evidence
+            {gated ? "Request gated handover" : "Complete with evidence"}
           </Button>
-        )}
+        }
       </div>
       {decision.isError && <p role="alert">{decision.error.message}</p>}
     </div>

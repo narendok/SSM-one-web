@@ -22,6 +22,7 @@ vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/project-stage-work.functions", () => ({
   readProjectStageWorkAvailability: async () => false,
   listMyProjectStageReviewIds: async () => [],
+  listProjectStageHandovers: async () => [],
   advanceProjectStageWork: vi.fn(),
 }));
 afterEach(() => {

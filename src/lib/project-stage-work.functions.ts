@@ -67,7 +67,7 @@ export const reviewProjectStageWork = createServerFn({ method: "POST" })
     project
       .extend({
         recordId: uuid,
-        decision: z.enum(["COMPLETE", "REQUEST_REWORK"]),
+        decision: z.enum(["COMPLETE", "REQUEST_REWORK", "PROPOSE_HANDOVER"]),
         expectedUpdatedAt: z.string().datetime({ offset: true }),
         note: z.string().trim().min(3).max(4000),
         evidenceId: uuid.nullable(),
@@ -89,8 +89,62 @@ export const reviewProjectStageWork = createServerFn({ method: "POST" })
       },
     );
     if (error?.code === "P0001") throw new Error(error.message);
-    const expected = data.decision === "COMPLETE" ? "COMPLETE" : "IN_PROGRESS";
+    const expected =
+      data.decision === "COMPLETE"
+        ? "COMPLETE"
+        : data.decision === "PROPOSE_HANDOVER"
+          ? "HANDOVER_REQUESTED"
+          : "IN_PROGRESS";
     if (error || status !== expected)
       throw new Error("The review decision could not be confirmed. Refresh the stage.");
     return expected;
+  });
+
+export const listProjectStageHandovers = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => project.parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: rows, error } = await (context.supabase as any).rpc(
+      "list_project_stage_handover_actions",
+      { p_project: data.projectId },
+    );
+    if (error?.code === "PGRST202" || error?.code === "42883") return [];
+    if (error) throw new Error("Pending stage handovers could not be loaded.");
+    return z
+      .array(
+        z.object({
+          stage_record_id: uuid,
+          evidence_version: z.number().int().positive(),
+          evidence_name: z.string().nullable(),
+          request_note: z.string(),
+          may_accept: z.boolean(),
+        }),
+      )
+      .parse(rows);
+  });
+
+export const decideProjectStageHandover = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) =>
+    project
+      .extend({
+        recordId: uuid,
+        note: z.string().trim().min(3).max(4000),
+        accept: z.boolean(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: saved, error } = await (context.supabase as any).rpc(
+      "accept_project_stage_handover",
+      {
+        p_project: data.projectId,
+        p_record: data.recordId,
+        p_note: data.note,
+        p_accept: data.accept,
+      },
+    );
+    if (error?.code === "P0001") throw new Error(error.message);
+    if (error || saved !== true) throw new Error("The handover decision could not be confirmed.");
+    return true;
   });

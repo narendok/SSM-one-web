@@ -126,3 +126,7 @@ The Lifecycle list offers Start for a pending stage once recorded predecessors f
 ### Assigned stage review and completion evidence
 
 The assigned active reviewer can request rework or complete a non-gated lifecycle stage using the current revision of an accessible project Drive file. The pending transaction retains the original submission note, records the decision note and evidence revision in the audit, and refuses direct completion of a gated stage. Disposable PostgreSQL confirmed gated denial, stale evidence denial and completion with the pinned file revision. Nine related tests and the local build passed. Governed handover approval and hosted signed-in acceptance remain pending.
+
+### Gated lifecycle handover
+
+An assigned reviewer can request gated handover with a specific project evidence revision and a note. An authorized project manager other than the requester can accept it or return it for rework. The start of a successor stage continues to require a finished predecessor. Disposable PostgreSQL verified self-acceptance denial, stale evidence denial, and a single audited acceptance across retries. Seven focused lifecycle tests and the local build passed. The authority is a project-scoped projects.manage caller, pending hosted confirmation against departmental delegations. Hosted activation and signed-in acceptance remain pending.
