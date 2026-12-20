@@ -68,11 +68,8 @@ function ExpenseRegister({ actorId }: { actorId: string }) {
         query = query.lt("created_at", nextDay.toISOString());
       }
       if (classification) query = query.eq("is_rd", classification === "rd");
-      if (status.trim())
-        query = query.ilike(
-          "status",
-          status.trim().replace(/[\\%_]/g, "\\      const { data, count, error } = await query;"),
-        );
+      const exactStatus = status.trim();
+      if (exactStatus) query = query.ilike("status", exactStatus.replace(/[\\%_]/g, (character) => "\\" + character));
       const { data, count, error } = await query;
       if (error) throw error;
       return { expenses: data ?? [], count };
