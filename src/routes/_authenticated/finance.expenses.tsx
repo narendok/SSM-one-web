@@ -30,38 +30,41 @@ export const Route = createFileRoute("/_authenticated/finance/expenses")({
   component: ExpensesPage,
 });
 
+const expensePageSize = 50;
+
 function ExpensesPage() {
   const [open, setOpen] = useState(false);
+  const [page, setPage] = useState(0);
   const [from, setFrom] = useState("");
   const [through, setThrough] = useState("");
   const invalidRange = Boolean(from && through && from > through);
   const qc = useQueryClient();
-  const {
-    data: expenses = [],
-    isPending,
-    isError,
-    refetch,
-  } = useQuery({
-    queryKey: ["quick_expenses", from, through],
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: ["quick_expenses", from, through, page],
     enabled: !invalidRange,
     queryFn: async () => {
       let query = supabase
         .from("quick_expenses")
         .select(
           "id,expense_number,category,description,amount,currency,status,is_rd,created_at,finance_reviewed_at",
+          { count: "exact" },
         )
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(page * expensePageSize, (page + 1) * expensePageSize - 1);
       if (from) query = query.gte("created_at", new Date(`${from}T00:00:00`).toISOString());
       if (through) {
         const nextDay = new Date(`${through}T00:00:00`);
         nextDay.setDate(nextDay.getDate() + 1);
         query = query.lt("created_at", nextDay.toISOString());
       }
-      const { data, error } = await query;
+      const { data, count, error } = await query;
       if (error) throw error;
-      return data;
+      return { expenses: data ?? [], count };
     },
   });
+  const expenses = data?.expenses ?? [];
+  const totalCount = data?.count;
   const loadedTotals = new Map<string, number>();
   for (const expense of expenses) {
     loadedTotals.set(
@@ -90,7 +93,10 @@ function ExpensesPage() {
             id="expense-from"
             type="date"
             value={from}
-            onChange={(event) => setFrom(event.target.value)}
+            onChange={(event) => {
+              setFrom(event.target.value);
+              setPage(0);
+            }}
           />
         </div>
         <div className="space-y-1">
@@ -99,7 +105,10 @@ function ExpensesPage() {
             id="expense-through"
             type="date"
             value={through}
-            onChange={(event) => setThrough(event.target.value)}
+            onChange={(event) => {
+              setThrough(event.target.value);
+              setPage(0);
+            }}
           />
         </div>
         {(from || through) && (
@@ -108,6 +117,7 @@ function ExpensesPage() {
             onClick={() => {
               setFrom("");
               setThrough("");
+              setPage(0);
             }}
           >
             Clear dates
@@ -116,7 +126,7 @@ function ExpensesPage() {
       </div>
       {!invalidRange && !isPending && !isError && expenses.length > 0 && (
         <Card className="space-y-2 p-4">
-          <h2 className="font-medium">Loaded request amounts</h2>
+          <h2 className="font-medium">Page request amounts</h2>
           <p className="text-sm text-muted-foreground">
             {expenses.length} loaded requests. Amounts include every request status.
           </p>
@@ -196,6 +206,33 @@ function ExpensesPage() {
           </TableBody>
         </Table>
       </Card>
+      {!invalidRange &&
+        !isPending &&
+        !isError &&
+        (page > 0 || (totalCount ?? 0) > expensePageSize) && (
+          <nav aria-label="Expense request pages" className="flex flex-wrap items-center gap-3">
+            <Button
+              variant="outline"
+              disabled={page === 0}
+              onClick={() => setPage((current) => current - 1)}
+            >
+              Previous
+            </Button>
+            <span className="text-sm text-muted-foreground">
+              Page {page + 1}
+              {totalCount != null
+                ? ` of ${Math.max(1, Math.ceil(totalCount / expensePageSize))}`
+                : ""}
+            </span>
+            <Button
+              variant="outline"
+              disabled={(page + 1) * expensePageSize >= (totalCount ?? 0)}
+              onClick={() => setPage((current) => current + 1)}
+            >
+              Next
+            </Button>
+          </nav>
+        )}
       <ExpenseDialog
         open={open}
         onOpenChange={setOpen}
