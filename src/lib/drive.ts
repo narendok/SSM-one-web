@@ -302,9 +302,8 @@ export async function uploadRevision(node: DriveNode, file: File, summary: strin
   const { error: upErr } = await supabase.storage.from(DRIVE_BUCKET).upload(path, file, { upsert: false });
   if (upErr) throw upErr;
 
-  // Archive the version currently on the node.
   if (node.storage_path) {
-    await sb.from("drive_node_revisions").insert({
+    const { error: archiveError } = await sb.from("drive_node_revisions").insert({
       node_id: node.id,
       version: node.current_version,
       file_size_bytes: node.file_size_bytes,
@@ -313,9 +312,17 @@ export async function uploadRevision(node: DriveNode, file: File, summary: strin
       change_summary: summary || null,
       uploaded_by: u.user?.id ?? null,
     });
+    if (archiveError) {
+      if (archiveError.code !== "23505") throw archiveError;
+      const { data: archived, error: readError } = await sb.from("drive_node_revisions")
+        .select("storage_path,sha256_checksum").eq("node_id", node.id).eq("version", node.current_version).maybeSingle();
+      if (readError || !archived || archived.storage_path !== node.storage_path || archived.sha256_checksum !== node.sha256_checksum) {
+        throw new Error("The previous version could not be confirmed. Reopen version history before retrying.");
+      }
+    }
   }
 
-  const { error } = await sb
+  const { data: updated, error } = await sb
     .from("drive_nodes")
     .update({
       storage_path: path,
@@ -325,8 +332,14 @@ export async function uploadRevision(node: DriveNode, file: File, summary: strin
       mime_type: file.type || null,
       current_version: node.current_version + 1,
     })
-    .eq("id", node.id);
+    .eq("id", node.id)
+    .eq("current_version", node.current_version)
+    .eq("is_locked", false)
+    .eq("is_trashed", false)
+    .select("id")
+    .maybeSingle();
   if (error) throw error;
+  if (!updated) throw new Error("The file changed or is no longer editable. Reopen version history before retrying.");
 }
 
 export async function fetchRevisions(nodeId: string): Promise<DriveRevision[]> {
