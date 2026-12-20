@@ -701,6 +701,9 @@ function ReturnProgressDialog({
   const [receivedSerial, setReceivedSerial] = useState("");
   const [repairCompleted, setRepairCompleted] = useState("");
   const [tracking, setTracking] = useState("");
+  const [retestResult, setRetestResult] = useState("");
+  const [retestNote, setRetestNote] = useState("");
+  const [retestRequest, setRetestRequest] = useState<string | null>(null);
   const [disposition, setDisposition] = useState("");
   const receiving = record.status === "EXPECTED";
   const closing = record.status === "ANALYSIS";
@@ -729,6 +732,29 @@ function ReturnProgressDialog({
         .maybeSingle();
       if (error) throw error;
       return data;
+    },
+  });
+  const recordRetest = useMutation({
+    mutationFn: async () => {
+      const request = retestRequest ?? crypto.randomUUID();
+      setRetestRequest(request);
+      const client = supabase as unknown as {
+        rpc(name: "record_return_eol_retest", args: {
+          p_return: string; p_request: string; p_result: string; p_note: string;
+        }): PromiseLike<{ data: string | null; error: { code?: string; message: string } | null }>;
+      };
+      const { data, error } = await client.rpc("record_return_eol_retest", {
+        p_return: record.id, p_request: request, p_result: retestResult, p_note: retestNote.trim(),
+      });
+      if (error?.code === "PGRST202") throw new Error("Return retest recording is unavailable in this environment.");
+      if (error || data !== request) throw new Error(error?.message ?? "Retest recording could not be confirmed.");
+    },
+    onSuccess: async () => {
+      toast.success("EOL retest recorded for QA approval");
+      setRetestRequest(null);
+      setRetestResult("");
+      setRetestNote("");
+      await retest.refetch();
     },
   });
   const repairTimestamp = repairCompleted ? new Date(repairCompleted) : null;
@@ -774,7 +800,7 @@ function ReturnProgressDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !mutation.isPending && !shipment.isPending) onClose();
+        if (!open && !mutation.isPending && !shipment.isPending && !recordRetest.isPending) onClose();
       }}
     >
       <DialogContent>
@@ -827,6 +853,34 @@ function ReturnProgressDialog({
                 <dt>Repair completed (UTC)</dt><dd>{shipmentRecord.data.repair_completed_at.slice(0, 16).replace("T", " ")}</dd>
               </dl>
             )}
+            {closing && shipmentRecord.isSuccess && !shipmentRecord.data && (
+              <PermissionGate permission="production.edit">
+                <div className="mt-3 space-y-2">
+                  <Label htmlFor="return-retest-result">EOL retest result</Label>
+                  <Select value={retestResult} onValueChange={(value) => {
+                    setRetestResult(value);
+                    setRetestRequest(null);
+                  }} disabled={recordRetest.isPending}>
+                    <SelectTrigger id="return-retest-result"><SelectValue placeholder="Select a result" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="PASS">Pass</SelectItem>
+                      <SelectItem value="FAIL">Fail</SelectItem>
+                      <SelectItem value="INCONCLUSIVE">Inconclusive</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Label htmlFor="return-retest-note">Test evidence</Label>
+                  <Textarea id="return-retest-note" maxLength={2000} value={retestNote}
+                    disabled={recordRetest.isPending}
+                    onChange={(event) => { setRetestNote(event.target.value); setRetestRequest(null); }} />
+                  {recordRetest.isError && <p role="alert">{recordRetest.error.message}</p>}
+                  <Button type="button" variant="outline"
+                    disabled={!retestResult || !retestNote.trim() || recordRetest.isPending || shipment.isPending || mutation.isPending}
+                    onClick={() => recordRetest.mutate()}>
+                    Record EOL retest
+                  </Button>
+                </div>
+              </PermissionGate>
+            )}
             {shipmentRecord.isSuccess && !shipmentRecord.data && <PermissionGate permission="production.approve">
               <div className="mt-3 space-y-2">
                 <Label htmlFor="return-repair-completed">Repair completed (local time)</Label>
@@ -837,7 +891,7 @@ function ReturnProgressDialog({
                   onChange={(event) => setTracking(event.target.value)} />
                 {shipment.isError && <p role="alert">{shipment.error.message}</p>}
                 <Button type="button" variant="outline"
-                  disabled={!approvedTest || !tracking.trim() || mutation.isPending || shipment.isPending}
+                  disabled={!approvedTest || !tracking.trim() || mutation.isPending || shipment.isPending || recordRetest.isPending}
                   onClick={() => shipment.mutate()}>
                   Record return shipment
                 </Button>
@@ -857,12 +911,12 @@ function ReturnProgressDialog({
           </div>
         )}
         <DialogFooter>
-          <Button variant="outline" disabled={mutation.isPending || shipment.isPending} onClick={onClose}>
+          <Button variant="outline" disabled={mutation.isPending || shipment.isPending || recordRetest.isPending} onClick={onClose}>
             {closed ? "Done" : "Cancel"}
           </Button>
           {!closed && <Button
             disabled={
-              mutation.isPending || shipment.isPending || (receiving && (!receivedDate || (record.requiresSerial && !receivedSerial.trim()))) || (closing && !disposition.trim())
+              mutation.isPending || shipment.isPending || recordRetest.isPending || (receiving && (!receivedDate || (record.requiresSerial && !receivedSerial.trim()))) || (closing && !disposition.trim())
             }
             onClick={() => mutation.mutate()}
           >
