@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 const sb = supabase as any;
 
 export interface HrJobPosting { id: string; job_code: string | null; slug: string; title: string; summary: string | null; description: string; location: string | null; employment_type: string; work_mode: string; is_published: boolean; published_at: string | null; created_at: string; department?: { id: string; name: string | null; code: string | null } | null; }
-export interface HrJobRequisition { id: string; requisition_code: string | null; title: string; job_profile_id: string | null; employment_type: string; work_mode: string; location: string | null; headcount: number; status: string; target_start_date: string | null; created_at: string; department?: { id: string; name: string | null; code: string | null } | null; job_profile?: { id: string; name: string } | null; }
+export interface HrJobRequisition { id: string; department_id: string | null; requisition_code: string | null; title: string; job_profile_id: string | null; employment_type: string; work_mode: string; location: string | null; headcount: number; status: string; target_start_date: string | null; created_at: string; department?: { id: string; name: string | null; code: string | null } | null; job_profile?: { id: string; name: string } | null; }
 export interface HrJobProfile { id: string; name: string; designation: string | null; department_id: string | null; summary: string | null; is_active: boolean; department?: { id: string; name: string; code: string | null } | null; }
 export interface HrLeaveRequest { id: string; start_date: string; end_date: string; total_days: number; reason: string | null; status: string; approver_note: string | null; created_at: string; leave_type?: { id: string; name: string; code: string } | null; }
 export interface HrLeaveType { id: string; name: string; code: string; annual_quota: number; requires_approval: boolean; }
@@ -26,7 +26,7 @@ export async function fetchPublishedJobBySlug(slug: string): Promise<HrJobPostin
 
 export async function fetchRecruitmentSnapshot(): Promise<{ requisitions: HrJobRequisition[]; postings: HrJobPosting[]; applications: HrApplication[]; interviews: HrInterviewRound[]; offers: HrOffer[]; employees: Array<{ id: string; display_name: string | null; official_email: string | null }> }> {
   const [reqs, posts, applications, interviews, offers, employees] = await Promise.all([
-    sb.from("hr_job_requisitions").select("id,requisition_code,title,job_profile_id,employment_type,work_mode,location,headcount,status,target_start_date,created_at,department:departments(id,name,code),job_profile:hr_job_profiles(id,name)").order("created_at", { ascending: false }),
+    sb.from("hr_job_requisitions").select("id,department_id,requisition_code,title,job_profile_id,employment_type,work_mode,location,headcount,status,target_start_date,created_at,department:departments(id,name,code),job_profile:hr_job_profiles(id,name)").order("created_at", { ascending: false }),
     sb.from("hr_job_postings").select(POSTING_SELECT).order("created_at", { ascending: false }),
     sb.from("hr_applications").select("id,stage,status,submitted_at,cover_letter,candidate:hr_candidates(id,full_name,email,phone,current_location,resume_filename,resume_storage_path),posting:hr_job_postings(id,title,slug)").order("submitted_at", { ascending: false }),
     sb.from("hr_interview_rounds").select("id,application_id,title,interviewer_user_id,scheduled_for,meeting_notes,status").order("scheduled_for", { ascending: true }),

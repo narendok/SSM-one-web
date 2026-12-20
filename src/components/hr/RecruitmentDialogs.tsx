@@ -185,6 +185,9 @@ export function CreatePostingDialog({
     () => requisitions.find((requisition) => requisition.id === form.requisitionId) ?? null,
     [form.requisitionId, requisitions],
   );
+  const publicationAvailable = Boolean(selectedRequisition &&
+    ["approved", "open"].includes(selectedRequisition.status) &&
+    (selectedRequisition.department_id ?? NONE) === form.departmentId);
 
   useEffect(() => {
     if (!selectedRequisition) return;
@@ -292,12 +295,14 @@ export function CreatePostingDialog({
               <p className="text-sm font-medium">Publish immediately</p>
               <p className="text-xs text-muted-foreground">Turn this on to show the opening on the Careers page.</p>
             </div>
-            <Switch checked={form.isPublished} onCheckedChange={(checked) => setForm((current) => ({ ...current, isPublished: checked }))} />
+            <Switch checked={form.isPublished} disabled={!publicationAvailable && !form.isPublished}
+              onCheckedChange={(checked) => setForm((current) => ({ ...current, isPublished: checked }))} />
+            {!publicationAvailable && <p className="text-xs text-muted-foreground">Link an approved requisition for this department to publish.</p>}
           </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={handleSubmit} disabled={saving}>{saving ? "Saving…" : form.isPublished ? "Publish opening" : "Save opening"}</Button>
+          <Button onClick={handleSubmit} disabled={saving || (form.isPublished && !publicationAvailable)}>{saving ? "Saving…" : form.isPublished ? "Publish opening" : "Save opening"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
