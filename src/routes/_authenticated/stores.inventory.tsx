@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -42,7 +42,7 @@ function StoresInventoryContent() {
       const { data, error } = await supabase
         .from("inventory_lots")
         .select(
-          "id,reel_id,lot_number,quantity_available,quality_status,created_at,component:components(part_number,manufacturer),location:locations(label),receipt_item:goods_receipt_items(receipt:goods_receipt_notes(grn_number))",
+          "id,reel_id,lot_number,quantity_available,quality_status,created_at,component:components(part_number,manufacturer),location:locations(label),receipt_item:goods_receipt_items(receipt:goods_receipt_notes(id,grn_number))",
         )
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -93,7 +93,9 @@ function StoresInventoryContent() {
                 </TableCell>
               </TableRow>
             ) : (
-              lots.map((lot) => (
+              lots.map((lot) => {
+                const receipt = lot.receipt_item?.receipt;
+                return (
                 <TableRow key={lot.id}>
                   <TableCell>
                     <div className="font-medium">{lot.component?.part_number ?? "—"}</div>
@@ -111,10 +113,18 @@ function StoresInventoryContent() {
                       {lot.quality_status?.replaceAll("_", " ") ?? "Unknown"}
                     </Badge>
                   </TableCell>
-                  <TableCell>{lot.receipt_item?.receipt?.grn_number ?? "—"}</TableCell>
+                  <TableCell>
+                    {receipt ? <>
+                      <span>{receipt.grn_number}</span>
+                      <PermissionGate permission="quality.view">
+                        <Link className="ml-2 text-xs text-primary hover:underline" to="/quality/incoming" search={{ grn: receipt.id }}>View inspections</Link>
+                      </PermissionGate>
+                    </> : "—"}
+                  </TableCell>
                   <TableCell>{new Date(lot.created_at).toLocaleDateString("en-IN")}</TableCell>
                 </TableRow>
-              ))
+                );
+              })
             )}
           </TableBody>
         </Table>
