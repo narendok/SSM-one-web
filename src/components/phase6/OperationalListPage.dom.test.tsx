@@ -21,11 +21,16 @@ vi.mock("@/lib/phase6.functions", () => ({
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
-    from: () => ({
+    from: (table: string) => ({
       select: () => ({
+        eq: () => ({ order: async () => ({
+          data: [{ id: "vendor-a", name: "Vendor A" }, { id: "vendor-b", name: "Vendor B" }],
+          error: null,
+        }) }),
+        neq: () => ({ order: async () => ({ data: [], error: null }) }),
         order: async () => {
           const actor = state.actor;
-          state.reads.push(actor);
+          if (table === "payment_milestones") state.reads.push(actor);
           return {
             data: [
               {
@@ -99,4 +104,37 @@ it.each([
   fireEvent.click(await screen.findByRole("button", { name: "Decide" }));
   const markPaid = await screen.findByRole("button", { name: "Mark paid" });
   expect((markPaid as HTMLButtonElement).disabled).toBe(disabled);
+});
+
+it("clears amount and due date when the standalone vendor changes", async () => {
+  state.canEdit = true;
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <OperationalListPage config={{
+        ...config,
+        inputs: [
+          { key: "vendor_id", label: "Vendor" },
+          { key: "milestone_type", label: "Milestone type" },
+          { key: "amount", label: "Amount", type: "number" },
+          { key: "due_date", label: "Due date", type: "date" },
+        ],
+      }} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: /new/i }));
+  await screen.findByRole("option", { name: "Vendor A" });
+  const vendor = screen.getByLabelText("Vendor");
+  const amount = screen.getByLabelText("Amount") as HTMLInputElement;
+  const dueDate = screen.getByLabelText("Due date") as HTMLInputElement;
+  const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+  fireEvent.change(vendor, { target: { value: "vendor-a" } });
+  fireEvent.change(screen.getByLabelText("Milestone type"), { target: { value: "Advance" } });
+  fireEvent.change(amount, { target: { value: "100" } });
+  fireEvent.change(dueDate, { target: { value: "2026-10-01" } });
+  expect(save.disabled).toBe(false);
+
+  fireEvent.change(vendor, { target: { value: "vendor-b" } });
+  expect(amount.value).toBe("");
+  expect(dueDate.value).toBe("");
+  expect(save.disabled).toBe(true);
 });
