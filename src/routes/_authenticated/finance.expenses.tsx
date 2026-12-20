@@ -52,22 +52,24 @@ function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: 
   const [through, setThrough] = useState("");
   const [classification, setClassification] = useState("");
   const [status, setStatus] = useState("");
+  const [mineOnly, setMineOnly] = useState(false);
   const invalidRange = Boolean(from && through && from > through);
   const qc = useQueryClient();
   const { data, isPending, isError, refetch } = useQuery({
-    queryKey: ["quick_expenses", actorId, expenseId ?? "all", from, through, classification, status, page],
+    queryKey: ["quick_expenses", actorId, expenseId ?? "all", from, through, classification, status, mineOnly, page],
     enabled: !invalidRange,
     queryFn: async () => {
       let query = supabase
         .from("quick_expenses")
         .select(
-          "id,expense_number,category,description,amount,currency,status,is_rd,created_at,finance_reviewed_at",
+          "id,expense_number,category,description,amount,currency,status,is_rd,created_at,finance_reviewed_at,project_id,department_id,project:projects!quick_expenses_project_id_fkey(code,name),department:departments!quick_expenses_department_id_fkey(code,name)",
           { count: "exact" },
         )
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
         .range(page * expensePageSize, (page + 1) * expensePageSize - 1);
       if (expenseId) query = query.eq("id", expenseId);
+      if (mineOnly) query = query.eq("requester_id", actorId);
       if (from) query = query.gte("created_at", new Date(`${from}T00:00:00`).toISOString());
       if (through) {
         const nextDay = new Date(`${through}T00:00:00`);
@@ -164,7 +166,14 @@ function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: 
             }}
           />
         </div>
-        {(from || through || classification || status) && (
+        <label className="flex h-9 items-center gap-2 text-sm">
+          <input type="checkbox" checked={mineOnly} onChange={(event) => {
+            setMineOnly(event.target.checked);
+            setPage(0);
+          }} />
+          My requests only
+        </label>
+        {(from || through || classification || status || mineOnly) && (
           <Button
             variant="outline"
             onClick={() => {
@@ -172,6 +181,7 @@ function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: 
               setThrough("");
               setClassification("");
               setStatus("");
+              setMineOnly(false);
               setPage(0);
             }}
           >
@@ -202,6 +212,7 @@ function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: 
               <TableHead>Category</TableHead>
               <TableHead>Classification</TableHead>
               <TableHead>Description</TableHead>
+              <TableHead>Project / department</TableHead>
               <TableHead className="text-right">Amount</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Created</TableHead>
@@ -211,13 +222,13 @@ function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: 
           <TableBody>
             {invalidRange ? (
               <TableRow>
-                <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={9} className="py-10 text-center text-muted-foreground">
                   The through date must be on or after the from date.
                 </TableCell>
               </TableRow>
             ) : isPending || isError ? (
               <TableRow>
-                <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={9} className="py-10 text-center text-muted-foreground">
                   {isPending ? (
                     "Loading expense requests…"
                   ) : (
@@ -232,8 +243,8 @@ function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: 
               </TableRow>
             ) : expenses.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
-                  {expenseId ? "This expense request is unavailable." : from || through || classification || status
+                <TableCell colSpan={9} className="py-10 text-center text-muted-foreground">
+                  {expenseId ? "This expense request is unavailable." : from || through || classification || status || mineOnly
                     ? "No expense requests match these filters."
                     : "No expense requests yet"}
                 </TableCell>
@@ -251,6 +262,12 @@ function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: 
                   <TableCell>{expense.category}</TableCell>
                   <TableCell>{expense.is_rd ? "R&D" : "Operational"}</TableCell>
                   <TableCell>{expense.description}</TableCell>
+                  <TableCell>
+                    <p>{expense.project?.name ?? (expense.project_id ? "Project unavailable" : "No project")}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {expense.department?.name ?? (expense.department_id ? "Department unavailable" : "No department")}
+                    </p>
+                  </TableCell>
                   <TableCell className="text-right">
                     {formatMoney(expense.amount, expense.currency)}
                   </TableCell>
