@@ -65,7 +65,7 @@ export function Phase9ListPage({
   onDispatchHandoffClosed?: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [warrantyClaim, setWarrantyClaim] = useState<{ id: string; code: string } | null>(null);
+  const [warrantyClaim, setWarrantyClaim] = useState<WarrantyReviewClaim | null>(null);
   const [activeReturn, setActiveReturn] = useState<{
     id: string;
     code: string;
@@ -104,7 +104,7 @@ export function Phase9ListPage({
         const { data, error } = await supabase
           .from("customer_warranty_claims")
           .select(
-            "id,claim_code,claim_summary,complaint_id,eligibility_status,eligibility_notes,status,complaint:customer_complaints!customer_warranty_claims_complaint_id_fkey(complaint_code)",
+            "id,claim_code,claim_summary,complaint_id,eligibility_status,eligibility_notes,status,unit:production_units!customer_warranty_claims_production_unit_id_fkey(serial_number,firmware_reference),complaint:customer_complaints!customer_warranty_claims_complaint_id_fkey(complaint_code,dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number,dispatched_at,status))",
           )
           .order("created_at", { ascending: false });
         if (error) throw error;
@@ -112,6 +112,10 @@ export function Phase9ListPage({
           ...claim,
           complaint_code:
             claim.complaint?.complaint_code ?? (claim.complaint_id ? "Unavailable" : null),
+          shipped_serial: claim.unit?.serial_number,
+          firmware_reference: claim.unit?.firmware_reference,
+          dispatch_number: claim.complaint?.dispatch?.status === "DISPATCHED" ? claim.complaint.dispatch.dispatch_number : null,
+          dispatched_at: claim.complaint?.dispatch?.status === "DISPATCHED" ? claim.complaint.dispatch.dispatched_at : null,
         }));
       }
       if (config.table === "customer_returns") {
@@ -238,6 +242,10 @@ export function Phase9ListPage({
                                 setWarrantyClaim({
                                   id: String(record.id),
                                   code: String(record.claim_code),
+                                serial: typeof record.shipped_serial === "string" ? record.shipped_serial : null,
+                                firmware: typeof record.firmware_reference === "string" ? record.firmware_reference : null,
+                                dispatch: typeof record.dispatch_number === "string" ? record.dispatch_number : null,
+                                dispatchedAt: typeof record.dispatched_at === "string" ? record.dispatched_at : null,
                                 })
                               }
                             >
@@ -598,12 +606,21 @@ function CreateDialog({
   );
 }
 
+type WarrantyReviewClaim = {
+  id: string;
+  code: string;
+  serial: string | null;
+  firmware: string | null;
+  dispatch: string | null;
+  dispatchedAt: string | null;
+};
+
 function WarrantyEligibilityDialog({
   claim,
   onClose,
   onSaved,
 }: {
-  claim: { id: string; code: string };
+  claim: WarrantyReviewClaim;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -629,6 +646,15 @@ function WarrantyEligibilityDialog({
         <DialogHeader>
           <DialogTitle>Review warranty eligibility · {claim.code}</DialogTitle>
         </DialogHeader>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+          <dt>Shipped serial</dt><dd>{claim.serial ?? "Unavailable"}</dd>
+          <dt>Firmware reference</dt><dd>{claim.firmware?.trim() || "Unavailable"}</dd>
+          <dt>Completed dispatch</dt><dd>{claim.dispatch ?? "Unavailable"}</dd>
+          <dt>Dispatch date (UTC)</dt><dd>{claim.dispatchedAt?.slice(0, 10) ?? "Unavailable"}</dd>
+        </dl>
+        <p className="text-sm text-muted-foreground">
+          Verify the applicable warranty terms against this evidence before recording eligibility.
+        </p>
         <Label htmlFor="warranty-review-notes">Decision evidence</Label>
         <Textarea
           id="warranty-review-notes"

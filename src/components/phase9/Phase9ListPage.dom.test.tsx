@@ -52,6 +52,8 @@ vi.mock("@/integrations/supabase/client", () => ({
                   {
                     id: "claim",
                     claim_code: "WAR-1",
+                    unit: { serial_number: "SER-44", firmware_reference: "FW-R3" },
+                    complaint: { dispatch: { dispatch_number: "DSP-44", dispatched_at: "2026-09-23T01:00:00Z", status: "DISPATCHED" } },
                     eligibility_status: mock.eligibility,
                     eligibility_notes: mock.notes,
                     status: "OPEN",
@@ -101,6 +103,10 @@ it("requires evidence and reads back the recorded decision on the same open clai
   });
   renderRegister();
   fireEvent.click(await screen.findByRole("button", { name: "Review eligibility" }));
+  expect(screen.getByText("SER-44")).toBeTruthy();
+  expect(screen.getByText("FW-R3")).toBeTruthy();
+  expect(screen.getByText("DSP-44")).toBeTruthy();
+  expect(screen.getByText("2026-09-23")).toBeTruthy();
   const decision = screen.getByRole("button", { name: "In warranty" }) as HTMLButtonElement;
   expect(decision.disabled).toBe(true);
   fireEvent.change(screen.getByLabelText("Decision evidence"), {
