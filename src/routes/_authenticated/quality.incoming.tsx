@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 export const Route = createFileRoute("/_authenticated/quality/incoming")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -20,5 +21,97 @@ export const Route = createFileRoute("/_authenticated/quality/incoming")({
     return <PermissionGate permission="quality.view"><IncomingQualityPage key={grn ?? "all"} grn={grn} /></PermissionGate>;
   },
   head: () => ({ meta: [{ title: "Incoming quality — SSM One" }, { name: "description", content: "Review received material and release, hold, or reject lots with traceable incoming-quality decisions." }, { property: "og:title", content: "Incoming quality — SSM One" }, { property: "og:description", content: "Control incoming material disposition and inventory availability." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }) });
-const sb = supabase as any;
-function IncomingQualityPage({ grn }: { grn?: string }) { const [findings, setFindings] = useState(""); const qc = useQueryClient(); const { data: inspections = [], isPending, isError, refetch } = useQuery({ queryKey: ["incoming_inspections", grn ?? "all"], queryFn: async () => { let query = sb.from("incoming_inspections").select("*, grn:goods_receipt_notes(grn_number), grn_item:goods_receipt_items(component:components(part_number))").order("created_at", { ascending: false }); if (grn) query = query.eq("grn_id", grn); const { data, error } = await query; if (error) throw error; return data as any[]; } }); const mutation = useMutation({ mutationFn: (input: { id: string; status: any }) => updateIncomingInspection({ data: { ...input, findings: findings.trim() || null } }), onSuccess: () => { qc.invalidateQueries({ queryKey: ["incoming_inspections"] }); qc.invalidateQueries({ queryKey: ["stores_inventory"] }); setFindings(""); toast.success("Inspection decision recorded and inventory status updated"); }, onError: (e: Error) => toast.error(e.message) }); return <div className="space-y-4 p-4 md:p-6"><div><h1 className="text-xl font-semibold">Incoming quality</h1><p className="text-sm text-muted-foreground">Received lots stay on quality hold until an inspection decision releases, holds, or rejects them.</p>{grn && <Button asChild variant="link" className="px-0"><Link to="/quality/incoming" search={{}}>Show all inspections</Link></Button>}</div><PermissionGate permission="quality.edit"><Card className="p-4"><Textarea value={findings} onChange={(event) => setFindings(event.target.value)} placeholder="Inspection findings or disposition note (applies to the next decision)" /></Card></PermissionGate><Card className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>Inspection</TableHead><TableHead>GRN</TableHead><TableHead>Part</TableHead><TableHead>Status</TableHead><TableHead>Decision</TableHead></TableRow></TableHeader><TableBody>{isPending || isError ? <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">{isPending ? "Loading inspections…" : <>Incoming inspections could not be loaded. <Button variant="link" onClick={() => void refetch()}>Retry</Button></>}</TableCell></TableRow> : inspections.length === 0 ? <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">{grn ? "No accessible inspection records for this GRN." : "No incoming inspections are awaiting review."}</TableCell></TableRow> : inspections.map((item) => <TableRow key={item.id}><TableCell className="font-medium">{item.id.slice(0, 8)}</TableCell><TableCell>{item.grn?.grn_number ?? "—"}</TableCell><TableCell>{item.grn_item?.component?.part_number ?? "—"}</TableCell><TableCell><Badge variant={item.status === "REJECTED" ? "destructive" : "secondary"}>{item.status}</Badge></TableCell><TableCell><PermissionGate permission="quality.edit"><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={mutation.isPending} onClick={() => mutation.mutate({ id: item.id, status: "HOLD" })}>Hold</Button><Button size="sm" disabled={mutation.isPending} onClick={() => mutation.mutate({ id: item.id, status: "ACCEPTED" })}>Accept</Button><Button size="sm" variant="destructive" disabled={mutation.isPending} onClick={() => mutation.mutate({ id: item.id, status: "REJECTED" })}>Reject</Button></div></PermissionGate></TableCell></TableRow>)}</TableBody></Table></Card></div>; }
+
+function IncomingQualityPage({ grn }: { grn?: string }) {
+  const [findings, setFindings] = useState<Record<string, string>>({});
+  const qc = useQueryClient();
+  const { data: inspections = [], isPending, isError, refetch } = useQuery({
+    queryKey: ["incoming_inspections", grn ?? "all"],
+    queryFn: async () => {
+      let query = supabase.from("incoming_inspections")
+        .select("id,status,findings,disposition_at,grn:goods_receipt_notes(grn_number),grn_item:goods_receipt_items(lot_number,component:components(part_number))")
+        .order("created_at", { ascending: false });
+      if (grn) query = query.eq("grn_id", grn);
+      const { data, error } = await query;
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const mutation = useMutation({
+    mutationFn: (input: { id: string; status: "HOLD" | "ACCEPTED" | "REJECTED"; findings: string | null }) =>
+      updateIncomingInspection({ data: input }),
+    onSuccess: async (_, { id }) => {
+      setFindings((previous) => ({ ...previous, [id]: "" }));
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["incoming_inspections"] }),
+        qc.invalidateQueries({ queryKey: ["stores_inventory"] }),
+      ]);
+      toast.success("Inspection decision recorded");
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  return (
+    <div className="space-y-4 p-4 md:p-6">
+      <div>
+        <h1 className="text-xl font-semibold">Incoming quality</h1>
+        <p className="text-sm text-muted-foreground">Received lots stay on quality hold until an inspection decision releases, holds, or rejects them.</p>
+        {grn && <Button asChild variant="link" className="px-0"><Link to="/quality/incoming" search={{}}>Show all inspections</Link></Button>}
+      </div>
+      <Card className="overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow><TableHead>Inspection</TableHead><TableHead>GRN</TableHead><TableHead>Part / lot</TableHead><TableHead>Status</TableHead><TableHead>Decision</TableHead></TableRow>
+          </TableHeader>
+          <TableBody>
+            {isPending || isError || !inspections.length ? (
+              <TableRow>
+                <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
+                  {isError ? <>Incoming inspections could not be loaded. <Button variant="link" onClick={() => void refetch()}>Retry</Button></>
+                    : isPending ? "Loading inspections…" : grn ? "No accessible inspection records for this GRN." : "No incoming inspections are awaiting review."}
+                </TableCell>
+              </TableRow>
+            ) : inspections.map((item) => {
+              const note = findings[item.id] ?? "";
+              return (
+                <TableRow key={item.id}>
+                  <TableCell className="font-medium">{item.id.slice(0, 8)}</TableCell>
+                  <TableCell>{item.grn?.grn_number ?? "—"}</TableCell>
+                  <TableCell>
+                    <p>{item.grn_item?.component?.part_number ?? "—"}</p>
+                    {item.grn_item?.lot_number && <p className="text-xs text-muted-foreground">Lot {item.grn_item.lot_number}</p>}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={item.status === "REJECTED" ? "destructive" : "secondary"}>{item.status}</Badge>
+                    {item.disposition_at && <p className="mt-1 text-xs text-muted-foreground">{item.disposition_at.slice(0, 10)} UTC</p>}
+                    {item.findings && <p className="mt-1 max-w-64 whitespace-pre-wrap text-sm">{item.findings}</p>}
+                  </TableCell>
+                  <TableCell>
+                    <PermissionGate permission="quality.edit">
+                      <div className="min-w-56 space-y-2">
+                        <Label htmlFor={`findings-${item.id}`}>Inspection findings</Label>
+                        <Textarea id={`findings-${item.id}`} rows={2} value={note}
+                          disabled={mutation.isPending}
+                          onChange={(event) => setFindings((previous) => ({ ...previous, [item.id]: event.target.value }))} />
+                        <div className="flex flex-wrap gap-2">
+                          {([{ status: "HOLD", label: "Hold", variant: "outline" },
+                            { status: "ACCEPTED", label: "Accept", variant: "default" },
+                            { status: "REJECTED", label: "Reject", variant: "destructive" }] as const).map((decision) => (
+                            <Button key={decision.status} size="sm" variant={decision.variant} disabled={mutation.isPending}
+                              onClick={() => mutation.mutate({ id: item.id, status: decision.status, findings: note.trim() || null })}>
+                              {decision.label}
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+                    </PermissionGate>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </Card>
+    </div>
+  );
+}
