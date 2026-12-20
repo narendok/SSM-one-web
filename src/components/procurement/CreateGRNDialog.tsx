@@ -54,7 +54,7 @@ export function CreateGRNDialog({
   poId?: string | null;
 }) {
   const qc = useQueryClient();
-  const { data: orders = [] } = useQuery({ queryKey: ["purchase_orders"], queryFn: fetchPurchaseOrders });
+  const { data: orders = [], isSuccess: ordersReady, isError: ordersFailed, refetch: reloadOrders } = useQuery({ queryKey: ["purchase_orders"], queryFn: fetchPurchaseOrders });
   const { data: parts = [] } = useQuery({ queryKey: ["procurement_parts"], queryFn: fetchSearchableParts });
   const { data: categories = [] } = useQuery({
     queryKey: ["grn_categories"],
@@ -92,14 +92,14 @@ export function CreateGRNDialog({
     }
   }, [open, poId]);
 
-  const po: PurchaseOrder | undefined = useMemo(() => orders.find((o) => o.id === selected), [orders, selected]);
+  const po: PurchaseOrder | undefined = useMemo(() => receivable.find((o) => o.id === selected), [receivable, selected]);
   const partById = useMemo(() => new Map(parts.map((p) => [p.id, p])), [parts]);
 
   function row(id: string): RowState {
     return rows[id] ?? EMPTY_ROW;
   }
   function setRow(id: string, patch: Partial<RowState>) {
-    setRows((r) => ({ ...r, [id]: { ...row(id), ...patch } }));
+    setRows((r) => ({ ...r, [id]: { ...(r[id] ?? EMPTY_ROW), ...patch } }));
   }
 
   function openQuickAdd(it: PurchaseOrderItem) {
@@ -135,14 +135,18 @@ export function CreateGRNDialog({
   }
 
   async function submit() {
-    if (!po) return toast.error("Select a purchase order");
+    if (!ordersReady || !po) return toast.error("Select an available purchase order awaiting delivery");
     if (!invoiceNo.trim()) return toast.error("Vendor invoice number is required");
 
     const items: NewGrnLine[] = [];
     for (const it of po.items ?? []) {
       const r = row(it.id);
-      const qty = Number(r.qty) || 0;
-      const rej = Number(r.rejected) || 0;
+      const qty = Number(r.qty);
+      const rej = Number(r.rejected);
+      if (!Number.isFinite(qty) || !Number.isFinite(rej) || qty < 0 || rej < 0) {
+        toast.error(`${it.mpn}: enter non-negative received and rejected quantities`);
+        return;
+      }
       if (qty <= 0 && rej <= 0) continue;
       if (!it.component_id) {
         toast.error(`${it.mpn} is not in inventory yet — use "Add part" on that line first`);
@@ -212,7 +216,11 @@ export function CreateGRNDialog({
           <div className="grid gap-3 sm:grid-cols-4">
             <div className="space-y-1 sm:col-span-2">
               <Label>Purchase order *</Label>
-              <Select value={selected} onValueChange={setSelected}>
+              <Select value={selected} disabled={!ordersReady || saving} onValueChange={(id) => {
+                setSelected(id);
+                setRows({});
+                setRequestKey(crypto.randomUUID());
+              }}>
                 <SelectTrigger><SelectValue placeholder="Select a sent PO" /></SelectTrigger>
                 <SelectContent>
                   {receivable.length === 0 && <SelectItem value="__none" disabled>No POs awaiting delivery</SelectItem>}
@@ -221,6 +229,13 @@ export function CreateGRNDialog({
                   ))}
                 </SelectContent>
               </Select>
+              {ordersFailed && <p role="alert" className="text-sm text-destructive">
+                Purchase orders could not be loaded.
+                <Button variant="link" type="button" onClick={() => void reloadOrders()}>Retry</Button>
+              </p>}
+              {ordersReady && selected && !po && <p role="alert" className="text-sm text-destructive">
+                The selected purchase order is no longer awaiting delivery. Select another order.
+              </p>}
             </div>
             <div className="space-y-1">
               <Label>Vendor invoice no. *</Label>
@@ -326,7 +341,7 @@ export function CreateGRNDialog({
 
           <DialogFooter>
             <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button onClick={submit} disabled={saving || !po}>{saving ? "Posting…" : "Post GRN for quality review"}</Button>
+            <Button onClick={submit} disabled={saving || !ordersReady || !po}>{saving ? "Posting…" : "Post GRN for quality review"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
