@@ -204,7 +204,7 @@ function OperationalDialog({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("purchase_orders")
-        .select("id,po_number,vendor_id")
+        .select("id,po_number,vendor_id,currency,expected_delivery_date")
         .neq("status", "CANCELLED")
         .order("po_number");
       if (error) throw error;
@@ -271,6 +271,15 @@ function OperationalDialog({
                       ))}
                     </SelectContent>
                   </Select>
+                  {selectedOrder && (
+                    <div className="text-sm text-muted-foreground">
+                      <p>PO currency: {selectedOrder.currency}</p>
+                      <p>
+                        Expected delivery: {selectedOrder.expected_delivery_date ?? "Unspecified"}
+                      </p>
+                      <p>Enter the payment due date from the applicable terms.</p>
+                    </div>
+                  )}
                   {orders.isPending && (
                     <p className="text-sm text-muted-foreground">Loading purchase orders…</p>
                   )}
