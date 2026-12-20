@@ -40,7 +40,7 @@ export const Route = createFileRoute("/_authenticated/finance/payment-plans")({
           ],
           inputs: [
             { key: "vendor_id", label: "Vendor ID" },
-            { key: "po_id", label: "Purchase order ID (optional)" },
+            { key: "po_id", label: "Purchase order (optional)" },
             { key: "milestone_type", label: "Milestone type" },
             { key: "amount", label: "Amount (GST-exclusive)", type: "number" },
             { key: "due_date", label: "Payment due date", type: "date" },

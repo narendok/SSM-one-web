@@ -182,6 +182,21 @@ function OperationalDialog({
   onSaved: () => void;
 }) {
   const [values, setValues] = useState<Record<string, string>>({});
+  const paymentMilestone = config.table === "payment_milestones";
+  const orders = useQuery({
+    queryKey: ["payment-milestone-purchase-orders"],
+    enabled: open && paymentMilestone,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("purchase_orders")
+        .select("id,po_number,vendor_id")
+        .neq("status", "CANCELLED")
+        .order("po_number");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const selectedOrder = orders.data?.find((order) => order.id === values.po_id);
   const mutation = useMutation({
     mutationFn: () =>
       savePhase6Record({
@@ -212,14 +227,57 @@ function OperationalDialog({
         <div className="grid gap-4 py-2">
           {config.inputs.map((input) => (
             <div className="grid gap-2" key={input.key}>
-              <Label>{input.label}</Label>
-              {input.type === "textarea" ? (
+              <Label htmlFor={`operational-${input.key}`}>{input.label}</Label>
+              {paymentMilestone && input.key === "po_id" ? (
+                <>
+                  <Select
+                    value={values.po_id || "none"}
+                    onValueChange={(id) => {
+                      const order = orders.data?.find((item) => item.id === id);
+                      setValues((current) => ({
+                        ...current,
+                        po_id: order?.id ?? "",
+                        vendor_id: order?.vendor_id ?? "",
+                      }));
+                    }}
+                  >
+                    <SelectTrigger
+                      id="operational-po_id"
+                      disabled={orders.isPending || orders.isError}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No purchase order</SelectItem>
+                      {orders.data?.map((order) => (
+                        <SelectItem key={order.id} value={order.id}>
+                          {order.po_number}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {orders.isPending && (
+                    <p className="text-sm text-muted-foreground">Loading purchase orders…</p>
+                  )}
+                  {orders.isError && (
+                    <p className="text-sm text-muted-foreground">
+                      Purchase orders could not be loaded.{" "}
+                      <Button variant="link" onClick={() => void orders.refetch()}>
+                        Retry
+                      </Button>
+                    </p>
+                  )}
+                </>
+              ) : input.type === "textarea" ? (
                 <Textarea
+                  id={`operational-${input.key}`}
                   value={values[input.key] ?? ""}
                   onChange={(event) => setValues({ ...values, [input.key]: event.target.value })}
                 />
               ) : (
                 <Input
+                  id={`operational-${input.key}`}
+                  readOnly={paymentMilestone && input.key === "vendor_id" && Boolean(values.po_id)}
                   type={input.type ?? "text"}
                   value={values[input.key] ?? ""}
                   onChange={(event) => setValues({ ...values, [input.key]: event.target.value })}
@@ -232,7 +290,13 @@ function OperationalDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button disabled={mutation.isPending} onClick={() => mutation.mutate()}>
+          <Button
+            disabled={
+              mutation.isPending ||
+              (paymentMilestone && Boolean(values.po_id) && (!orders.isSuccess || !selectedOrder))
+            }
+            onClick={() => mutation.mutate()}
+          >
             Save
           </Button>
         </DialogFooter>
