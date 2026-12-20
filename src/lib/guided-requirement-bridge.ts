@@ -32,6 +32,7 @@ export interface GuidedMasterSpecFields {
   requestedStandards: string;
   exclusions: string;
   mappedFieldCount: number;
+  selectedParameters: Array<{ id: string; value: string }>;
 }
 
 const AUTO_MAPPED_KEYS = new Set([
@@ -325,7 +326,7 @@ export function guidedStateToMasterSpecFields(state: Record<string, unknown>): G
 
   const masterEntries = Object.entries(p)
     .filter(([key]) => /^INT-\d{4}$/.test(key))
-    .map(([key, value]) => `${key}: ${value}`);
+    .map(([id, value]) => ({ id, value }));
 
   const extraEntries = draft.unassignedSuggestions
     .slice(0, 25)
@@ -334,7 +335,7 @@ export function guidedStateToMasterSpecFields(state: Record<string, unknown>): G
   const summarySections = [
     draft.scopeSummary,
     p["use_case"] ? `Context: ${p["use_case"]}` : "",
-    masterEntries.length ? `Selected Master Parameters (${masterEntries.length}):\n${masterEntries.join("\n")}` : "",
+    masterEntries.length ? `Selected Master Parameters (${masterEntries.length}):\n${masterEntries.map(({ id, value }) => `${id}: ${value}`).join("\n")}` : "",
     extraEntries.length ? `Additional Guided Details:\n${extraEntries.join("\n")}` : "",
   ].filter(Boolean);
 
@@ -363,5 +364,6 @@ export function guidedStateToMasterSpecFields(state: Record<string, unknown>): G
     requestedStandards,
     exclusions: "",
     mappedFieldCount: Object.keys(p).length,
+    selectedParameters: masterEntries,
   };
 }

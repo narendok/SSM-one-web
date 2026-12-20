@@ -169,7 +169,7 @@ it("applies only the active wizard draft and preserves manual proposal fields", 
     data: {
       bridgeId,
       type: "SSM_GUIDED_REQUIREMENT_DRAFT",
-      wizardConfiguration: { voltageSystem: "24V" },
+      wizardConfiguration: { voltageSystem: "24V", masterRequirements: { "INT-0012": "Example region" } },
     },
   };
 
@@ -183,5 +183,8 @@ it("applies only the active wizard draft and preserves manual proposal fields", 
   expect(values.get("name")).toBe("Manual proposal");
   expect(values.get("requirementSummary")).toBe("Manual requirement");
   expect(values.get("powerAndUnits")).toContain("24V");
+  expect(screen.getByText("Selected wizard parameters (1)")).toBeTruthy();
+  expect(screen.getByText("INT-0012")).toBeTruthy();
+  expect(screen.getByText("Example region")).toBeTruthy();
   expect(createOpportunity).not.toHaveBeenCalled();
 });
