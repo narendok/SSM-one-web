@@ -28,6 +28,7 @@ export function EnquiryDialog({ open, onOpenChange, customers, contacts, employe
   const [priority, setPriority] = useState<"low" | "medium" | "high" | "urgent">("medium");
   const [wizardOpen, setWizardOpen] = useState(false);
   const enquiryForm = useRef<HTMLFormElement>(null);
+  const appliedEnquiryDraft = useRef<{ field: HTMLTextAreaElement; text: string } | null>(null);
   const [customerOpen, setCustomerOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitLock = useRef(false);
@@ -36,16 +37,25 @@ export function EnquiryDialog({ open, onOpenChange, customers, contacts, employe
   function applyEnquiryDraft(fields: GuidedMasterSpecFields) {
     const form = enquiryForm.current;
     if (!form) return;
-    const values = {
-      requirementSummary: fields.requirementSummary,
-      application: fields.industryApplication,
-    };
-    for (const [name, value] of Object.entries(values)) {
-      const field = form.elements.namedItem(name);
-      if ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) &&
-        !field.value.trim() && typeof value === "string" && value.trim().length <= field.maxLength) {
-        field.value = value.trim();
+    const summary = form.elements.namedItem("requirementSummary");
+    const application = form.elements.namedItem("application");
+    const guidedSummary = fields.requirementSummary.trim();
+    if (summary instanceof HTMLTextAreaElement && guidedSummary && !summary.value.includes(guidedSummary)) {
+      const previous = appliedEnquiryDraft.current;
+      const existing = previous?.field === summary
+        ? summary.value.replace(previous.text, "").trim()
+        : summary.value.trim();
+      const combined = [existing, guidedSummary].filter(Boolean).join("\n\n");
+      if (combined.length > summary.maxLength) {
+        toast.error("The wizard summary does not fit. Shorten the existing requirements summary and apply the wizard again.");
+        return;
       }
+      summary.value = combined;
+      appliedEnquiryDraft.current = { field: summary, text: guidedSummary };
+    }
+    if (application instanceof HTMLInputElement && !application.value.trim() &&
+      fields.industryApplication.length <= application.maxLength) {
+      application.value = fields.industryApplication;
     }
     toast.success("Enquiry draft updated. Review the summary before saving.");
   }

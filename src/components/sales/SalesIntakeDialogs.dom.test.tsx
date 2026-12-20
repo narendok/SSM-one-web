@@ -220,6 +220,9 @@ it("saves the guided New Enquiry as an enquiry only", async () => {
       <EnquiryDialog open onOpenChange={close} onSaved={onSaved} customers={[]} contacts={[]} employees={[]} />
     </QueryClientProvider>,
   );
+  fireEvent.change(screen.getByPlaceholderText(/What is being requested/), {
+    target: { value: "Customer needs a pilot batch." },
+  });
   fireEvent.click(screen.getByRole("button", { name: "7-Step Guided Wizard" }));
   const frame = screen.getByTitle("7-Step Auto-Guided Requirement Wizard") as HTMLIFrameElement;
   fireEvent(window, new MessageEvent("message", {
@@ -233,7 +236,8 @@ it("saves the guided New Enquiry as an enquiry only", async () => {
   }));
   await waitFor(() => expect(screen.queryByTitle("7-Step Auto-Guided Requirement Wizard")).toBeNull());
   const summary = screen.getByPlaceholderText(/What is being requested/) as HTMLTextAreaElement;
-  expect(summary.value.length).toBeGreaterThan(2);
+  expect(summary.value).toContain("Customer needs a pilot batch.");
+  expect(summary.value).toContain("INT-0012: Example region");
   fireEvent.submit(summary.form!);
   await waitFor(() => expect(close).toHaveBeenCalledWith(false));
   await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith("enquiry-1"));
