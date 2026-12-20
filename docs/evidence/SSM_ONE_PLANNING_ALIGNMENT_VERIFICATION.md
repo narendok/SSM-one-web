@@ -17,3 +17,5 @@ Implementation target: [SSM-one Web](https://github.com/narendok/SSM-one-web). P
 All code changes through commit d28e491 were synced to GitHub. The original checkout contains unrelated Sales wizard edits. Verification ran in a separate checkout. No production deployment or Settings publication was performed.
 
 The combined production build passed at this checkpoint. The default parallel test run recorded 770 passed, 10 failed and 2 skipped. All 47 tests in the four affected files passed when rerun with one worker.
+
+The full two-worker run recorded 777 passed, 3 timed out and 2 skipped. All remaining timeouts occurred in StructuredTemplatePreview DOM tests. Its 28 tests passed in isolation.
