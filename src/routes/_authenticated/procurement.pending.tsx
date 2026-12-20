@@ -33,7 +33,7 @@ export const Route = createFileRoute("/_authenticated/procurement/pending")({
 
 function PendingDeliveriesPage() {
   const { data: orders = [] } = useQuery({ queryKey: ["purchase_orders"], queryFn: fetchPurchaseOrders });
-  const { data: grns = [] } = useQuery({ queryKey: ["grns"], queryFn: fetchGrns });
+  const { data: grns = [] } = useQuery({ queryKey: ["grns"], queryFn: () => fetchGrns() });
 
   const [search, setSearch] = useState("");
   const [vendor, setVendor] = useState("all");

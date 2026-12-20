@@ -29,7 +29,7 @@ function IncomingQualityPage({ grn }: { grn?: string }) {
     queryKey: ["incoming_inspections", grn ?? "all"],
     queryFn: async () => {
       let query = supabase.from("incoming_inspections")
-        .select("id,status,findings,disposition_at,grn:goods_receipt_notes(grn_number),grn_item:goods_receipt_items(lot_number,component:components(part_number))")
+        .select("id,status,findings,disposition_at,grn:goods_receipt_notes(id,grn_number),grn_item:goods_receipt_items(lot_number,component:components(part_number))")
         .order("created_at", { ascending: false });
       if (grn) query = query.eq("grn_id", grn);
       const { data, error } = await query;
@@ -81,7 +81,11 @@ function IncomingQualityPage({ grn }: { grn?: string }) {
               return (
                 <TableRow key={item.id}>
                   <TableCell className="font-medium">{item.id.slice(0, 8)}</TableCell>
-                  <TableCell>{item.grn?.grn_number ?? "—"}</TableCell>
+                  <TableCell>
+                    {item.grn ? <PermissionGate permission="procurement.view" fallback={item.grn.grn_number}>
+                      <Link className="text-primary hover:underline" to="/procurement/inward" search={{ grn: item.grn.id }}>{item.grn.grn_number}</Link>
+                    </PermissionGate> : "—"}
+                  </TableCell>
                   <TableCell>
                     <p>{item.grn_item?.component?.part_number ?? "—"}</p>
                     {item.grn_item?.lot_number && <p className="text-xs text-muted-foreground">Lot {item.grn_item.lot_number}</p>}

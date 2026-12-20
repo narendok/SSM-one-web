@@ -146,13 +146,15 @@ export async function fetchPurchaseOrders(): Promise<PurchaseOrder[]> {
   }));
 }
 
-export async function fetchGrns(): Promise<GoodsReceiptNote[]> {
-  const { data, error } = await sb
+export async function fetchGrns(grnId?: string): Promise<GoodsReceiptNote[]> {
+  let query = sb
     .from("goods_receipt_notes")
     .select(
       "*, po:purchase_orders(po_number, vendor:vendors(name)), items:goods_receipt_items(id, quantity_received, quantity_rejected, rejection_reason, rejection_note, lot_number, component:components(name,part_number), location:locations(label,location_type))",
     )
     .order("created_at", { ascending: false });
+  if (grnId) query = query.eq("id", grnId);
+  const { data, error } = await query;
   if (error) throw error;
   return (data ?? []) as GoodsReceiptNote[];
 }

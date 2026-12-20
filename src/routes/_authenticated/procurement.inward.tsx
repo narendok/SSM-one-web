@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { z } from "zod";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
@@ -11,7 +12,14 @@ import { CreateGRNDialog } from "@/components/procurement/CreateGRNDialog";
 import { fetchGrns } from "@/lib/procurement";
 
 export const Route = createFileRoute("/_authenticated/procurement/inward")({
-  component: InwardPage,
+  validateSearch: (search: Record<string, unknown>) => ({
+    grn: z.string().uuid().optional().catch(undefined).parse(search.grn),
+  }),
+  component: () => (
+    <PermissionGate permission="procurement.view">
+      <InwardPage />
+    </PermissionGate>
+  ),
   head: () => ({
     meta: [
       { title: "Inwarding (GRN) — PartsBench procurement" },
@@ -26,7 +34,10 @@ export const Route = createFileRoute("/_authenticated/procurement/inward")({
 
 function InwardPage() {
   const [open, setOpen] = useState(false);
-  const { data: grns = [], isLoading, isError, refetch } = useQuery({ queryKey: ["grns"], queryFn: fetchGrns });
+  const { grn } = Route.useSearch();
+  const { data: grns = [], isLoading, isError, refetch } = useQuery({
+    queryKey: ["grns", grn ?? "all"], queryFn: () => fetchGrns(grn),
+  });
 
   return (
     <div className="space-y-4 p-4 md:p-6">
@@ -35,6 +46,7 @@ function InwardPage() {
         <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" /> New goods receipt note</Button>
       </div>
 
+      {grn && <Button asChild variant="link" className="px-0"><Link to="/procurement/inward" search={{ grn: undefined }}>Show all goods receipts</Link></Button>}
       <Card className="overflow-x-auto">
         <Table>
           <TableHeader>
@@ -53,7 +65,7 @@ function InwardPage() {
             {isError && <TableRow><TableCell colSpan={8} className="py-8 text-center text-muted-foreground">Goods receipt notes could not be loaded. <Button variant="link" onClick={() => void refetch()}>Retry</Button></TableCell></TableRow>}
             {isLoading && <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">Loading…</TableCell></TableRow>}
             {!isLoading && !isError && grns.length === 0 && (
-              <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">Nothing received yet</TableCell></TableRow>
+              <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">{grn ? "This goods receipt is unavailable." : "Nothing received yet"}</TableCell></TableRow>
             )}
             {grns.map((g) => (
               <TableRow key={g.id}>
