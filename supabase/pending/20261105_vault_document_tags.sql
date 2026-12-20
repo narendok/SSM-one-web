@@ -14,7 +14,7 @@ ALTER TABLE public.drive_document_tag_links ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.drive_document_tags, public.drive_document_tag_links FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.drive_document_tags, public.drive_document_tag_links TO authenticated;
 CREATE POLICY drive_document_tags_read ON public.drive_document_tags FOR SELECT TO authenticated USING (
-  public.has_permission(auth.uid(), 'documents.view') OR public.has_permission(auth.uid(), 'documents.edit')
+  public.has_role(auth.uid(), 'admin') OR public.has_permission(auth.uid(), 'documents.view') OR public.has_permission(auth.uid(), 'documents.edit')
 );
 CREATE POLICY drive_document_tag_links_read ON public.drive_document_tag_links FOR SELECT TO authenticated USING (
   EXISTS (SELECT 1 FROM public.drive_nodes n WHERE n.id = node_id AND NOT n.is_trashed
@@ -63,4 +63,37 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.add_drive_document_tag(uuid[],uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.add_drive_document_tag(uuid[],uuid) TO authenticated;
+CREATE UNIQUE INDEX drive_document_tags_normalized_label ON public.drive_document_tags (lower(btrim(label)));
+CREATE FUNCTION public.manage_drive_document_tag(p_id uuid, p_label text, p_active boolean)
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_id uuid;
+  v_label text;
+BEGIN
+  IF v_actor IS NULL OR NOT COALESCE(public.has_role(v_actor, 'admin'), false)
+    OR NOT EXISTS (SELECT 1 FROM public.employees e WHERE e.user_id = v_actor AND e.employment_status = 'ACTIVE')
+    OR p_active IS NULL THEN RAISE EXCEPTION 'Active Platform Owner authorization is required'; END IF;
+  IF p_id IS NULL THEN
+    IF COALESCE(char_length(btrim(p_label)), 0) NOT BETWEEN 1 AND 80 THEN
+      RAISE EXCEPTION 'Enter a valid tag label';
+    END IF;
+    INSERT INTO public.drive_document_tags(label,is_active) VALUES (btrim(p_label),p_active)
+    RETURNING id,label INTO v_id,v_label;
+  ELSE
+    UPDATE public.drive_document_tags SET is_active = p_active
+    WHERE id = p_id AND is_active IS DISTINCT FROM p_active RETURNING id,label INTO v_id,v_label;
+    IF NOT FOUND THEN
+      IF EXISTS (SELECT 1 FROM public.drive_document_tags WHERE id = p_id) THEN RETURN p_id; END IF;
+      RAISE EXCEPTION 'Document tag is unavailable';
+    END IF;
+  END IF;
+  INSERT INTO public.activity_log (actor_user_id,module_key,entity_type,entity_id,action,summary,after_data)
+  VALUES (v_actor,'documents','drive_document_tag',v_id,'tag_catalogue_updated','Updated the Vault tag catalogue.',
+    jsonb_build_object('label',v_label,'is_active',p_active));
+  RETURN v_id;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.manage_drive_document_tag(uuid,text,boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.manage_drive_document_tag(uuid,text,boolean) TO authenticated;
 COMMIT;

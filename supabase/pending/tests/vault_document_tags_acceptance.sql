@@ -49,3 +49,35 @@ BEGIN
 END;
 $$;
 SELECT 'Vault document tags passed' AS result;
+ALTER FUNCTION public.has_role(uuid,text) RENAME TO fixture_tag_previous_role;
+CREATE FUNCTION public.has_role(actor uuid, role_name text) RETURNS boolean LANGUAGE sql AS $$
+  SELECT actor = '00000000-0000-4000-8000-000000000062' AND role_name = 'admin'
+$$;
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000050';
+DO $$
+BEGIN
+  PERFORM public.manage_drive_document_tag(NULL, 'Denied', true);
+  RAISE EXCEPTION 'Non-admin changed the catalogue' USING ERRCODE = '22023';
+EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM <> 'Active Platform Owner authorization is required' THEN RAISE; END IF;
+END;
+$$;
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000062';
+SELECT public.manage_drive_document_tag('00000000-0000-4000-8000-000000000099', NULL, false);
+SELECT public.manage_drive_document_tag('00000000-0000-4000-8000-000000000099', NULL, false);
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.drive_document_tags WHERE label = 'Fixture tag' AND NOT is_active)
+    OR (SELECT count(*) FROM public.drive_document_tag_links) <> 2
+  THEN RAISE EXCEPTION 'Retirement removed the tag or its links'; END IF;
+END;
+$$;
+RESET ROLE;
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM public.activity_log WHERE action = 'tag_catalogue_updated') <> 1
+  THEN RAISE EXCEPTION 'Retirement audit did not occur exactly once'; END IF;
+END;
+$$;
+SELECT 'Vault tag catalogue authorization and retirement passed' AS result;
