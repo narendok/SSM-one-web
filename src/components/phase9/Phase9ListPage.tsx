@@ -323,9 +323,11 @@ function CreateDialog({
 }) {
   const { user } = useAuth();
   const [values, setValues] = useState<Record<string, string>>(() => initialDispatchId ? { dispatch_id: initialDispatchId } : {});
+  const [dispatchNumber, setDispatchNumber] = useState("");
+  const [searchedDispatchNumber, setSearchedDispatchNumber] = useState("");
   const isComplaint = config.table === "customer_complaints";
   const dispatches = useQuery({
-    queryKey: ["complaint-dispatches", user?.id, initialDispatchId],
+    queryKey: ["complaint-dispatches", user?.id, initialDispatchId, searchedDispatchNumber],
     enabled: Boolean(open && isComplaint && user),
     queryFn: async () => {
       const query = supabase
@@ -337,7 +339,10 @@ function CreateDialog({
         if (error) throw error;
         return data ? [data] : [];
       }
-      const { data, error } = await query.order("created_at", { ascending: false });
+      const { data, error } = await (searchedDispatchNumber
+        ? query.eq("dispatch_number", searchedDispatchNumber)
+        : query
+      ).order("created_at", { ascending: false }).limit(50);
       if (error) throw error;
       return data ?? [];
     },
@@ -519,6 +524,36 @@ function CreateDialog({
                 </>
               ) : isComplaint && input.key === "dispatch_id" ? (
                 <>
+                  {!initialDispatchId && !values.dispatch_id && (
+                    <div className="flex gap-2">
+                      <Input
+                        aria-label="Dispatch number search"
+                        placeholder="Exact dispatch number"
+                        value={dispatchNumber}
+                        onChange={(event) => setDispatchNumber(event.target.value)}
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setSearchedDispatchNumber(dispatchNumber.trim())}
+                      >
+                        Find dispatch
+                      </Button>
+                      {searchedDispatchNumber && (
+                        <Button type="button" variant="ghost" onClick={() => {
+                          setDispatchNumber("");
+                          setSearchedDispatchNumber("");
+                        }}>
+                          Clear search
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                  {searchedDispatchNumber && dispatches.isSuccess && dispatches.data.length === 0 && (
+                    <p role="status" className="text-sm text-muted-foreground">
+                      No accessible completed dispatch matches that number.
+                    </p>
+                  )}
                   <Select
                     value={values.dispatch_id || "none"}
                     onValueChange={(value) =>

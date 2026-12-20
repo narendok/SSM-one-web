@@ -17,6 +17,7 @@ const mock = vi.hoisted(() => ({
   eolApproved: false,
   save: vi.fn(),
   dispatchById: vi.fn(),
+  dispatchByNumber: vi.fn(),
   shippedUnits: vi.fn(),
 }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "service-reviewer" } }) }));
@@ -56,6 +57,7 @@ vi.mock("@/integrations/supabase/client", () => ({
       select: () => ({
         eq: (field: string, status: string) => ({
           eq: (idField: string, id: string) => ({
+            order: () => ({ limit: () => mock.dispatchByNumber(field, status, idField, id) }),
             maybeSingle: async () => {
               mock.dispatchById(field, status, idField, id);
               return {
@@ -70,7 +72,7 @@ vi.mock("@/integrations/supabase/client", () => ({
               };
             },
           }),
-          order: async () => ({ data: [], error: null }),
+          order: () => ({ limit: async () => ({ data: [], error: null }) }),
         }),
         order: async () => ({
           data:
@@ -267,6 +269,29 @@ it("prefills the verified dispatch in a new service complaint", async () => {
     data: { table: "customer_complaints", payload: { dispatch_id: "dispatch-1", production_unit_id: "unit-1" } },
   }));
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
+});
+
+it("looks up an older dispatch by its exact number from Service Desk", async () => {
+  mock.dispatchByNumber.mockResolvedValue({ data: [], error: null });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Phase9ListPage config={{
+        ...config,
+        table: "customer_complaints",
+        columns: [],
+        createLabel: "Register complaint",
+        inputs: [{ key: "dispatch_id", label: "Dispatch" }],
+      }} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Register complaint" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Dispatch number search" }), {
+    target: { value: " DSP-OLDER " },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Find dispatch" }));
+  expect(await screen.findByText("No accessible completed dispatch matches that number.")).toBeTruthy();
+  expect(mock.dispatchByNumber).toHaveBeenCalledWith("status", "DISPATCHED", "dispatch_number", "DSP-OLDER");
 });
 
 it("shows the saved unit firmware reference and distinguishes missing and inaccessible evidence", async () => {
