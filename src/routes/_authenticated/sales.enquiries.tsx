@@ -98,10 +98,7 @@ function EnquiriesPage() {
       />
       <EnquiryDetail
         enquiry={sales.data?.enquiries.find((item) => item.id === selectedEnquiryId) ?? null}
-        linkedOpportunity={
-          sales.data?.opportunities.find((opportunity) => opportunity.enquiry_id === selectedEnquiryId) ??
-          null
-        }
+        linkedOpportunities={sales.data?.opportunities.filter((item) => item.enquiry_id === selectedEnquiryId) ?? []}
         onOpenOpportunity={(opportunity) => {
           setSelectedEnquiryId(null);
           setOpportunityView("overview");

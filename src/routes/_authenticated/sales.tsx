@@ -118,7 +118,7 @@ function SalesDashboardPage() {
           contacts={sales.data?.contacts ?? []}
           employees={sales.data?.employees ?? []}
         />
-        <EnquiryDetail enquiry={sales.data?.enquiries.find((item) => item.id === selectedEnquiryId) ?? null} linkedOpportunity={sales.data?.opportunities.find((item) => item.enquiry_id === selectedEnquiryId) ?? null} onOpenChange={(open) => !open && setSelectedEnquiryId(null)} />
+        <EnquiryDetail enquiry={sales.data?.enquiries.find((item) => item.id === selectedEnquiryId) ?? null} linkedOpportunities={sales.data?.opportunities.filter((item) => item.enquiry_id === selectedEnquiryId) ?? []} onOpenChange={(open) => !open && setSelectedEnquiryId(null)} />
         <ProposalDetail
           detail={detail}
           requirements={sales.data?.requirements ?? []}
