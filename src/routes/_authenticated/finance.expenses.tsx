@@ -146,6 +146,7 @@ function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: 
       )}
       {!expenseId && <ExpenseReviewQueue actorId={actorId} />}
       {expenseId && expenses.length === 1 && <ExpenseReview expenseId={expenseId} actorId={actorId} />}
+      {expenseId && expenses.length === 1 && <ExpenseSettlement expenseId={expenseId} actorId={actorId} /> }
       {!expenseId && <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
           <Label htmlFor="expense-from">Created from</Label>
@@ -560,6 +561,80 @@ function ExpenseReviewQueue({ actorId }: { actorId: string }) {
         <Button variant="outline" size="sm" disabled={!page} onClick={() => setPage(page - 1)}>Previous</Button>
         <Button variant="outline" size="sm" disabled={rows.length <= size} onClick={() => setPage(page + 1)}>Next</Button>
       </nav>}
+    </Card>
+  );
+}
+
+function ExpenseSettlement({ expenseId, actorId }: { expenseId: string; actorId: string }) {
+  const [date, setDate] = useState("");
+  const [reference, setReference] = useState("");
+  const qc = useQueryClient();
+  type Settlement = {
+    settled_on: string | null; payment_reference: string | null;
+    amount: number | null; currency: string | null; can_record: boolean;
+  };
+  const client = supabase as unknown as {
+    rpc(name: "get_expense_settlement", args: { p_expense: string }): PromiseLike<{
+      data: Settlement[] | null; error: { message: string } | null;
+    }>;
+    rpc(name: "record_expense_settlement", args: {
+      p_expense: string; p_settled_on: string; p_reference: string;
+    }): PromiseLike<{ data: string | null; error: { message: string } | null }>;
+  };
+  const settlement = useQuery({
+    queryKey: ["expense-settlement", actorId, expenseId],
+    queryFn: async () => {
+      const { data, error } = await client.rpc("get_expense_settlement", { p_expense: expenseId });
+      if (error) throw error;
+      return data?.[0] ?? null;
+    },
+  });
+  const post = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await client.rpc("record_expense_settlement", {
+        p_expense: expenseId, p_settled_on: date, p_reference: reference.trim(),
+      });
+      if (error || data !== expenseId) throw new Error(error?.message ?? "Settlement could not be confirmed.");
+    },
+    onSuccess: async () => {
+      toast.success("Expense settlement recorded");
+      await Promise.all([
+        settlement.refetch(),
+        qc.invalidateQueries({ queryKey: departmentDashboardKey("finance") }),
+      ]);
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  if (settlement.isPending) return <p className="text-sm text-muted-foreground">Checking settlement…</p>;
+  if (settlement.isError) return <p role="alert">Settlement information could not be loaded.{" "}
+    <Button variant="link" onClick={() => void settlement.refetch()}>Retry</Button>
+  </p>;
+  const saved = settlement.data;
+  if (!saved) return null;
+
+  return (
+    <Card className="space-y-3 p-4">
+      <h2 className="font-medium">Expense settlement</h2>
+      {saved.settled_on ? (
+        <dl className="grid grid-cols-2 gap-1 text-sm">
+          <dt>Payment date</dt><dd>{saved.settled_on}</dd>
+          <dt>Payment reference</dt><dd>{saved.payment_reference}</dd>
+          <dt>Settled amount</dt><dd>{saved.amount != null && saved.currency ? formatMoney(saved.amount, saved.currency) : "Unavailable"}</dd>
+        </dl>
+      ) : <p className="text-sm text-muted-foreground">No settlement recorded.</p>}
+      {saved.can_record && (
+        <div className="grid max-w-md gap-2">
+          <p className="text-sm text-muted-foreground">Record a payment already made outside the portal.</p>
+          <Label htmlFor="expense-settled-on">Payment date</Label>
+          <Input id="expense-settled-on" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+          <Label htmlFor="expense-payment-reference">Payment reference</Label>
+          <Input id="expense-payment-reference" value={reference} maxLength={200}
+            onChange={(event) => setReference(event.target.value)} />
+          <Button disabled={post.isPending || !date || !reference.trim()} onClick={() => post.mutate()}>
+            Record settlement
+          </Button>
+        </div>
+      )}
     </Card>
   );
 }

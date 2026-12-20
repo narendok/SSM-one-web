@@ -55,4 +55,20 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.record_expense_settlement(uuid, date, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.record_expense_settlement(uuid, date, text) TO authenticated;
+CREATE FUNCTION public.get_expense_settlement(p_expense uuid)
+RETURNS TABLE(settled_on date, payment_reference text, amount numeric, currency text, can_record boolean)
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path = public, pg_temp AS $$
+  SELECT settlement.settled_on, settlement.payment_reference, settlement.amount, settlement.currency,
+    settlement.expense_id IS NULL AND expense.requester_id <> auth.uid()
+      AND expense.status = 'APPROVED' AND expense.finance_reviewed_at IS NOT NULL
+      AND public.has_permission(auth.uid(), 'finance.edit')
+      AND review.finance_decision = 'APPROVED'
+  FROM public.quick_expenses expense
+  LEFT JOIN public.expense_settlements settlement ON settlement.expense_id = expense.id
+  LEFT JOIN LATERAL public.get_expense_review(expense.id) review ON true
+  WHERE expense.id = p_expense AND auth.uid() IS NOT NULL
+    AND (expense.requester_id = auth.uid() OR public.has_permission(auth.uid(), 'finance.edit'))
+$$;
+REVOKE ALL ON FUNCTION public.get_expense_settlement(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_expense_settlement(uuid) TO authenticated;
 COMMIT;

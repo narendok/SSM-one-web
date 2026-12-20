@@ -52,3 +52,22 @@ BEGIN
 END;
 $$;
 SELECT 'Expense settlement passed' AS result;
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000062';
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.get_expense_settlement('00000000-0000-4000-8000-000000000090')
+    WHERE payment_reference = 'Fixture payment' AND NOT can_record)
+  THEN RAISE EXCEPTION 'Requester did not see recorded payment readback without write authority'; END IF;
+END;
+$$;
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000050';
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.get_expense_settlement('00000000-0000-4000-8000-000000000098') WHERE can_record)
+    OR EXISTS (SELECT 1 FROM public.get_expense_settlement('00000000-0000-4000-8000-000000000090') WHERE can_record)
+  THEN RAISE EXCEPTION 'An unapproved or already settled expense was actionable'; END IF;
+END;
+$$;
+RESET ROLE;
+SELECT 'Expense settlement readback and capability passed' AS result;
