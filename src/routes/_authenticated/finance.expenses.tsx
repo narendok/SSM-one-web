@@ -62,6 +62,14 @@ function ExpensesPage() {
       return data;
     },
   });
+  const loadedTotals = new Map<string, number>();
+  for (const expense of expenses) {
+    loadedTotals.set(
+      expense.currency,
+      (loadedTotals.get(expense.currency) ?? 0) + Number(expense.amount),
+    );
+  }
+
   return (
     <div className="space-y-4 p-4 md:p-6">
       <div className="flex items-center">
@@ -106,6 +114,21 @@ function ExpensesPage() {
           </Button>
         )}
       </div>
+      {!invalidRange && !isPending && !isError && expenses.length > 0 && (
+        <Card className="space-y-2 p-4">
+          <h2 className="font-medium">Loaded request amounts</h2>
+          <p className="text-sm text-muted-foreground">
+            {expenses.length} loaded requests. Amounts include every request status.
+          </p>
+          <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium">
+            {Array.from(loadedTotals)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([currency, amount]) => (
+                <li key={currency}>{formatMoney(amount, currency)}</li>
+              ))}
+          </ul>
+        </Card>
+      )}
       <Card className="overflow-x-auto">
         <Table>
           <TableHeader>
