@@ -1,3 +1,4 @@
+import { ProjectStageDraft } from "./ProjectStageDraft";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,9 +10,11 @@ const label = (status: string) => status.replaceAll("_", " ");
 export function RecordedLifecycleStages({
   projectId,
   actorId,
+  departmentId,
 }: {
   projectId: string;
   actorId: string;
+  departmentId?: string | null;
 }) {
   const stages = useQuery({
     queryKey: ["recorded-lifecycle-stages", actorId, projectId],

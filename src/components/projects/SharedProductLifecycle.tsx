@@ -871,7 +871,7 @@ export function SharedProductLifecycle({
       </div>
 
       </>}
-      {!showExample && actorId && <RecordedLifecycleStages projectId={project.id} actorId={actorId} />}
+      {!showExample && actorId && <RecordedLifecycleStages projectId={project.id} actorId={actorId} departmentId={project.department_id} />}
       {/* Governed Stage Context & Requirements Revision Relationship */}
       <Card className="p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">

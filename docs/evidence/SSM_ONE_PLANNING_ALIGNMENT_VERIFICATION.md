@@ -114,3 +114,7 @@ The Lifecycle page shows the recorded project stage, approved Sales source and s
 ### Recorded project stage progression
 
 The Lifecycle page now lists project-scoped stage records in canonical order, with saved status, owner, reviewer, template revision, completion date and visible predecessor status. Hidden predecessor identifiers stay out of the display and a failed dependency read does not hide available stage records. Seven focused lifecycle tests and the local build passed. This checkpoint does not establish hosted signed-in read acceptance.
+
+### Initial project stages from an active lifecycle template
+
+The recorded stage view can request a draft from an active template revision of the owning department when no stage records are visible. The existing database action enforces department and project access and writes the draft stages and linked tasks. The application requires explicit confirmation and verifies the actor-bound generation receipt before refreshing the stage and task registers. Nine focused tests and the local build passed. Hosted caller authorization, actual template availability and signed-in acceptance remain to be verified.
