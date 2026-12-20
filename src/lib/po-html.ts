@@ -49,7 +49,7 @@ ${escapeHtml(po.vendor?.name ?? "—")}<br>
 ${escapeHtml(po.vendor?.address ?? "")}<br>
 ${po.vendor?.gstin ? "GSTIN: " + escapeHtml(po.vendor.gstin) + "<br>" : ""}
 ${escapeHtml(po.vendor?.contact_person ?? "")} ${escapeHtml(po.vendor?.phone ?? "")}<br>
-Payment terms: ${escapeHtml(po.vendor?.payment_terms ?? "—")}
+Payment terms: See the approved purchase terms for this order.
 </div>
 <table><thead><tr><th>#</th><th>MPN</th><th>Description</th><th class="r">Qty</th><th class="r">Unit price</th><th class="r">Amount</th></tr></thead>
 <tbody>${rows}</tbody></table>

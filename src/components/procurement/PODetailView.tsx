@@ -150,7 +150,7 @@ export function PODetailView({
               <div className="grid gap-2 sm:grid-cols-3 text-sm">
                 <div><span className="text-muted-foreground">Vendor</span><div className="font-medium">{po.vendor?.name ?? "—"}</div></div>
                 <div><span className="text-muted-foreground">Expected delivery</span><div>{po.expected_delivery_date ?? "—"}</div></div>
-                <div><span className="text-muted-foreground">Payment terms</span><div>{po.vendor?.payment_terms ?? "—"}</div></div>
+                <div><span className="text-muted-foreground">Current vendor payment default</span><div>{po.vendor?.payment_terms ?? "—"}</div><p className="text-xs text-muted-foreground">See the approved purchase terms for this order.</p></div>
               </div>
 
               {po.sent_at && (
