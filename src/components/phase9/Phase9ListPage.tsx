@@ -721,7 +721,7 @@ function ReturnProgressDialog({
     enabled: showRetest,
     queryFn: async () => {
       const { data, error } = await supabase.from("production_unit_tests")
-        .select("id,result,tested_at,approved_at,approved_by")
+        .select("id,result,tested_at,approved_at,approved_by,measured_data")
         .eq("production_unit_id", record.unitId!)
         .ilike("test_type", "EOL")
         .gte("tested_at", record.receivedDate!)
@@ -758,7 +758,10 @@ function ReturnProgressDialog({
     },
   });
   const repairTimestamp = repairCompleted ? new Date(repairCompleted) : null;
-  const approvedTest = retest.isSuccess && retest.data?.result === "PASS" && retest.data.approved_at &&
+  const measurements = retest.data?.measured_data;
+  const linkedToReturn = typeof measurements === "object" && measurements !== null &&
+    !Array.isArray(measurements) && measurements.customer_return_id === record.id;
+  const approvedTest = linkedToReturn && retest.isSuccess && retest.data?.result === "PASS" && retest.data.approved_at &&
     retest.data.approved_by && repairTimestamp && Number.isFinite(repairTimestamp.getTime()) &&
     Date.parse(retest.data.tested_at) >= repairTimestamp.getTime() ? retest.data : null;
   const shipment = useMutation({
@@ -840,6 +843,9 @@ function ReturnProgressDialog({
                 retest.data.approved_at ? "Approval recorded" : "Approval pending"
               }</p>
             ) : <p>No accessible EOL test recorded since receipt.</p>)}
+            {retest.isSuccess && retest.data && !linkedToReturn && (
+              <p className="text-muted-foreground">The latest EOL test is not linked to this return. Record a retest here before shipment.</p>
+            )}
             {shipmentRecord.isPending && <p>Loading return shipment…</p>}
             {shipmentRecord.isError && (
               <p role="alert">Return shipment history is unavailable.

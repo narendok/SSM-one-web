@@ -2,7 +2,7 @@
 -- Disposable PostgreSQL only.
 \ir production_eol_approval_acceptance.sql
 ALTER TABLE public.production_units ADD COLUMN work_order_id uuid;
-ALTER TABLE public.production_unit_tests ADD COLUMN work_order_id uuid, ADD COLUMN notes text, ADD COLUMN measured_data jsonb;
+ALTER TABLE public.production_unit_tests ADD COLUMN work_order_id uuid, ADD COLUMN notes text;
 ALTER FUNCTION public.has_permission(uuid,text) RENAME TO fixture_retest_previous_permission;
 CREATE FUNCTION public.has_permission(actor uuid, permission text) RETURNS boolean LANGUAGE sql AS $$
   SELECT public.fixture_retest_previous_permission(actor,permission) OR
@@ -47,3 +47,21 @@ BEGIN
 END;
 $$;
 SELECT 'Return EOL retest recording passed' AS result;
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000050';
+SELECT public.approve_production_eol_test('00000000-0000-4000-8000-000000000091',
+  '00000000-0000-4000-8000-000000000097', 'Verified RMA bench evidence');
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000062';
+SELECT public.record_customer_return_shipment('00000000-0000-4000-8000-000000000096',
+  '00000000-0000-4000-8000-000000000097', '2025-01-02T12:00Z', 'Linked retest tracking');
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.customer_return_shipments
+    WHERE return_id = '00000000-0000-4000-8000-000000000096'
+      AND eol_test_id = '00000000-0000-4000-8000-000000000097'
+      AND tracking_reference = 'Linked retest tracking')
+  THEN RAISE EXCEPTION 'Recorded RMA retest did not carry through QA approval to shipment'; END IF;
+END;
+$$;
+RESET ROLE;
+SELECT 'RMA retest, approval and shipment passed end to end' AS result;

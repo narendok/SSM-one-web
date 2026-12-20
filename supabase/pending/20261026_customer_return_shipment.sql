@@ -52,9 +52,10 @@ BEGIN
     AND tested_at >= p_repair_completed_at
   ORDER BY tested_at DESC, created_at DESC, id DESC LIMIT 1 FOR SHARE;
   IF NOT FOUND OR v_test.id IS DISTINCT FROM p_eol_test OR v_test.result IS DISTINCT FROM 'PASS'
+    OR v_test.measured_data->>'customer_return_id' IS DISTINCT FROM p_return::text
     OR v_test.approved_by IS NULL OR v_test.approved_at IS NULL
     OR v_test.approved_at < v_test.tested_at OR v_test.approved_at > now() THEN
-    RAISE EXCEPTION 'The latest same-unit EOL test after repair must be passed and approved';
+    RAISE EXCEPTION 'The latest same-unit EOL test after repair must be passed, approved and linked to this return';
   END IF;
 
   INSERT INTO public.customer_return_shipments (return_id, production_unit_id, eol_test_id,

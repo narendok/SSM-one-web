@@ -6,7 +6,7 @@ CREATE TABLE public.customer_returns (id uuid PRIMARY KEY, status text, producti
 GRANT SELECT ON public.customer_returns TO authenticated;
 CREATE TABLE public.production_unit_tests (
   id uuid PRIMARY KEY, production_unit_id uuid, test_type text, result text,
-  tested_at timestamptz, created_at timestamptz DEFAULT now(), approved_at timestamptz, approved_by uuid
+  tested_at timestamptz, created_at timestamptz DEFAULT now(), approved_at timestamptz, approved_by uuid, measured_data jsonb
 );
 ALTER FUNCTION public.has_permission(uuid, text) RENAME TO fixture_shipment_previous_permission;
 CREATE FUNCTION public.has_permission(actor uuid, permission text) RETURNS boolean LANGUAGE sql AS $$
@@ -15,11 +15,11 @@ $$;
 INSERT INTO public.production_units VALUES ('00000000-0000-4000-8000-000000000091');
 INSERT INTO public.customer_returns VALUES ('00000000-0000-4000-8000-000000000090', 'ANALYSIS',
  '00000000-0000-4000-8000-000000000091', '2025-01-01');
-INSERT INTO public.production_unit_tests (id, production_unit_id, test_type, result, tested_at, approved_at, approved_by)
+INSERT INTO public.production_unit_tests (id, production_unit_id, test_type, result, tested_at, approved_at, approved_by, measured_data)
 VALUES ('00000000-0000-4000-8000-000000000092', '00000000-0000-4000-8000-000000000091', 'EOL', 'PASS',
- '2025-01-03T12:00Z', '2025-01-03T13:00Z', '00000000-0000-4000-8000-000000000050'),
+ '2025-01-03T12:00Z', '2025-01-03T13:00Z', '00000000-0000-4000-8000-000000000050', '{"customer_return_id":"00000000-0000-4000-8000-000000000099"}'),
  ('00000000-0000-4000-8000-000000000093', '00000000-0000-4000-8000-000000000091', 'EOL', 'FAIL',
- '2025-01-04T12:00Z', NULL, NULL);
+ '2025-01-04T12:00Z', NULL, NULL, NULL);
 \ir ../20261026_customer_return_shipment.sql
 CREATE FUNCTION pg_temp.ship() RETURNS uuid LANGUAGE sql AS $$
   SELECT public.record_customer_return_shipment('00000000-0000-4000-8000-000000000090',
@@ -41,12 +41,25 @@ BEGIN
   PERFORM pg_temp.ship();
   RAISE EXCEPTION 'Older EOL pass overrode a later failure' USING ERRCODE = '22023';
 EXCEPTION WHEN raise_exception THEN
-  IF SQLERRM <> 'The latest same-unit EOL test after repair must be passed and approved' THEN RAISE; END IF;
+  IF SQLERRM <> 'The latest same-unit EOL test after repair must be passed, approved and linked to this return' THEN RAISE; END IF;
 END;
 $$;
 RESET ROLE;
 UPDATE public.production_unit_tests SET tested_at = '2025-01-01T12:00Z'
 WHERE id = '00000000-0000-4000-8000-000000000093';
+SET ROLE authenticated;
+DO $$
+BEGIN
+  PERFORM pg_temp.ship();
+  RAISE EXCEPTION 'A test from another return was accepted' USING ERRCODE = '22023';
+EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM <> 'The latest same-unit EOL test after repair must be passed, approved and linked to this return' THEN RAISE; END IF;
+END;
+$$;
+RESET ROLE;
+UPDATE public.production_unit_tests
+SET measured_data = '{"customer_return_id":"00000000-0000-4000-8000-000000000090"}'
+WHERE id = '00000000-0000-4000-8000-000000000092';
 SET ROLE authenticated;
 SELECT pg_temp.ship();
 SELECT pg_temp.ship();

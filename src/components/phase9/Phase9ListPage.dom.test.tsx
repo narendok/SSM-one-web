@@ -42,7 +42,7 @@ vi.mock("@/integrations/supabase/client", () => ({
             gte: (dateField: string, date: string) => {
               mock.eolScope(field, unit, kindField, kind, dateField, date);
               return { order: () => ({ order: () => ({ order: () => ({ limit: () => ({
-                maybeSingle: async () => ({ data: { id: "approved-test", result: "PASS", tested_at: "2026-09-27T12:00:00Z", approved_at: mock.eolApproved ? "2026-09-27T13:00:00Z" : null, approved_by: mock.eolApproved ? "qa" : null }, error: null }),
+                maybeSingle: async () => ({ data: { id: "approved-test", result: "PASS", tested_at: "2026-09-27T12:00:00Z", approved_at: mock.eolApproved ? "2026-09-27T13:00:00Z" : null, approved_by: mock.eolApproved ? "qa" : null, measured_data: { customer_return_id: "return" } }, error: null }),
               }) }) }) }) };
             },
           }),
