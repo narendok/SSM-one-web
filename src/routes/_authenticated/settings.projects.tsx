@@ -148,6 +148,7 @@ function ProjectDialog({ open, onClose, editing, onSaved }: {
   }, [open, editing]);
 
   async function handleSave() {
+    if (saving) return;
     if (!name.trim()) return toast.error("Name is required");
     setSaving(true);
     const payload = {
@@ -164,18 +165,30 @@ function ProjectDialog({ open, onClose, editing, onSaved }: {
       planned_start_date: plannedStartDate || null,
       target_sop_date: targetSopDate || null,
     };
-    const { error } = editing
-      ? await sb.from("projects").update(payload).eq("id", editing.id)
-      : await sb.from("projects").insert(payload);
-    setSaving(false);
-    if (error) return toast.error(error.message);
-    toast.success(editing ? "Updated" : "Created");
-    onSaved();
-    onClose();
+    try {
+      const write = editing
+        ? sb.from("projects").update(payload).eq("id", editing.id)
+        : sb.from("projects").insert(payload);
+      const { data: saved, error } = await write.select("id").maybeSingle();
+      if (error) throw error;
+      if (!saved?.id || (editing && saved.id !== editing.id)) {
+        onSaved();
+        toast.error("Project save could not be confirmed. Check the project list before retrying.");
+        onClose();
+        return;
+      }
+      toast.success(editing ? "Updated" : "Created");
+      onSaved();
+      onClose();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save the project.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+    <Dialog open={open} onOpenChange={(o) => { if (!o && !saving) onClose(); }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{editing ? "Edit project" : "Add project"}</DialogTitle>
@@ -213,7 +226,7 @@ function ProjectDialog({ open, onClose, editing, onSaved }: {
           <div className="grid grid-cols-2 gap-3"><div><Label>Planned start</Label><Input type="date" value={plannedStartDate} onChange={(e) => setPlannedStartDate(e.target.value)} /></div><div><Label>Target SOP</Label><Input type="date" value={targetSopDate} onChange={(e) => setTargetSopDate(e.target.value)} /></div></div>
         </div>
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="ghost" disabled={saving} onClick={onClose}>Cancel</Button>
           <Button onClick={handleSave} disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
         </DialogFooter>
       </DialogContent>
