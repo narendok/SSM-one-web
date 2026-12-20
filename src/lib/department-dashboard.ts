@@ -5,7 +5,8 @@ import { isTodayTask, sortWorkspaceTasks } from "@/lib/task-workspace";
 
 const sb = supabase as any;
 
-export const departmentDashboardKey = (department: DashboardDepartment | undefined) => ["department_dashboard", department] as const;
+export const departmentDashboardKey = (department: DashboardDepartment | undefined, actorId?: string) =>
+  actorId ? (["department_dashboard", department, actorId] as const) : (["department_dashboard", department] as const);
 
 export type DashboardDepartment = "rnd" | "mechanical" | "procurement" | "production" | "facility" | "operations" | "sales" | "hr" | "finance";
 

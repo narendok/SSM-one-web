@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 const toneClasses = { default: "border-border", attention: "border-amber-500/50", critical: "border-destructive/50" };
 
 export function DepartmentLeadDashboard() {
-  const { role, permissions } = useAuth();
+  const { role, permissions, user } = useAuth();
   const navigate = useNavigate({ from: "/dashboards/" });
   const search = useSearch({ from: "/_authenticated/dashboards/" });
   const availableDepartments = useMemo(() => getPermittedDepartments(role, permissions), [permissions, role]);
@@ -23,7 +23,7 @@ export function DepartmentLeadDashboard() {
   const [selectedDepartment, setSelectedDepartment] = useState<DashboardDepartment>(requestedDepartment ?? availableDepartments[0]?.id ?? "rnd");
   const activeSelection = requestedDepartment && availableDepartments.some((department) => department.id === requestedDepartment) ? requestedDepartment : selectedDepartment;
   const activeDepartment = availableDepartments.find((department) => department.id === activeSelection) ?? availableDepartments[0];
-  const dashboard = useQuery({ queryKey: departmentDashboardKey(activeDepartment?.id), queryFn: () => fetchDepartmentDashboard(activeDepartment?.id ?? "rnd"), enabled: Boolean(activeDepartment) });
+  const dashboard = useQuery({ queryKey: departmentDashboardKey(activeDepartment?.id, user?.id), queryFn: () => fetchDepartmentDashboard(activeDepartment?.id ?? "rnd"), enabled: Boolean(activeDepartment && user?.id) });
 
   if (!availableDepartments.length) return <section className="mx-auto max-w-lg py-20 text-center"><h1 className="text-xl font-semibold">Department access required</h1><p className="mt-2 text-sm text-muted-foreground">Your account does not currently have access to a department workspace.</p></section>;
 

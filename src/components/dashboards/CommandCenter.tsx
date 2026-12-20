@@ -18,8 +18,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { departmentDashboardKey, fetchDepartmentAvailability, fetchDepartmentDashboard, type DashboardDepartment } from "@/lib/department-dashboard";
 
 export function CommandCenter() {
-  const { role, permissions } = useAuth();
-  const tasks = useQuery({ queryKey: ["command-center-tasks"], queryFn: () => fetchTasks() });
+  const { role, permissions, user } = useAuth();
+  const tasks = useQuery({ queryKey: ["command-center-tasks", user?.id], queryFn: () => fetchTasks(), enabled: Boolean(user?.id) });
   const departments = useQuery({ queryKey: ["active-departments"], queryFn: fetchCanonicalDepartments });
   const isAdmin = role === "admin";
   const availableDepartments = departments.data ?? [];
@@ -41,8 +41,8 @@ export function CommandCenter() {
   const workspaceLabel = selectedDepartment?.name ?? "All departments";
   const workspace = workspaceForDepartment(selectedDepartment);
   const workspaceKind = workspace?.id as DashboardDepartment | undefined;
-  const dashboard = useQuery({ queryKey: departmentDashboardKey(workspaceKind), queryFn: () => fetchDepartmentDashboard(workspaceKind!), enabled: Boolean(workspaceKind) });
-  const availability = useQuery({ queryKey: ["workspace-availability", selectedDepartmentId], queryFn: () => fetchDepartmentAvailability(selectedDepartmentId!), enabled: Boolean(selectedDepartmentId) });
+  const dashboard = useQuery({ queryKey: departmentDashboardKey(workspaceKind, user?.id), queryFn: () => fetchDepartmentDashboard(workspaceKind!), enabled: Boolean(workspaceKind && user?.id) });
+  const availability = useQuery({ queryKey: ["workspace-availability", selectedDepartmentId, user?.id], queryFn: () => fetchDepartmentAvailability(selectedDepartmentId!), enabled: Boolean(selectedDepartmentId && user?.id) });
   const conciseChecklist = groupedTasks.today.slice(0, 5);
   const quickView = {
     today: groupedTasks.today.length,
