@@ -39,7 +39,7 @@ export function ProcurementReviewQueue({ rows = [], review, readOnly = false, on
   const [decisionNote, setDecisionNote] = useState("");
   const analyze = useServerFn(analyzeProjectBomProcurementReview);
   const analysis = useMutation({
-    mutationFn: (data: Parameters<typeof analyze>[0]["data"]) => analyze({ data }),
+    mutationFn: (data: NonNullable<Parameters<typeof analyze>[0]>["data"]) => analyze({ data }),
     onSuccess: async (_, data) => {
       await onUpdated?.();
       setDrafts((current) => {
@@ -54,7 +54,7 @@ export function ProcurementReviewQueue({ rows = [], review, readOnly = false, on
   const retryAnalysis = analysis.isError ? analysis.variables : undefined;
   const decide = useServerFn(decideProjectBomProcurementReview);
   const decision = useMutation({
-    mutationFn: (data: Parameters<typeof decide>[0]["data"]) => decide({ data }),
+    mutationFn: (data: NonNullable<Parameters<typeof decide>[0]>["data"]) => decide({ data }),
     onSuccess: async () => { await onUpdated?.(); },
   });
   const retryDecision = decision.isError ? decision.variables : undefined;

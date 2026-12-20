@@ -300,7 +300,7 @@ function FeasibilityHandoverDialog({
   const read = useServerFn(readSalesHandoverEnquiry);
   const send = useServerFn(submitSalesFeasibilityHandover);
   const [locked, setLocked] = useState(false);
-  const pending = useRef<Parameters<typeof send>[0]["data"] | null>(null);
+  const pending = useRef<NonNullable<Parameters<typeof send>[0]>["data"] | null>(null);
   const source = draftFromSpecificationData(version?.specification_data);
   const enquiryId = opportunity?.enquiry_id;
   const customerId = opportunity?.customer?.id;
@@ -311,7 +311,7 @@ function FeasibilityHandoverDialog({
     retry: false,
   });
   const mutation = useMutation({
-    mutationFn: (data: Parameters<typeof send>[0]["data"]) => send({ data }),
+    mutationFn: (data: NonNullable<Parameters<typeof send>[0]>["data"]) => send({ data }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["sales_overview"] });
       onOpenChange(false);

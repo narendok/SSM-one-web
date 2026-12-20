@@ -194,15 +194,17 @@ export const readProjectBomProcurementReview = createServerFn({ method: "GET" })
     return parseReview(result);
   });
 
-export const analyzeProjectBomProcurementReview = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((data) => z.object({
+const analyzeInputSchema = z.object({
     requestId: uuid,
     requestLineId: uuid,
     expectedAnalysisRevision: z.number().int().nonnegative(),
     analysis: analysisInputSchema,
     requestKey: uuid,
-  }).parse(data))
+  });
+
+export const analyzeProjectBomProcurementReview = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(analyzeInputSchema)
   .handler(async ({ data, context }) => {
     deploymentRequired();
     const { data: result, error } = await (context.supabase as any).rpc("analyze_project_bom_procurement_review", {
@@ -216,9 +218,7 @@ export const analyzeProjectBomProcurementReview = createServerFn({ method: "POST
     return z.array(z.object({ analysis_id: uuid, analysis_revision: z.number().int().positive(), replayed: z.boolean() })).min(1).parse(result)[0];
   });
 
-export const decideProjectBomProcurementReview = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((data) => z.object({
+const decideInputSchema = z.object({
     requestId: uuid,
     expectedBomRevision: z.string().min(1).max(200),
     expectedBomUpdatedAt: z.string().datetime({ offset: true }),
@@ -226,7 +226,11 @@ export const decideProjectBomProcurementReview = createServerFn({ method: "POST"
     decision: z.enum(["ALLOW", "DENY"]),
     decisionNote: z.string().trim().min(1).max(500),
     requestKey: uuid,
-  }).parse(data))
+  });
+
+export const decideProjectBomProcurementReview = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(decideInputSchema)
   .handler(async ({ data, context }) => {
     deploymentRequired();
     const { data: result, error } = await (context.supabase as any).rpc("decide_project_bom_procurement_review", {
