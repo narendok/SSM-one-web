@@ -21,6 +21,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/project-stage-work.functions", () => ({
   readProjectStageWorkAvailability: async () => false,
+  listMyProjectStageReviewIds: async () => [],
   advanceProjectStageWork: vi.fn(),
 }));
 afterEach(() => {

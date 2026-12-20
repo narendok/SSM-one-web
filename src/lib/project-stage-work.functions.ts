@@ -47,3 +47,50 @@ export const advanceProjectStageWork = createServerFn({ method: "POST" })
       throw new Error("The stage change could not be confirmed. Refresh before retrying.");
     return expected;
   });
+
+export const listMyProjectStageReviewIds = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => project.parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: ids, error } = await (context.supabase as any).rpc(
+      "list_my_project_stage_review_ids",
+      { p_project: data.projectId },
+    );
+    if (error?.code === "PGRST202" || error?.code === "42883") return [];
+    if (error) throw new Error("Stage review assignments could not be loaded.");
+    return z.array(uuid).parse(ids);
+  });
+
+export const reviewProjectStageWork = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) =>
+    project
+      .extend({
+        recordId: uuid,
+        decision: z.enum(["COMPLETE", "REQUEST_REWORK"]),
+        expectedUpdatedAt: z.string().datetime({ offset: true }),
+        note: z.string().trim().min(3).max(4000),
+        evidenceId: uuid.nullable(),
+        evidenceVersion: z.number().int().positive().nullable(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: status, error } = await (context.supabase as any).rpc(
+      "review_project_stage_work",
+      {
+        p_project: data.projectId,
+        p_record: data.recordId,
+        p_decision: data.decision,
+        p_expected_updated_at: data.expectedUpdatedAt,
+        p_note: data.note,
+        p_evidence: data.evidenceId,
+        p_evidence_version: data.evidenceVersion,
+      },
+    );
+    if (error?.code === "P0001") throw new Error(error.message);
+    const expected = data.decision === "COMPLETE" ? "COMPLETE" : "IN_PROGRESS";
+    if (error || status !== expected)
+      throw new Error("The review decision could not be confirmed. Refresh the stage.");
+    return expected;
+  });

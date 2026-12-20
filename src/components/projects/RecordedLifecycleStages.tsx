@@ -1,5 +1,9 @@
+import { ProjectStageReviewDecision } from "./ProjectStageReviewDecision";
 import { ProjectStageWorkActions } from "./ProjectStageWorkActions";
-import { readProjectStageWorkAvailability } from "@/lib/project-stage-work.functions";
+import {
+  listMyProjectStageReviewIds,
+  readProjectStageWorkAvailability,
+} from "@/lib/project-stage-work.functions";
 import { useServerFn } from "@tanstack/react-start";
 import { ProjectStageDraft } from "./ProjectStageDraft";
 import { useQuery } from "@tanstack/react-query";
@@ -26,6 +30,13 @@ export function RecordedLifecycleStages({
     refetchOnMount: "always",
     retry: false,
   });
+  const readReviewIds = useServerFn(listMyProjectStageReviewIds);
+  const reviews = useQuery({
+    queryKey: ["my-project-stage-reviews", actorId, projectId],
+    queryFn: () => readReviewIds({ data: { projectId } }),
+    retry: false,
+    refetchOnMount: "always",
+  });
   const stages = useQuery({
     queryKey: ["recorded-lifecycle-stages", actorId, projectId],
     retry: false,
@@ -34,7 +45,7 @@ export function RecordedLifecycleStages({
       const { data, error } = await supabase
         .from("project_process_stage_records")
         .select(
-          "id,status,updated_at,completed_at,lifecycle_template_version,predecessor_record_id,owner_employee_id,reviewer_employee_id,stage:company_process_stages(stage_code,title,sort_order),owner:employees!project_process_stage_records_owner_employee_id_fkey(display_name),reviewer:employees!project_process_stage_records_reviewer_employee_id_fkey(display_name)",
+          "id,status,updated_at,completed_at,lifecycle_template_version,predecessor_record_id,owner_employee_id,reviewer_employee_id,stage:company_process_stages(stage_code,title,sort_order,requires_gated_handover),owner:employees!project_process_stage_records_owner_employee_id_fkey(display_name),reviewer:employees!project_process_stage_records_reviewer_employee_id_fkey(display_name)",
         )
         .eq("project_id", projectId);
       if (error) throw error;
@@ -154,6 +165,22 @@ export function RecordedLifecycleStages({
                       })}
                     </ul>
                   )}
+                  {record.status === "IN_REVIEW" &&
+                    reviews.isFetchedAfterMount &&
+                    !reviews.isError &&
+                    reviews.data?.includes(record.id) && (
+                      <ProjectStageReviewDecision
+                        key={record.updated_at}
+                        actorId={actorId}
+                        projectId={projectId}
+                        recordId={record.id}
+                        updatedAt={record.updated_at}
+                        gated={record.stage?.requires_gated_handover !== false}
+                        onSaved={async () => {
+                          await Promise.all([stages.refetch(), reviews.refetch()]);
+                        }}
+                      />
+                    )}
                   {availability.isFetchedAfterMount &&
                     !availability.isError &&
                     availability.data && (

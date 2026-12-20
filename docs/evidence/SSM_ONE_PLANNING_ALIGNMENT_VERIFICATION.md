@@ -122,3 +122,7 @@ The recorded stage view can request a draft from an active template revision of 
 ### Starting and submitting recorded lifecycle stages
 
 The Lifecycle list offers Start for a pending stage once recorded predecessors finish, and Submit for review for work in progress with an active assigned reviewer and a note. The pending protected action verifies project authority, record freshness, status and prerequisites and saves the transition with its audit record. Disposable PostgreSQL verified predecessor denial, stale submission rejection, start replay and the review transition. Nine focused tests and the build passed. Hosted activation and signed-in acceptance remain pending. Reviewer decisions, evidence-backed completion and gated handover are separate steps.
+
+### Assigned stage review and completion evidence
+
+The assigned active reviewer can request rework or complete a non-gated lifecycle stage using the current revision of an accessible project Drive file. The pending transaction retains the original submission note, records the decision note and evidence revision in the audit, and refuses direct completion of a gated stage. Disposable PostgreSQL confirmed gated denial, stale evidence denial and completion with the pinned file revision. Nine related tests and the local build passed. Governed handover approval and hosted signed-in acceptance remain pending.
