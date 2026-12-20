@@ -587,11 +587,12 @@ export function DriveBrowser({ projectId = null, departmentId = null, initialNod
        )}
 
       <FilePreviewDialog node={preview} onOpenChange={(o) => !o && setPreview(null)} />
-      <RevisionsDialog
+      {revisionsFor && <RevisionsDialog
+        key={revisionsFor.id}
         node={revisionsFor}
         onOpenChange={(o) => !o && setRevisionsFor(null)}
         onChanged={refresh}
-      />
+      />}
       <ShareNodeDialog node={shareFor} onOpenChange={(o) => !o && setShareFor(null)} />
        </>}
     </div>
