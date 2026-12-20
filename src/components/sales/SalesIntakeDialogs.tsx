@@ -96,17 +96,17 @@ export function OpportunityDialog({ open, onOpenChange, customers, contacts, enq
   const [customerId, setCustomerId] = useState(sourceEnquiry?.customer?.id ?? ""); const [contactId, setContactId] = useState(NONE); const [enquiryId, setEnquiryId] = useState(sourceEnquiry?.customer?.id ? sourceEnquiry.id : NONE); const [priority, setPriority] = useState<"low" | "medium" | "high" | "urgent">("medium"); const [ndaRequired, setNdaRequired] = useState(false); const [workstreams, setWorkstreams] = useState<string[]>(["HARDWARE"]); const [isSubmitting, setIsSubmitting] = useState(false); const [knownOpportunity, setKnownOpportunity] = useState<{ id: string; number: string | null } | null>(null); const [completedSave, setCompletedSave] = useState<{ opportunityNumber: string | null; specificationNumber: string; versionNumber: number } | null>(null); const [refreshError, setRefreshError] = useState<string | null>(null); const [isRefreshing, setIsRefreshing] = useState(false); const [recoveryDismissalError, setRecoveryDismissalError] = useState(false); const [wizardOpen, setWizardOpen] = useState(false); const proposalForm = useRef<HTMLFormElement>(null); const [selectedParameters, setSelectedParameters] = useState<GuidedMasterSpecFields["selectedParameters"]>([]); const [moreOptionsOpen, setMoreOptionsOpen] = useState(false); const submitLock = useRef(false);
   const contactsForCustomer = useMemo(() => contacts.filter((contact) => contact.customer_id === customerId), [contacts, customerId]);
 
-  const autoFilledSummary = useRef<HTMLTextAreaElement | null>(null);
+  const autoFilledSummary = useRef<string | null>(sourceEnquiry?.customer?.id ? sourceEnquiry.requirement_summary : null);
 
   function selectSourceEnquiry(id: string) {
     const summary = proposalForm.current?.elements.namedItem("requirementSummary");
     const enquiry = enquiries.find((item) => item.id === id);
     const nextSummary = enquiry?.requirement_summary ?? "";
     if (summary instanceof HTMLTextAreaElement &&
-      (!summary.value.trim() || autoFilledSummary.current === summary)) {
+      (!summary.value.trim() || autoFilledSummary.current === summary.value)) {
       if (nextSummary.length <= summary.maxLength) {
         summary.value = nextSummary;
-        autoFilledSummary.current = nextSummary ? summary : null;
+        autoFilledSummary.current = nextSummary || null;
       }
     }
     setEnquiryId(id);

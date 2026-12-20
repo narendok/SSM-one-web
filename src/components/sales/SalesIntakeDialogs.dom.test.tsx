@@ -286,7 +286,7 @@ it("clears a mismatched enquiry and preserves manual proposal edits on customer 
   ] satisfies Parameters<typeof OpportunityDialog>[0]["enquiries"];
   render(
     <QueryClientProvider client={client}>
-      <OpportunityDialog open onOpenChange={vi.fn()} customers={[customer, other]} contacts={[]} enquiries={enquiries} />
+      <OpportunityDialog open onOpenChange={vi.fn()} customers={[customer, other]} contacts={[]} enquiries={enquiries} sourceEnquiry={enquiries[0]} />
     </QueryClientProvider>,
   );
   const [customerSelect, , enquirySelect] = screen.getAllByRole("combobox");
