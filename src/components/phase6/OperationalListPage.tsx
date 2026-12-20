@@ -269,7 +269,7 @@ function OperationalDialog({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("purchase_orders")
-        .select("id,po_number,vendor_id,currency,expected_delivery_date")
+        .select("id,po_number,vendor_id,currency,expected_delivery_date,notes,approved_at")
         .neq("status", "CANCELLED")
         .order("po_number");
       if (error) throw error;
@@ -342,6 +342,12 @@ function OperationalDialog({
                       <p>
                         Expected delivery: {selectedOrder.expected_delivery_date ?? "Unspecified"}
                       </p>
+                      {selectedOrder.notes?.trim() ? (
+                        <details>
+                          <summary>{selectedOrder.approved_at ? "Approved PO notes and terms" : "PO notes and terms · approval pending"}</summary>
+                          <p className="whitespace-pre-wrap break-words">{selectedOrder.notes}</p>
+                        </details>
+                      ) : <p>No payment terms are recorded in the PO notes.</p>}
                       <p>Enter the payment due date from the applicable terms.</p>
                     </div>
                   )}
