@@ -57,3 +57,21 @@ BEGIN
 END;
 $$;
 SELECT 'Staged expense review passed' AS result;
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000062';
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.get_expense_review('00000000-0000-4000-8000-000000000090')
+    WHERE manager_decision = 'APPROVED' AND finance_decision = 'APPROVED' AND next_stage IS NULL)
+  THEN RAISE EXCEPTION 'Requester cannot see completed decisions or is incorrectly actionable'; END IF;
+END;
+$$;
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000051';
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.get_expense_review('00000000-0000-4000-8000-000000000090'))
+  THEN RAISE EXCEPTION 'Unrelated user can see expense review information'; END IF;
+END;
+$$;
+RESET ROLE;
+SELECT 'Expense review visibility passed' AS result;

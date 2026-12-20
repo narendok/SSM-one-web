@@ -71,4 +71,40 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.record_expense_review(uuid, text, text, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.record_expense_review(uuid, text, text, text) TO authenticated;
+CREATE FUNCTION public.get_expense_review(p_expense uuid)
+RETURNS TABLE(manager_decision text, finance_decision text, next_stage text)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  v_actor uuid := auth.uid();
+  v_expense public.quick_expenses%ROWTYPE;
+  v_is_manager boolean;
+  v_is_finance boolean;
+  v_manager public.expense_review_decisions%ROWTYPE;
+BEGIN
+  IF v_actor IS NULL THEN RETURN; END IF;
+  SELECT * INTO v_expense FROM public.quick_expenses WHERE id = p_expense;
+  IF NOT FOUND THEN RETURN; END IF;
+  SELECT EXISTS (
+    SELECT 1 FROM public.employees requester
+    JOIN public.employees manager ON manager.user_id = requester.reporting_manager_user_id
+    WHERE requester.user_id = v_expense.requester_id AND requester.employment_status = 'ACTIVE'
+      AND manager.user_id = v_actor AND manager.employment_status = 'ACTIVE'
+  ) INTO v_is_manager;
+  v_is_finance := COALESCE(public.has_permission(v_actor, 'finance.edit'), false);
+  IF v_actor <> v_expense.requester_id AND NOT v_is_manager AND NOT v_is_finance THEN RETURN; END IF;
+  SELECT * INTO v_manager FROM public.expense_review_decisions WHERE expense_id = p_expense AND stage = 'MANAGER';
+  manager_decision := v_manager.decision;
+  SELECT decision INTO finance_decision FROM public.expense_review_decisions WHERE expense_id = p_expense AND stage = 'FINANCE';
+  IF v_actor <> v_expense.requester_id AND upper(v_expense.status) = 'SUBMITTED'
+    AND v_expense.finance_reviewed_at IS NULL AND v_expense.finance_reviewed_by IS NULL THEN
+    IF manager_decision IS NULL AND v_is_manager THEN next_stage := 'MANAGER';
+    ELSIF manager_decision = 'APPROVED' AND finance_decision IS NULL
+      AND v_is_finance AND v_manager.actor_user_id <> v_actor THEN next_stage := 'FINANCE';
+    END IF;
+  END IF;
+  RETURN NEXT;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.get_expense_review(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_expense_review(uuid) TO authenticated;
 COMMIT;

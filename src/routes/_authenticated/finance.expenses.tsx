@@ -144,6 +144,7 @@ function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: 
           )}
         </div>
       )}
+      {expenseId && expenses.length === 1 && <ExpenseReview expenseId={expenseId} actorId={actorId} />}
       {!expenseId && <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
           <Label htmlFor="expense-from">Created from</Label>
@@ -439,5 +440,81 @@ function ExpenseDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+type ExpenseReviewStage = "MANAGER" | "FINANCE";
+type ExpenseDecision = "APPROVED" | "REJECTED";
+
+function ExpenseReview({ expenseId, actorId }: { expenseId: string; actorId: string }) {
+  const qc = useQueryClient();
+  const [note, setNote] = useState("");
+  type Review = {
+    manager_decision: ExpenseDecision | null;
+    finance_decision: ExpenseDecision | null;
+    next_stage: ExpenseReviewStage | null;
+  };
+  const client = supabase as unknown as {
+    rpc(name: "get_expense_review", args: { p_expense: string }): PromiseLike<{
+      data: Review[] | null; error: { message: string } | null;
+    }>;
+    rpc(name: "record_expense_review", args: {
+      p_expense: string; p_stage: ExpenseReviewStage; p_decision: ExpenseDecision; p_note: string;
+    }): PromiseLike<{ data: string | null; error: { message: string } | null }>;
+  };
+  const review = useQuery({
+    queryKey: ["expense-review", actorId, expenseId],
+    queryFn: async () => {
+      const { data, error } = await client.rpc("get_expense_review", { p_expense: expenseId });
+      if (error) throw error;
+      return data?.[0] ?? null;
+    },
+  });
+  const decision = useMutation({
+    mutationFn: async (choice: ExpenseDecision) => {
+      const stage = review.data?.next_stage;
+      if (!stage) throw new Error("No expense review is currently assigned to you.");
+      const { data, error } = await client.rpc("record_expense_review", {
+        p_expense: expenseId, p_stage: stage, p_decision: choice, p_note: note.trim(),
+      });
+      if (error || data !== expenseId) throw new Error(error?.message ?? "The expense decision could not be confirmed.");
+    },
+    onSuccess: async () => {
+      setNote("");
+      await Promise.all([
+        review.refetch(),
+        qc.invalidateQueries({ queryKey: ["quick_expenses"] }),
+        qc.invalidateQueries({ queryKey: departmentDashboardKey("finance") }),
+      ]);
+      toast.success("Expense review recorded");
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  if (review.isPending) return <p className="text-sm text-muted-foreground">Checking approval status…</p>;
+  if (review.isError) return <p role="alert" className="text-sm text-destructive">
+    Approval status could not be loaded. <Button variant="link" onClick={() => void review.refetch()}>Retry</Button>
+  </p>;
+  if (!review.data) return null;
+
+  return (
+    <Card className="space-y-3 p-4">
+      <h2 className="font-medium">Expense reviews</h2>
+      <dl className="grid grid-cols-2 gap-1 text-sm">
+        <dt>Manager</dt><dd>{review.data.manager_decision ?? "Pending"}</dd>
+        <dt>Finance</dt><dd>{review.data.finance_decision ?? (review.data.manager_decision === "REJECTED" ? "Not required" : "Pending")}</dd>
+      </dl>
+      {review.data.next_stage && (
+        <>
+          <Label htmlFor="expense-review-note">{review.data.next_stage === "MANAGER" ? "Manager" : "Finance"} decision note</Label>
+          <Textarea id="expense-review-note" maxLength={2000} value={note}
+            onChange={(event) => setNote(event.target.value)} disabled={decision.isPending} />
+          <div className="flex gap-2">
+            <Button variant="outline" disabled={decision.isPending || !note.trim()} onClick={() => decision.mutate("REJECTED")}>Reject</Button>
+            <Button disabled={decision.isPending || !note.trim()} onClick={() => decision.mutate("APPROVED")}>Approve</Button>
+          </div>
+        </>
+      )}
+    </Card>
   );
 }
