@@ -49,7 +49,7 @@ function iconFor(node: DriveNode) {
 
 export function DriveBrowser({ projectId = null, departmentId = null, initialNodeId, restrictedFolderId = null }: { projectId?: string | null; departmentId?: string | null; initialNodeId?: string; restrictedFolderId?: string | null }) {
   const qc = useQueryClient();
-  const { role } = useAuth();
+  const { role, user } = useAuth();
   const fetchBoms = useServerFn(fetchDriveProjectBoms);
   const [workspaceDepartmentId, setWorkspaceDepartmentId] = useState<string | null>(() => readWorkspaceDepartmentId());
   const [folderId, setFolderId] = useState<string | null>(null);
@@ -66,10 +66,10 @@ export function DriveBrowser({ projectId = null, departmentId = null, initialNod
   const [shareFor, setShareFor] = useState<DriveNode | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
 
-  const { data: initialNode } = useQuery({
-    queryKey: ["drive_node", initialNodeId],
+  const { data: initialNode, isError: initialNodeError, isSuccess: initialNodeRead, refetch: retryInitialNode } = useQuery({
+    queryKey: ["drive_node", initialNodeId, user?.id],
     queryFn: async () => {
-      const { data, error } = await (await import("@/integrations/supabase/client")).supabase.from("drive_nodes").select("*").eq("id", initialNodeId ?? "").maybeSingle();
+      const { data, error } = await (await import("@/integrations/supabase/client")).supabase.from("drive_nodes").select("*").eq("id", initialNodeId ?? "").eq("is_trashed", false).maybeSingle();
       if (error) throw error;
       return data as DriveNode | null;
     },
@@ -146,13 +146,17 @@ export function DriveBrowser({ projectId = null, departmentId = null, initialNod
   }, [filter, canBrowseProjectBoms]);
 
   useEffect(() => {
-    if (!initialNode) return;
+    if (!initialNode || initialNode.is_trashed) return;
     if (initialNode.node_type === "FOLDER") {
       setFolderId(initialNode.id);
       setLockedFolderId(initialNode.is_locked ? initialNode.id : null);
     }
     else setPreview(initialNode);
   }, [initialNode, departmentId]);
+
+  useEffect(() => {
+    setPreview((current) => current?.id === initialNodeId ? current : null);
+  }, [initialNodeId]);
 
   useEffect(() => {
     if (!restrictedFolderId || !folderId) return;
@@ -599,6 +603,12 @@ export function DriveBrowser({ projectId = null, departmentId = null, initialNod
          </div>
        )}
 
+      {initialNodeId && (initialNodeError || (initialNodeRead && !initialNode)) && (
+        <div role="alert" className="rounded border p-3 text-sm text-muted-foreground">
+          The linked document or folder could not be opened with your current access.
+          {initialNodeError && <Button variant="link" onClick={() => void retryInitialNode()}>Retry</Button>}
+        </div>
+      )}
       <FilePreviewDialog node={preview} onOpenChange={(o) => !o && setPreview(null)} />
       {revisionsFor && <RevisionsDialog
         key={revisionsFor.id}

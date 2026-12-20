@@ -12,13 +12,10 @@ const searchDepartmentDriveNodes = vi.fn();
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
-    from: () => ({
-      select: () => ({
-        eq: () => ({
-          maybeSingle: () => initialFolder(),
-        }),
-      }),
-    }),
+    from: () => {
+      const query = { select: () => query, eq: () => query, maybeSingle: () => initialFolder() };
+      return query;
+    },
   },
 }));
 
@@ -117,4 +114,11 @@ describe("DriveBrowser project reads", () => {
     await vi.waitFor(() => expect(searchDepartmentDriveNodes).toHaveBeenCalledWith("department-123"));
     expect(await screen.findByText("Across projects uses the existing authorized Drive records for this department. Group and document-type filters use the same folder and file metadata; no files are copied.")).toBeTruthy();
   });
+});
+it("reports an unavailable linked document while keeping the Vault list usable", async () => {
+  renderBrowser(() => {
+    initialFolder.mockResolvedValue({ data: null, error: null });
+    fetchChildren.mockResolvedValue([]);
+  }, "missing-file");
+  expect(await screen.findByText("The linked document or folder could not be opened with your current access.")).toBeTruthy();
 });
