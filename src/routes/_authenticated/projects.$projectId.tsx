@@ -392,7 +392,7 @@ function ProjectDetailPage() {
         </TabsContent>
 
         <TabsContent value="bom-review" className="pt-4">
-          <ProjectBomReview project={project} />
+          <ProjectBomReview key={projectId} project={project} />
         </TabsContent>
 
         <TabsContent value="files" className="pt-4">

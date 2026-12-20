@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ClipboardCheck, Plus, Search, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -27,12 +27,13 @@ function newReviewRow(): ReviewRow {
 }
 
 function formatBomPin(bom: ProjectBomSummary | undefined) {
-  if (!bom) return "No visible saved BOM revision";
+  if (!bom) return "No saved revision selected";
   return `${bom.bom_number} · revision ${bom.revision ?? "TBC"}`;
 }
 
 export function ProjectBomReview({ project }: { project: Project }) {
   const [rows, setRows] = useState<ReviewRow[]>(() => [newReviewRow()]);
+  const [selectedBomId, setSelectedBomId] = useState("");
   const [query, setQuery] = useState("");
   const bomsQuery = useQuery({ queryKey: ["project-bom-review-pins", project.id], queryFn: () => fetchProjectBoms({ data: { projectId: project.id } }) });
   const catalogQuery = useQuery({
@@ -43,17 +44,13 @@ export function ProjectBomReview({ project }: { project: Project }) {
       return (data ?? []) as CatalogPart[];
     },
   });
-  const pinnedBom = bomsQuery.data?.[0];
+  const pinnedBom = bomsQuery.data?.find((bom) => bom.id === selectedBomId);
   const completeRows = reviewableBomRows(rows);
   const filteredCatalog = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     if (!normalized) return catalogQuery.data ?? [];
     return (catalogQuery.data ?? []).filter((part) => [part.part_number, part.name, part.manufacturer].filter(Boolean).some((value) => value!.toLowerCase().includes(normalized)));
   }, [catalogQuery.data, query]);
-
-  useEffect(() => {
-    setRows((current) => current.map((row) => ({ ...row, componentId: row.componentId })));
-  }, [project.id]);
 
   const updateRow = (id: string, patch: Partial<ReviewRow>) => setRows((current) => current.map((row) => row.id === id ? { ...row, ...patch } : row));
   const choosePart = (id: string, part: CatalogPart) => updateRow(id, { kind: "existing", componentId: part.id, mpn: part.part_number, manufacturer: part.manufacturer ?? "", description: part.name });
@@ -71,8 +68,23 @@ export function ProjectBomReview({ project }: { project: Project }) {
       <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
         <div><dt className="text-xs text-muted-foreground">Project</dt><dd className="mt-1 font-medium">{project.code} · {project.name}</dd></div>
         <div><dt className="text-xs text-muted-foreground">Project revision</dt><dd className="mt-1 font-medium">{project.revision ?? "TBC"}</dd></div>
-        <div><dt className="text-xs text-muted-foreground">Current saved BOM</dt><dd className="mt-1 font-medium">{bomsQuery.isLoading ? "Checking visible revisions…" : bomsQuery.isError ? "Unavailable — not assumed" : formatBomPin(pinnedBom)}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">Selected saved BOM</dt><dd className="mt-1 font-medium">{bomsQuery.isLoading ? "Checking visible revisions…" : bomsQuery.isError ? "Unavailable — not assumed" : formatBomPin(pinnedBom)}</dd></div>
       </dl>
+      {bomsQuery.isSuccess && bomsQuery.data.length > 0 && (
+        <label className="mt-3 block text-sm">
+          BOM revision for review
+          <select className="mt-1 block w-full rounded-md border bg-background p-2"
+            value={pinnedBom?.id ?? ""} onChange={(event) => {
+              setSelectedBomId(event.target.value);
+              setRows([newReviewRow()]);
+            }}>
+            <option value="">Select a saved revision</option>
+            {bomsQuery.data.map((bom) => (
+              <option key={bom.id} value={bom.id}>{formatBomPin(bom)}</option>
+            ))}
+          </select>
+        </label>
+      )}
     </Card>
 
     <Card className="border-warning/40 p-4">
