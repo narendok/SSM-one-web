@@ -223,7 +223,7 @@ it("prefills the verified dispatch in a new service complaint", async () => {
       unit: {
         serial_number: "SER-1",
         firmware_reference: "FW-R1",
-        work_order: { work_order_number: "WO-1" },
+        work_order: { work_order_number: "WO-1", product_name: "Tracker", product_variant: "LTE" },
       },
     }],
     error: null,
@@ -263,6 +263,8 @@ it("prefills the verified dispatch in a new service complaint", async () => {
     HTMLElement.prototype.scrollIntoView = scrollIntoView;
   }
   expect(screen.getByText("WO-1")).toBeTruthy();
+  expect(screen.getByText("Tracker")).toBeTruthy();
+  expect(screen.getByText("LTE")).toBeTruthy();
   expect(screen.getByText("FW-R1")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(mock.save).toHaveBeenCalledWith({

@@ -356,7 +356,7 @@ function CreateDialog({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("production_dispatch_units")
-        .select("production_unit_id,unit:production_units!inner(serial_number,firmware_reference,work_order:work_orders(work_order_number))")
+        .select("production_unit_id,unit:production_units!inner(serial_number,firmware_reference,work_order:work_orders(work_order_number,product_name,product_variant))")
         .eq("dispatch_id", selectedDispatch!.id);
       if (error) throw error;
       return data ?? [];
@@ -513,6 +513,10 @@ function CreateDialog({
                       <dd>{selectedUnit.unit.serial_number}</dd>
                       <dt>Work order</dt>
                       <dd>{selectedUnit.unit.work_order?.work_order_number ?? "Unavailable"}</dd>
+                      <dt>Product</dt>
+                      <dd>{selectedUnit.unit.work_order?.product_name ?? "Unavailable"}</dd>
+                      <dt>Build variant</dt>
+                      <dd>{selectedUnit.unit.work_order?.product_variant || "Unavailable"}</dd>
                       <dt>Firmware reference</dt>
                       <dd>{selectedUnit.unit.firmware_reference?.trim() || "Not recorded"}</dd>
                     </dl>
