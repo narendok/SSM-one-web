@@ -49,3 +49,21 @@ it.each(["completed", "pending"])("handles checklist completion from %s without 
     expect(query.eq).toHaveBeenCalledWith("status", "pending");
   }
 });
+
+it("requires an identifiable employee before allowing a self-service checklist update", async () => {
+  const update = vi.fn();
+  const from = vi.fn((table: string) => ({
+    select: () => ({ eq: () => ({ maybeSingle: async () => ({
+      data: table === "employees" ? null
+        : { id: "step", status: "pending", owner_user_id: null, onboarding: null },
+      error: null,
+    }) }) }),
+    update,
+  }));
+  const handler = updateEmployeeOnboardingItem as unknown as (args: unknown) => Promise<unknown>;
+  await expect(handler({
+    data: { itemId: "step", status: "completed" },
+    context: { userId: "employee-user", supabase: { from, rpc: async () => ({ data: false, error: null }) } },
+  })).rejects.toThrow("You do not have permission");
+  expect(update).not.toHaveBeenCalled();
+});
