@@ -87,6 +87,10 @@ describe("connected lifecycle responsibility defaults", () => {
       state: "PINNED_CURRENT",
       message: expect.stringContaining("does not confirm approval"),
     });
+    expect(requirementRevisionRelation(2, 1)).toMatchObject({
+      state: "REVISION_MISMATCH",
+      message: expect.stringContaining("Review the source links"),
+    });
     expect(requirementRevisionRelation(1, null)).toMatchObject({
       state: "REQUIREMENT_UNAVAILABLE",
     });

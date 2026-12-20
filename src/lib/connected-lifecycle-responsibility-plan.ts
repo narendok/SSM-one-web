@@ -38,7 +38,7 @@ export type LifecycleStageReadiness = {
 };
 
 export type RequirementRevisionRelation = {
-  state: "PINNED_CURRENT" | "NEWER_REQUIREMENT_REVISION" | "REQUIREMENT_UNAVAILABLE";
+  state: "PINNED_CURRENT" | "NEWER_REQUIREMENT_REVISION" | "REVISION_MISMATCH" | "REQUIREMENT_UNAVAILABLE";
   message: string;
 };
 
@@ -236,6 +236,13 @@ export function requirementRevisionRelation(
     return {
       state: "NEWER_REQUIREMENT_REVISION",
       message: `Requirement revision ${currentRequirementRevision} is newer than this pinned baseline revision ${pinnedBaselineRevision}. Review the controlled change context; no acceptance is implied.`,
+    };
+  }
+
+  if (currentRequirementRevision < pinnedBaselineRevision) {
+    return {
+      state: "REVISION_MISMATCH",
+      message: `Pinned baseline revision ${pinnedBaselineRevision} is newer than the current requirement revision ${currentRequirementRevision}. Review the source links before relying on this comparison.`,
     };
   }
 

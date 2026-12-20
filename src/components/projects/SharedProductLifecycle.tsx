@@ -873,7 +873,7 @@ export function SharedProductLifecycle({
         ) : lifecycleContextError ? (
           <div role="alert" className="mt-4 flex flex-wrap items-center gap-2 text-sm text-destructive">
             <span>Stage planning context could not be loaded{lifecycleContextError instanceof Error ? `: ${lifecycleContextError.message}` : "."}</span>
-            <Button size="sm" variant="outline" onClick={() => { void baseline.refetch(); void stages.refetch(); }}>
+            <Button size="sm" variant="outline" onClick={() => { if (project.requirement_baseline_id) void baseline.refetch(); void stages.refetch(); }}>
               <RefreshCw className="size-3.5" /> Retry
             </Button>
           </div>
@@ -895,7 +895,7 @@ export function SharedProductLifecycle({
                     {baseline.data.requirement ? `${baseline.data.requirement.requirement_number} · current requirement revision ${baseline.data.requirement.current_revision}` : "Requirement record is not accessible."} · recorded status: {baseline.data.status}
                   </p>
                   {revisionRelation && (
-                    <p className={revisionRelation.state === "NEWER_REQUIREMENT_REVISION" ? "mt-3 text-xs text-destructive" : "mt-3 text-xs text-muted-foreground"}>
+                    <p className={["NEWER_REQUIREMENT_REVISION", "REVISION_MISMATCH"].includes(revisionRelation.state) ? "mt-3 text-xs text-destructive" : "mt-3 text-xs text-muted-foreground"}>
                       {revisionRelation.message}
                     </p>
                   )}
