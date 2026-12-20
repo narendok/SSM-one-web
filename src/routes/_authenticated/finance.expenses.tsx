@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -29,6 +30,9 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 export const Route = createFileRoute("/_authenticated/finance/expenses")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    expense: z.string().uuid().optional().catch(undefined).parse(search.expense),
+  }),
   component: ExpensesPage,
 });
 
@@ -36,10 +40,12 @@ const expensePageSize = 50;
 
 function ExpensesPage() {
   const { user } = useAuth();
-  return user ? <ExpenseRegister key={user.id} actorId={user.id} /> : null;
+  const { expense } = Route.useSearch();
+  return user ? <ExpenseRegister key={`${user.id}:${expense ?? "all"}`} actorId={user.id} expenseId={expense} /> : null;
 }
 
-function ExpenseRegister({ actorId }: { actorId: string }) {
+function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: string }) {
+  const navigate = Route.useNavigate();
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
   const [from, setFrom] = useState("");
@@ -49,7 +55,7 @@ function ExpenseRegister({ actorId }: { actorId: string }) {
   const invalidRange = Boolean(from && through && from > through);
   const qc = useQueryClient();
   const { data, isPending, isError, refetch } = useQuery({
-    queryKey: ["quick_expenses", actorId, from, through, classification, status, page],
+    queryKey: ["quick_expenses", actorId, expenseId ?? "all", from, through, classification, status, page],
     enabled: !invalidRange,
     queryFn: async () => {
       let query = supabase
@@ -61,6 +67,7 @@ function ExpenseRegister({ actorId }: { actorId: string }) {
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
         .range(page * expensePageSize, (page + 1) * expensePageSize - 1);
+      if (expenseId) query = query.eq("id", expenseId);
       if (from) query = query.gte("created_at", new Date(`${from}T00:00:00`).toISOString());
       if (through) {
         const nextDay = new Date(`${through}T00:00:00`);
@@ -98,7 +105,12 @@ function ExpenseRegister({ actorId }: { actorId: string }) {
           <Plus className="h-4 w-4" /> New expense
         </Button>
       </div>
-      <div className="flex flex-wrap items-end gap-3">
+      {expenseId && (
+        <Button asChild variant="link" className="px-0">
+          <Link to="/finance/expenses" search={{}}>Show all expense requests</Link>
+        </Button>
+      )}
+      {!expenseId && <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
           <Label htmlFor="expense-from">Created from</Label>
           <Input
@@ -166,8 +178,8 @@ function ExpenseRegister({ actorId }: { actorId: string }) {
             Clear filters
           </Button>
         )}
-      </div>
-      {!invalidRange && !isPending && !isError && expenses.length > 0 && (
+      </div>}
+      {!expenseId && !invalidRange && !isPending && !isError && expenses.length > 0 && (
         <Card className="space-y-2 p-4">
           <h2 className="font-medium">Page request amounts</h2>
           <p className="text-sm text-muted-foreground">
@@ -221,7 +233,7 @@ function ExpenseRegister({ actorId }: { actorId: string }) {
             ) : expenses.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
-                  {from || through || classification || status
+                  {expenseId ? "This expense request is unavailable." : from || through || classification || status
                     ? "No expense requests match these filters."
                     : "No expense requests yet"}
                 </TableCell>
@@ -229,7 +241,13 @@ function ExpenseRegister({ actorId }: { actorId: string }) {
             ) : (
               expenses.map((expense) => (
                 <TableRow key={expense.id}>
-                  <TableCell className="font-medium">{expense.expense_number}</TableCell>
+                  <TableCell className="font-medium">
+                    {expenseId ? expense.expense_number : (
+                      <Link className="underline underline-offset-2" to="/finance/expenses" search={{ expense: expense.id }}>
+                        {expense.expense_number}
+                      </Link>
+                    )}
+                  </TableCell>
                   <TableCell>{expense.category}</TableCell>
                   <TableCell>{expense.is_rd ? "R&D" : "Operational"}</TableCell>
                   <TableCell>{expense.description}</TableCell>
@@ -279,9 +297,10 @@ function ExpenseRegister({ actorId }: { actorId: string }) {
       <ExpenseDialog
         open={open}
         onOpenChange={setOpen}
-        onCreated={() => {
+        onCreated={(id) => {
           void qc.invalidateQueries({ queryKey: ["quick_expenses"] });
           void qc.invalidateQueries({ queryKey: departmentDashboardKey("finance") });
+          void navigate({ search: { expense: id } });
         }}
       />
     </div>
@@ -294,7 +313,7 @@ function ExpenseDialog({
 }: {
   open: boolean;
   onOpenChange: (value: boolean) => void;
-  onCreated: () => void;
+  onCreated: (id: string) => void;
 }) {
   const [category, setCategory] = useState("");
   const [description, setDescription] = useState("");
@@ -308,7 +327,7 @@ function ExpenseDialog({
       createExpense({ data: { category, description, amount: Number(amount), is_rd: isResearch } }),
     onSuccess: (expense) => {
       toast.success(`Expense ${expense.expense_number} submitted`);
-      onCreated();
+      onCreated(expense.id);
       onOpenChange(false);
       setCategory("");
       setDescription("");
