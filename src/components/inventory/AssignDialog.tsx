@@ -64,16 +64,16 @@ export function AssignDialog({ open, onOpenChange, components, onSaved }: Props)
     },
   });
 
-  const partIds = useMemo(() => lines.map((l) => l.part.id), [lines]);
-  const { data: heldLotsMap = new Map<string, number>() } = useQuery({
-    queryKey: ["assign_held_lots", partIds.sort().join(",")],
-    enabled: partIds.length > 0,
+  const partIds = useMemo(() => [...new Set(lines.map((line) => line.part.id))].sort(), [lines]);
+  const qualityLots = useQuery({
+    queryKey: ["assign_held_lots", partIds],
+    enabled: open && partIds.length > 0,
     queryFn: async () => {
       const { data, error } = await (supabase as any)
         .from("inventory_lots")
         .select("component_id, location_id, quality_status, quantity_available")
         .in("component_id", partIds);
-      if (error) return new Map();
+      if (error) throw error;
       const map = new Map<string, number>();
       for (const item of (data ?? [])) {
         if (lotStockBucket(item.quality_status) === "released") continue;
@@ -127,13 +127,14 @@ export function AssignDialog({ open, onOpenChange, components, onSaved }: Props)
   async function handleAssign() {
     if (!assigneeId) return toast.error("Choose an R&D team member");
     if (lines.length === 0) return toast.error("Add at least one component");
+    if (!qualityLots.isSuccess || qualityLots.isFetching) return toast.error("Wait for released stock to be verified");
 
     for (const l of lines) {
       const loc = l.part.locations.find((x) => x.id === l.locationId);
       if (!loc) return toast.error(`Choose a location for ${l.part.name}`);
-      const heldQty = heldLotsMap.get(`${l.part.id}::${l.locationId}`) ?? 0;
+      const heldQty = qualityLots.data.get(`${l.part.id}::${l.locationId}`) ?? 0;
       const releasedQty = Math.max(0, loc.quantity - heldQty);
-      if (l.qty <= 0) return toast.error(`${l.part.name}: quantity must be at least 1`);
+      if (!Number.isFinite(l.qty) || l.qty <= 0) return toast.error(`${l.part.name}: quantity must be at least 1`);
       if (l.qty > releasedQty) {
         return toast.error(
           `${l.part.name}: only ${releasedQty} pcs are released for issue at this location (${heldQty} pcs on QC hold).`
@@ -154,7 +155,11 @@ export function AssignDialog({ open, onOpenChange, components, onSaved }: Props)
       _items: lines.map((line) => ({ component_id: line.part.id, location_id: line.locationId, quantity: line.qty })),
       _idempotency_key: key,
     });
-    if (error) { setSaving(false); return toast.error(error.message); }
+    if (error || !data?.issue_number) {
+      setSaving(false);
+      void qualityLots.refetch();
+      return toast.error(error?.message ?? "Material issue could not be confirmed.");
+    }
 
     toast.success(
       lines.length === 1
@@ -287,7 +292,14 @@ export function AssignDialog({ open, onOpenChange, components, onSaved }: Props)
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={handleAssign} disabled={saving}>{saving ? "Assigning…" : lines.length > 1 ? `Assign ${lines.length} items` : "Assign"}</Button>
+          {lines.length > 0 && qualityLots.isError && (
+            <p role="alert" className="text-sm text-destructive">
+              Released stock could not be verified.
+              <Button variant="link" type="button" onClick={() => void qualityLots.refetch()}>Retry</Button>
+            </p>
+          )}
+          {lines.length > 0 && qualityLots.isFetching && <p className="text-sm text-muted-foreground">Checking released stock…</p>}
+          <Button onClick={handleAssign} disabled={saving || !qualityLots.isSuccess || qualityLots.isFetching}>{saving ? "Assigning…" : lines.length > 1 ? `Assign ${lines.length} items` : "Assign"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
