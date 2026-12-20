@@ -57,3 +57,28 @@ it("sends the displayed BOM and analysis revisions when the reviewer allows sele
     decision: "ALLOW", decisionNote: "Supplier evidence reviewed.", requestKey: expect.any(String),
   } });
 });
+
+it("retries the same line analysis and refreshes the review after saving", async () => {
+  const client = new QueryClient();
+  const onUpdated = vi.fn().mockResolvedValue(undefined);
+  analyze.mockRejectedValueOnce(new Error("Transport unavailable"))
+    .mockResolvedValueOnce({ analysis_revision: 1 });
+  render(
+    <QueryClientProvider client={client}>
+      <ProcurementReviewQueue review={review} onUpdated={onUpdated} />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(screen.getByPlaceholderText("Current source, constraint, or follow-up"), {
+    target: { value: "Awaiting vendor confirmation." },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Record analysis" }));
+  await screen.findByText("Transport unavailable");
+  fireEvent.click(screen.getByRole("button", { name: "Retry same analysis" }));
+  await waitFor(() => expect(onUpdated).toHaveBeenCalledOnce());
+  expect(analyze).toHaveBeenCalledTimes(2);
+  expect(analyze.mock.calls[1]).toEqual(analyze.mock.calls[0]);
+  expect(analyze.mock.calls[0][0].data).toMatchObject({
+    requestId: "request", requestLineId: "line", expectedAnalysisRevision: 0,
+    analysis: { analysisNote: "Awaiting vendor confirmation." },
+  });
+});
