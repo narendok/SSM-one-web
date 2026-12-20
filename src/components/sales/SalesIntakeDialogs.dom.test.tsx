@@ -154,8 +154,8 @@ describe("OpportunityDialog partial-save recovery", () => {
     await waitFor(() => expect(saveSpecification).toHaveBeenCalledTimes(1));
   });
 });
-it("applies only the active wizard draft and preserves manual proposal fields", async () => {
-  renderDialog();
+it("applies only the active wizard draft and preserves fields until the proposal closes", async () => {
+  renderControlledDialog();
   const proposalName = screen.getByPlaceholderText("Possible / proposed project name");
   fireEvent.change(proposalName, { target: { value: "Manual proposal" } });
   const summary = screen.getByPlaceholderText("Controlled summary of the proposed product need.");
@@ -187,4 +187,10 @@ it("applies only the active wizard draft and preserves manual proposal fields", 
   expect(screen.getByText("INT-0012")).toBeTruthy();
   expect(screen.getByText("Example region")).toBeTruthy();
   expect(createOpportunity).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Open proposal" }));
+  expect(screen.queryByText("Selected wizard parameters (1)")).toBeNull();
+  expect(screen.queryByDisplayValue("Manual proposal")).toBeNull();
 });
