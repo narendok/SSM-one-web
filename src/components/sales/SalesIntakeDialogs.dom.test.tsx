@@ -271,3 +271,36 @@ it("retries only the read after an enquiry has been saved", async () => {
   expect(refresh).toHaveBeenCalledTimes(2);
   expect(createEnquiry).toHaveBeenCalledTimes(1);
 });
+it("clears a mismatched enquiry and preserves manual proposal edits on customer changes", () => {
+  const client = new QueryClient();
+  const other = { ...customer, id: "customer-2", customer_code: "CUST-002", legal_name: "Contoso" };
+  const enquiries = [
+    { id: "enquiry-1", enquiry_number: "ENQ-001", customer, requirement_summary: "Northwind pilot" },
+    { id: "enquiry-2", enquiry_number: "ENQ-002", customer: other, requirement_summary: "Contoso pilot" },
+  ] as Parameters<typeof OpportunityDialog>[0]["enquiries"];
+  render(
+    <QueryClientProvider client={client}>
+      <OpportunityDialog open onOpenChange={vi.fn()} customers={[customer, other]} contacts={[]} enquiries={enquiries} />
+    </QueryClientProvider>,
+  );
+  const [customerSelect, , enquirySelect] = screen.getAllByRole("combobox");
+  const summary = screen.getByPlaceholderText("Controlled summary of the proposed product need.") as HTMLTextAreaElement;
+  function choose(select: HTMLElement, name: RegExp) {
+    fireEvent.click(select);
+    fireEvent.click(screen.getByRole("option", { name }));
+  }
+
+  choose(customerSelect, /Northwind/);
+  choose(enquirySelect, /ENQ-001/);
+  expect(summary.value).toBe("Northwind pilot");
+  choose(customerSelect, /Contoso/);
+  expect(enquirySelect.textContent).toContain("No linked enquiry");
+  expect(summary.value).toBe("");
+
+  choose(enquirySelect, /ENQ-002/);
+  expect(summary.value).toBe("Contoso pilot");
+  fireEvent.change(summary, { target: { value: "Manually reviewed requirements" } });
+  choose(customerSelect, /Northwind/);
+  expect(enquirySelect.textContent).toContain("No linked enquiry");
+  expect(summary.value).toBe("Manually reviewed requirements");
+});
