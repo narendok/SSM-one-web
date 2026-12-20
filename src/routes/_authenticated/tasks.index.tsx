@@ -48,7 +48,7 @@ function TasksPage() {
       {user && <MyFeasibilityReviews key={user.id} actorId={user.id} />}
       {user && <MyDirectPilotReviews key={user.id} actorId={user.id} />}
       {user && <MyLifecycleWork key={user.id} actorId={user.id} />}
-      <TaskBoard />
+      <TaskBoard signedInEmail={user?.email_confirmed_at ? user.email : undefined} />
     </div>
   );
 }

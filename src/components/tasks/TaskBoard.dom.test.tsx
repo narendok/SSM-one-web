@@ -28,12 +28,12 @@ const tasks = [{
   project: { id: "project-123", name: "Project One", code: "PROJECT-2026-0005", color: "blue" },
 }];
 
-function renderBoard(initialEntry: string, embedded: boolean, setupFetch: () => void = () => fetchTasks.mockResolvedValue(tasks), departmentId?: string, readOnly = false) {
+function renderBoard(initialEntry: string, embedded: boolean, setupFetch: () => void = () => fetchTasks.mockResolvedValue(tasks), departmentId?: string, readOnly = false, signedInEmail?: string) {
   setupFetch();
   const root = createRootRoute({ component: Outlet });
   const authenticated = createRoute({ getParentRoute: () => root, id: "_authenticated", component: Outlet });
   const tasksLayout = createRoute({ getParentRoute: () => authenticated, path: "tasks", component: Outlet });
-  const globalTasks = createRoute({ getParentRoute: () => tasksLayout, path: "/", validateSearch: (search) => search as { assignee?: string; task?: string }, component: () => <TaskBoard /> });
+  const globalTasks = createRoute({ getParentRoute: () => tasksLayout, path: "/", validateSearch: (search) => search as { assignee?: string; task?: string }, component: () => <TaskBoard signedInEmail={signedInEmail} /> });
   const projectTasks = createRoute({ getParentRoute: () => root, path: "projects/$projectId", component: () => embedded ? <TaskBoard projectId="project-123" compact departmentId={departmentId} readOnly={readOnly} /> : null });
   const router = createRouter({ routeTree: root.addChildren([authenticated.addChildren([tasksLayout.addChildren([globalTasks])]), projectTasks]), history: createMemoryHistory({ initialEntries: [initialEntry] }) });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -156,4 +156,20 @@ it("keeps basic task details readable without mounting task mutation editors", a
   expect(await screen.findByText("Read-only internal task details")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Close task" })).toBeNull();
   expect(screen.queryByRole("button", { name: /Save|Edit|Delete/ })).toBeNull();
+});
+
+it("counts only open tasks assigned to the signed-in account", async () => {
+  const base = tasks[0];
+  const today = new Intl.DateTimeFormat("sv-SE").format(new Date());
+  renderBoard("/tasks", false, () => fetchTasks.mockResolvedValue([
+    { ...base, due_date: today },
+    { ...base, id: "overdue", status: "blocked", due_date: "2000-01-01" },
+    { ...base, id: "closed", status: "done", due_date: today },
+    { ...base, id: "other", assignee_id: "member-2", assignee: { ...base.assignee, id: "member-2", email: "other@example.test" }, due_date: today },
+  ]), undefined, false, "ADA@example.test");
+
+  await screen.findByRole("heading", { name: "My daily task summary" });
+  for (const label of ["Due today", "Overdue", "Blocked"]) {
+    expect(screen.getByText(label, { selector: "dt" }).nextElementSibling?.textContent).toBe("1");
+  }
 });

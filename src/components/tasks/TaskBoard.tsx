@@ -19,7 +19,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { TaskDialog } from "./TaskDialog";
 import { TaskDrawer } from "./TaskDrawer";
 
-export function TaskBoard({ projectId, compact = false, assigneeId, taskId, onTaskChange, departmentId, readOnly = false, initialView = "table" }: { readOnly?: boolean; departmentId?: string; initialView?: "board" | "table"; projectId?: string; compact?: boolean; assigneeId?: string; taskId?: string; onTaskChange?: (taskId: string | undefined) => void }) {
+export function TaskBoard({ projectId, compact = false, assigneeId, taskId, onTaskChange, departmentId, signedInEmail, readOnly = false, initialView = "table" }: { signedInEmail?: string; readOnly?: boolean; departmentId?: string; initialView?: "board" | "table"; projectId?: string; compact?: boolean; assigneeId?: string; taskId?: string; onTaskChange?: (taskId: string | undefined) => void }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const routeSearch = useRouterState({ select: (state) => state.location.search }) as { assignee?: string; task?: string };
@@ -39,6 +39,21 @@ export function TaskBoard({ projectId, compact = false, assigneeId, taskId, onTa
   });
   // Presentation scope only; backend RLS remains authoritative.
   const tasks = useMemo(() => (data ?? []).filter(task => !departmentId || task.department_id === departmentId), [data, departmentId]);
+  const accountEmail = signedInEmail?.trim().toLowerCase();
+  const myOpenTasks = accountEmail
+    ? tasks.filter((task) =>
+        task.assignee_id &&
+        task.assignee?.id === task.assignee_id &&
+        task.assignee.email?.trim().toLowerCase() === accountEmail &&
+        task.status !== "done"
+      )
+    : [];
+  const today = new Intl.DateTimeFormat("sv-SE").format(new Date());
+  const myTaskCounts = [
+    { label: "Due today", count: myOpenTasks.filter((task) => task.due_date === today).length },
+    { label: "Overdue", count: myOpenTasks.filter((task) => task.due_date && task.due_date < today).length },
+    { label: "Blocked", count: myOpenTasks.filter((task) => task.status === "blocked").length },
+  ];
   const hasTaskData = data !== undefined;
   const initialReadFailed = isError && !hasTaskData;
   const readError = error instanceof Error ? error.message : "Read unavailable";
@@ -122,6 +137,23 @@ export function TaskBoard({ projectId, compact = false, assigneeId, taskId, onTa
 
   return (
     <div className="space-y-4">
+      {accountEmail && hasTaskData && (
+        <Card className="space-y-2 p-4">
+          <h2 className="text-sm font-semibold">My daily task summary</h2>
+          {myOpenTasks.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No open tasks match your account email.</p>
+          ) : (
+            <dl className="grid grid-cols-3 gap-3">
+              {myTaskCounts.map(({ label, count }) => (
+                <div key={label}>
+                  <dt className="text-xs text-muted-foreground">{label}</dt>
+                  <dd className="text-lg font-semibold tabular-nums">{count}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </Card>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <Input
           value={search}
