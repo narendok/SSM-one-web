@@ -504,6 +504,8 @@ export function DriveBrowser({ projectId = null, departmentId = null, initialNod
           <BulkMoveDialog key={folderId} sourceId={folderId} actorId={user.id} files={moveFiles}
             onClose={() => setMoveFolder(null)} onMoved={() => {
               void qc.invalidateQueries({ queryKey: ["department_drive_nodes"] });
+              void qc.invalidateQueries({ queryKey: ["drive_node"] });
+              void qc.invalidateQueries({ queryKey: ["drive_crumbs"] });
               refresh();
             }} />
         )}
