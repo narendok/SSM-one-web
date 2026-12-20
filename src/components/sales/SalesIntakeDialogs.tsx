@@ -50,6 +50,19 @@ export function EnquiryDialog({ open, onOpenChange, customers, contacts, employe
     toast.success("Enquiry draft updated. Review the summary before saving.");
   }
 
+  async function reopenSavedEnquiry(id: string) {
+    try {
+      await queryClient.invalidateQueries({ queryKey: ["sales_overview"] }, { throwOnError: true });
+    } catch {
+      toast.error("Enquiry saved, but Sales records could not be refreshed.", {
+        duration: Infinity,
+        action: { label: "Retry refresh", onClick: () => void reopenSavedEnquiry(id) },
+      });
+      return;
+    }
+    onSaved?.(id);
+  }
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (submitLock.current || isSubmitting) return;
     const form = new FormData(event.currentTarget);
@@ -59,9 +72,7 @@ export function EnquiryDialog({ open, onOpenChange, customers, contacts, employe
       const saved = await create({ data: { enquiryNumber: null, customerId: customerId === NONE ? null : customerId, contactId: contactId === NONE ? null : contactId, source, enquiryDate: String(form.get("enquiryDate")), requirementSummary, application: blank(form, "application"), productType: blank(form, "productFamily"), estimatedVolume: blank(form, "estimatedVolume"), expectedTimeline: blank(form, "expectedTimeline"), priority, salesOwnerUserId: null, nextAction: blank(form, "nextAction"), nextActionDate: blank(form, "nextActionDate") } });
       toast.success("Enquiry created");
       onOpenChange(false);
-      await queryClient.invalidateQueries({ queryKey: ["sales_overview"] }, { throwOnError: true })
-        .then(() => onSaved?.(saved.id))
-        .catch(() => toast.error("Enquiry saved, but Sales records could not be refreshed."));
+      await reopenSavedEnquiry(saved.id);
     } catch (cause) { toast.error(cause instanceof Error ? cause.message : "Could not create enquiry."); } finally { submitLock.current = false; setIsSubmitting(false); }
   }
 

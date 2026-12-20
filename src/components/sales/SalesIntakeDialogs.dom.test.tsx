@@ -2,6 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Toaster } from "sonner";
 import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -241,4 +242,28 @@ it("saves the guided New Enquiry as an enquiry only", async () => {
   });
   expect(createOpportunity).not.toHaveBeenCalled();
   expect(saveSpecification).not.toHaveBeenCalled();
+});
+
+it("retries only the read after an enquiry has been saved", async () => {
+  const client = new QueryClient();
+  const refresh = vi.spyOn(client, "invalidateQueries")
+    .mockRejectedValueOnce(new Error("Read unavailable"))
+    .mockResolvedValueOnce(undefined);
+  const onSaved = vi.fn();
+  createEnquiry.mockReset().mockResolvedValue({ id: "saved-enquiry" });
+  render(
+    <QueryClientProvider client={client}>
+      <EnquiryDialog open onOpenChange={vi.fn()} onSaved={onSaved} customers={[]} contacts={[]} employees={[]} />
+      <Toaster />
+    </QueryClientProvider>,
+  );
+  const summary = screen.getByPlaceholderText(/What is being requested/) as HTMLTextAreaElement;
+  fireEvent.change(summary, { target: { value: "24 V input" } });
+  fireEvent.submit(summary.form!);
+  const retry = await screen.findByRole("button", { name: "Retry refresh" });
+  expect(onSaved).not.toHaveBeenCalled();
+  fireEvent.click(retry);
+  await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith("saved-enquiry"));
+  expect(refresh).toHaveBeenCalledTimes(2);
+  expect(createEnquiry).toHaveBeenCalledTimes(1);
 });
