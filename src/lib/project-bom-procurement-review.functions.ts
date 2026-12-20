@@ -166,6 +166,22 @@ export const submitProjectBomProcurementReview = createServerFn({ method: "POST"
     return z.tuple([z.object({ request_id: uuid, replayed: z.boolean() })]).parse(result)[0];
   });
 
+export const listAssignedProjectBomReviews = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    deploymentRequired();
+    const { data, error } = await (context.supabase as any).rpc("list_assigned_project_bom_reviews");
+    if (error) throw new Error(error.message);
+    return z.array(z.object({
+      request_id: uuid,
+      project_id: uuid,
+      bom_number: z.string(),
+      bom_revision: z.string().nullable(),
+      status: z.string(),
+      submitted_at: z.string(),
+    })).parse(data);
+  });
+
 export const readProjectBomProcurementReview = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data) => z.object({ requestId: uuid }).parse(data))
