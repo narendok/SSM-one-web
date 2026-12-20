@@ -1,8 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Archive, ArchiveRestore, ExternalLink } from "lucide-react";
+import { Pencil, Trash2, Archive, ArchiveRestore, ExternalLink } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/hooks/useAuth";
 import type { Project } from "@/lib/projects";
+import { PermissionGate } from "@/components/PermissionGate";
 import { SettingsNav } from "@/components/SettingsNav";
 
 export const Route = createFileRoute("/_authenticated/settings/projects")({
@@ -38,7 +39,6 @@ function ProjectsSettings() {
   });
   const visibleProjects = statusFilter === "all" ? projects : projects.filter((project) => project.status === statusFilter);
   const [editing, setEditing] = useState<Project | null>(null);
-  const [creating, setCreating] = useState(false);
 
   async function toggleArchive(p: Project) {
     const next = p.status === "active" ? "archived" : "active";
@@ -66,11 +66,11 @@ function ProjectsSettings() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-semibold">Projects</h1>
-          <p className="text-sm text-muted-foreground">Tag components to projects and track design revisions.</p>
+          <p className="text-sm text-muted-foreground">Manage existing project records. Customer projects start from an approved Sales opportunity.</p>
         </div>
-        {isAdmin && (
-          <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4 mr-1" /> Add project</Button>
-        )}
+        <PermissionGate permission="sales.view">
+          <Button asChild variant="outline"><Link to="/sales/enquiries">Open Sales enquiries</Link></Button>
+        </PermissionGate>
       </div>
       {!isAdmin && (
         <p className="text-xs text-muted-foreground">Read-only — only admins can edit projects.</p>
@@ -119,8 +119,8 @@ function ProjectsSettings() {
       )}
 
       <ProjectDialog
-        open={isAdmin && Boolean(editing || creating)}
-        onClose={() => { setEditing(null); setCreating(false); }}
+        open={isAdmin && Boolean(editing)}
+        onClose={() => setEditing(null)}
         editing={editing}
         onSaved={() => qc.invalidateQueries({ queryKey: ["projects"] })}
       />
@@ -164,7 +164,7 @@ function ProjectDialog({ open, onClose, editing, onSaved }: {
   }, [open, editing]);
 
   async function handleSave() {
-    if (saving) return;
+    if (saving || !editing) return;
     if (!name.trim()) return toast.error("Name is required");
     setSaving(true);
     const payload = {
@@ -181,9 +181,7 @@ function ProjectDialog({ open, onClose, editing, onSaved }: {
       target_sop_date: targetSopDate || null,
     };
     try {
-      const write = editing
-        ? sb.from("projects").update(payload).eq("id", editing.id)
-        : sb.from("projects").insert(payload);
+      const write = sb.from("projects").update(payload).eq("id", editing.id);
       const { data: saved, error } = await write.select("id").maybeSingle();
       if (error) throw error;
       if (!saved?.id || (editing && saved.id !== editing.id)) {
@@ -192,7 +190,7 @@ function ProjectDialog({ open, onClose, editing, onSaved }: {
         onClose();
         return;
       }
-      toast.success(editing ? "Updated" : "Created");
+      toast.success("Updated");
       onSaved();
       onClose();
     } catch (error) {
@@ -206,7 +204,7 @@ function ProjectDialog({ open, onClose, editing, onSaved }: {
     <Dialog open={open} onOpenChange={(o) => { if (!o && !saving) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{editing ? "Edit project" : "Add project"}</DialogTitle>
+          <DialogTitle>Edit project</DialogTitle>
           <DialogDescription>Used to tag components and PCB tasks.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
