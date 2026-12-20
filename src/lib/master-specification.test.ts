@@ -19,3 +19,10 @@ it("uses the immutable specification and version pair instead of an undeployed c
   expect(summary.current_version).toBe(1);
   expect("current_version_id" in summary).toBe(false);
 });
+
+it("round-trips guided rows with the revision while allowing older payloads", () => {
+  const guidedParameters = [{ id: "INT-0012", value: "Selected region" }];
+  expect(draftFromSpecificationData(draft)?.guidedParameters).toBeUndefined();
+  expect(draftFromSpecificationData({ ...draft, guidedParameters })?.guidedParameters).toEqual(guidedParameters);
+  expect(draftFromSpecificationData({ ...draft, guidedParameters: [{ id: "invalid", value: "x" }] })).toBeNull();
+});

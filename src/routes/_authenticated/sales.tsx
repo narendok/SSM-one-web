@@ -377,6 +377,19 @@ export function ProposalDetail({
                     />
                   </section>
                   <ReadField label="Requirement summary" value={draft.requirementSummary} />
+                  {!!draft.guidedParameters?.length && (
+                    <details className="border p-3">
+                      <summary className="cursor-pointer font-medium">Guided parameters for this revision</summary>
+                      <dl className="mt-2 divide-y text-sm">
+                        {draft.guidedParameters.map(({ id, value }, index) => (
+                          <div key={`${id}-${index}`} className="grid grid-cols-[auto_1fr] gap-3 py-2">
+                            <dt className="font-medium">{id}</dt>
+                            <dd className="whitespace-pre-wrap break-words">{value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </details>
+                  )}
                   <section>
                     <h3 className="font-semibold">More options</h3>
                     <div className="mt-3 grid gap-3 sm:grid-cols-2">
