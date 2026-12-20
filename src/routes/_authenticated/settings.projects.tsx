@@ -137,7 +137,6 @@ function ProjectDialog({ open, onClose, editing, onSaved }: {
   const [status, setStatus] = useState<"active" | "archived">("active");
   const [revision, setRevision] = useState("");
   const [designLink, setDesignLink] = useState("");
-  const [projectType, setProjectType] = useState("CUSTOM_PROJECT");
   const [healthStatus, setHealthStatus] = useState("GREEN");
   const [priority, setPriority] = useState("MEDIUM");
   const [plannedStartDate, setPlannedStartDate] = useState("");
@@ -153,13 +152,12 @@ function ProjectDialog({ open, onClose, editing, onSaved }: {
       setStatus(editing.status);
       setRevision(editing.revision ?? "");
       setDesignLink(editing.design_link ?? "");
-      setProjectType(editing.project_type);
       setHealthStatus(editing.health_status);
       setPriority(editing.priority);
       setPlannedStartDate(editing.planned_start_date ?? "");
       setTargetSopDate(editing.target_sop_date ?? "");
     } else {
-      setName(""); setCode(""); setColor("#3b82f6"); setStatus("active"); setRevision(""); setDesignLink(""); setProjectType("CUSTOM_PROJECT"); setHealthStatus("GREEN"); setPriority("MEDIUM"); setPlannedStartDate(""); setTargetSopDate("");
+      setName(""); setCode(""); setColor("#3b82f6"); setStatus("active"); setRevision(""); setDesignLink(""); setHealthStatus("GREEN"); setPriority("MEDIUM"); setPlannedStartDate(""); setTargetSopDate("");
     }
   }, [open, editing]);
 
@@ -174,7 +172,6 @@ function ProjectDialog({ open, onClose, editing, onSaved }: {
       status,
       revision: revision.trim() || null,
       design_link: designLink.trim() || null,
-      project_type: projectType,
       health_status: healthStatus,
       priority,
       planned_start_date: plannedStartDate || null,
@@ -231,7 +228,7 @@ function ProjectDialog({ open, onClose, editing, onSaved }: {
           </div>
           <div><Label>Design link URL</Label><Input value={designLink} onChange={(e) => setDesignLink(e.target.value)} placeholder="https://…" /></div>
           <div className="grid grid-cols-2 gap-3">
-            <div><Label>Project type</Label><Select value={projectType} onValueChange={setProjectType}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["CUSTOM_PROJECT", "CUSTOMER_PRODUCT_DEVELOPMENT", "INTERNAL_RND", "CUSTOMER_CHANGE_PROJECT", "COST_REDUCTION", "COMPONENT_CHANGE", "FIRMWARE_ONLY", "SOFTWARE_ONLY", "MECHANICAL_ONLY", "VALIDATION_ONLY"].map((value) => <SelectItem key={value} value={value}>{value.replaceAll("_", " ")}</SelectItem>)}</SelectContent></Select></div>
+            {editing && <div><Label>Project type</Label><p className="mt-2 text-sm">{editing.project_type.replaceAll("_", " ")}</p></div>}
             {editing && <div><Label>Project stage</Label><p className="mt-2 text-sm">{editing.project_stage.replaceAll("_", " ")}</p><p className="text-xs text-muted-foreground">Stage changes are managed in the project lifecycle.</p></div>}
             <div><Label>Health</Label><Select value={healthStatus} onValueChange={setHealthStatus}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["GREEN", "AMBER", "RED"].map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>
             <div><Label>Priority</Label><Select value={priority} onValueChange={setPriority}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["LOW", "MEDIUM", "HIGH", "CRITICAL"].map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>
