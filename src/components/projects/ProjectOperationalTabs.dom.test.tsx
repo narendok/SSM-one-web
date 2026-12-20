@@ -116,3 +116,23 @@ describe("ProjectRequirementContext", () => {
     expect(screen.queryByText("No requirement baseline is linked to this project.")).toBeNull();
   });
 });
+it("keeps the project handover pinned after the source requirement changes", async () => {
+  maybeSingle.mockResolvedValueOnce({
+    data: {
+      baseline_number: "BASE-01",
+      revision_number: 1,
+      status: "approved",
+      requirement_snapshot: { source_revision_number: 2, master_specification_version_number: 3 },
+      requirement: { requirement_number: "REQ-01", title: "Tracker", current_revision: 7 },
+    },
+    error: null,
+  }).mockResolvedValueOnce({ data: null, error: null });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <ProjectRequirementContext projectId="project-123" baselineId="baseline-01" />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText("Pinned requirement revision 2 · Master Specification revision 3")).toBeTruthy();
+  expect(screen.queryByText(/current revision 7/)).toBeNull();
+});
