@@ -2,6 +2,7 @@
 -- Use only with a disposable PostgreSQL database.
 \ir sales_signed_baseline_approval_acceptance.sql
 
+ALTER TABLE public.departments ADD COLUMN name text NOT NULL DEFAULT 'Synthetic Engineering';
 ALTER FUNCTION public.has_permission(uuid,text) RENAME TO fixture_has_permission;
 CREATE FUNCTION public.has_permission(actor uuid, permission text)
 RETURNS boolean LANGUAGE sql AS $$
@@ -103,6 +104,9 @@ $$;
 SET ROLE authenticated;
 DO $$
 BEGIN
+  IF EXISTS (SELECT 1 FROM public.list_my_sales_direct_pilot_reviews()) THEN
+    RAISE EXCEPTION 'Sales can read technical assignments';
+  END IF;
   IF public.read_sales_direct_pilot_readiness(current_setting('test.baseline_id')::uuid) THEN
     RAISE EXCEPTION 'Pilot showed as ready before review';
   END IF;
@@ -123,8 +127,25 @@ END;
 $$;
 
 SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000062';
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.list_my_sales_direct_pilot_reviews()
+    WHERE baseline_id = current_setting('test.baseline_id')::uuid AND reviewed_at IS NULL
+  ) THEN RAISE EXCEPTION 'The assigned reviewer cannot read the pending decision'; END IF;
+END;
+$$;
 SELECT public.record_sales_direct_pilot_review(current_setting('test.baseline_id')::uuid,
   '00000000-0000-4000-8000-000000000060', 'TEST-01', 'Reuse verified prior hardware design.');
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.list_my_sales_direct_pilot_reviews()
+    WHERE baseline_id = current_setting('test.baseline_id')::uuid
+      AND reviewed_at IS NOT NULL AND evidence_reference = 'TEST-01'
+  ) THEN RAISE EXCEPTION 'The assigned reviewer cannot read back the saved decision'; END IF;
+END;
+$$;
 SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000050';
 DO $$
 BEGIN

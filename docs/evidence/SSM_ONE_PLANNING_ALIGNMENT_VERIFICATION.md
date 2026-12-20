@@ -76,3 +76,7 @@ The Sales opportunity shows signed requirements pinned to the displayed Master S
 ### Direct Pilot decision and Project Start
 
 The pending package records a Pilot justification and evidence reference from every applicable active technical reviewer assigned to the locked baseline. The Project Start transaction rechecks the source and review assignments and retains the Pilot evidence in the start audit. Sales sees Direct Pilot only when backend readiness is confirmed. Local PostgreSQL passed both start paths, missing evidence denial, and denial when Sales tried to record the technical decision. Five focused application tests and the local build passed. The reviewer entry screen, deployment, and hosted signed-in acceptance remain pending.
+
+### Assigned Direct Pilot reviews in Tasks
+
+Tasks shows open Direct Pilot reviews assigned to the signed-in technical reviewer. The reviewer records the evidence reference and reason for skipping Research/POC and confirms the recommendation for the displayed baseline and department. The protected queue returns only matching assignments on current signed baselines and reads back the saved decision. Disposable PostgreSQL verified assignment readback, no Sales visibility without a reviewer assignment, and the subsequent Pilot start. Six focused tests and the local build passed. The package still requires hosted activation and signed-in acceptance.

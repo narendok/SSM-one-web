@@ -87,6 +87,29 @@ $$;
 REVOKE ALL ON FUNCTION public.sales_direct_pilot_reviewers(public.requirement_baselines)
   FROM PUBLIC, anon, authenticated;
 
+CREATE FUNCTION public.list_my_sales_direct_pilot_reviews()
+RETURNS TABLE (
+  baseline_id uuid, baseline_number text, department_id uuid, department_name text,
+  requirement_title text, evidence_reference text, justification text, reviewed_at timestamptz
+) LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT baseline.id, baseline.baseline_number, reviewer.department_id, department.name,
+    requirement.title, saved.evidence_reference, saved.justification, saved.reviewed_at
+  FROM public.requirement_baselines baseline
+  JOIN public.customer_requirements requirement ON requirement.id = baseline.requirement_id
+    AND requirement.current_revision = baseline.revision_number
+  JOIN LATERAL public.sales_direct_pilot_reviewers(baseline) reviewer
+    ON reviewer.reviewer_id = auth.uid()
+  JOIN public.departments department ON department.id = reviewer.department_id
+  LEFT JOIN public.sales_direct_pilot_reviews saved
+    ON saved.baseline_id = baseline.id AND saved.department_id = reviewer.department_id
+    AND saved.reviewer_id = reviewer.reviewer_id
+  WHERE baseline.status = 'active'
+    AND public.sales_project_start_has_signed_source(baseline, requirement)
+  ORDER BY baseline.approved_at DESC, baseline.id, reviewer.department_id
+$$;
+REVOKE ALL ON FUNCTION public.list_my_sales_direct_pilot_reviews() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.list_my_sales_direct_pilot_reviews() TO authenticated;
+
 CREATE FUNCTION public.record_sales_direct_pilot_review(
   p_baseline uuid, p_department uuid, p_evidence_reference text, p_justification text
 ) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
