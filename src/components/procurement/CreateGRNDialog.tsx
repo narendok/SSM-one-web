@@ -1,3 +1,5 @@
+import { useNavigate } from "@tanstack/react-router";
+import { usePermission } from "@/components/PermissionGate";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -54,6 +56,8 @@ export function CreateGRNDialog({
   poId?: string | null;
 }) {
   const qc = useQueryClient();
+  const navigate = useNavigate();
+  const canInspect = usePermission("quality.view");
   const { data: orders = [], isSuccess: ordersReady, isError: ordersFailed, refetch: reloadOrders } = useQuery({ queryKey: ["purchase_orders"], queryFn: fetchPurchaseOrders });
   const { data: parts = [] } = useQuery({ queryKey: ["procurement_parts"], queryFn: fetchSearchableParts });
   const { data: categories = [] } = useQuery({
@@ -191,6 +195,11 @@ export function CreateGRNDialog({
       toast.success(
         `${res.grn_number} posted. ${res.total_quantity} units are on quality hold pending incoming inspection` +
           (res.total_rejected ? `; ${res.total_rejected} rejected.` : "."),
+        canInspect && res.grn_id ? {
+          action: { label: "View inspections", onClick: () => void navigate({
+            to: "/quality/incoming", search: { grn: res.grn_id },
+          }) },
+        } : undefined,
       );
       qc.invalidateQueries({ queryKey: ["purchase_orders"] });
       qc.invalidateQueries({ queryKey: ["grns"] });
