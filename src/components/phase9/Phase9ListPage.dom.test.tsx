@@ -273,6 +273,29 @@ it("prefills the verified dispatch in a new service complaint", async () => {
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
 });
 
+it("blocks a linked complaint when the completed dispatch is unavailable", async () => {
+  mock.save.mockClear();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Phase9ListPage
+        config={{
+          ...config,
+          table: "customer_complaints",
+          columns: [],
+          inputs: [{ key: "dispatch_id", label: "Dispatch" }],
+        }}
+        dispatchHandoffId="unavailable-dispatch"
+      />
+    </QueryClientProvider>,
+  );
+  expect((await screen.findByRole("alert")).textContent).toContain("This dispatch is unavailable");
+  const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  fireEvent.click(save);
+  expect(mock.save).not.toHaveBeenCalled();
+});
+
 it("looks up an older dispatch by its exact number from Service Desk", async () => {
   mock.dispatchByNumber.mockResolvedValue({ data: [], error: null });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
