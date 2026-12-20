@@ -1,5 +1,5 @@
 import { useServerFn } from "@tanstack/react-start";
-import { submitProjectBomProcurementReview } from "@/lib/project-bom-procurement-review.functions";
+import { readProjectBomProcurementReview, submitProjectBomProcurementReview } from "@/lib/project-bom-procurement-review.functions";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -50,6 +50,7 @@ export function ProjectBomReview({ project }: { project: Project }) {
   });
   const pinnedBom = bomsQuery.data?.find((bom) => bom.id === selectedBomId);
   const completeRows = reviewableBomRows(rows);
+  const readRequest = useServerFn(readProjectBomProcurementReview);
   const submit = useServerFn(submitProjectBomProcurementReview);
   const pendingRequest = useRef<ReturnType<typeof procurementSubmissionAdapter>>(null);
   const submission = useMutation({
@@ -69,6 +70,13 @@ export function ProjectBomReview({ project }: { project: Project }) {
       if (!expectedBomRevision) throw new Error("The selected BOM revision is unavailable.");
       return submit({ data: { ...request, expectedBomRevision } });
     },
+  });
+  const requestId = submission.data?.request_id;
+  const submittedReview = useQuery({
+    queryKey: ["project-bom-submitted-review", project.id, requestId],
+    enabled: Boolean(requestId),
+    retry: false,
+    queryFn: () => readRequest({ data: { requestId: requestId! } }),
   });
   const canSubmit = projectBomReviewContractState.protectedRequestReviewContract &&
     Boolean(pinnedBom?.revision) && completeRows.length === rows.length;
@@ -138,7 +146,15 @@ export function ProjectBomReview({ project }: { project: Project }) {
       <div className="flex gap-3"><ShieldAlert className="mt-0.5 size-5 text-warning" aria-hidden="true" /><div><p className="font-medium">Procurement review contract awaiting activation</p><p className="mt-1 text-sm text-muted-foreground">{projectBomReviewContractState.submitDisabledReason}</p><p className="mt-2 text-xs text-muted-foreground">The planned review records MPN, availability, cost, sourcing, lead time, and alternates. A reviewer can allow a handoff for Hardware selection or deny it; neither action approves a part, releases a BOM, orders material, or changes stock. Unknown values remain TBC.</p></div></div>
     </Card>}
 
-    <ProcurementReviewQueue />
+    <ProcurementReviewQueue key={requestId ?? "pending"} review={submittedReview.data} />
+    {requestId && submittedReview.isPending && <p>Loading the submitted review…</p>}
+    {submittedReview.isError && (
+      <p role="alert">The request was recorded, but the review could not be loaded.{" "}
+        <Button type="button" variant="link" onClick={() => void submittedReview.refetch()}>
+          Retry review read
+        </Button>
+      </p>
+    )}
 
     <Card className="p-4">
       <fieldset disabled={Boolean(pendingRequest.current) || submission.isPending}>
