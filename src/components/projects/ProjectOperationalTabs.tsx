@@ -1,3 +1,4 @@
+import { masterSpecificationDraftSchema } from "@/lib/master-specification";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -136,8 +137,15 @@ export function ProjectRequirementContext({ projectId, baselineId }: { projectId
 
   const snapshot = baselineQuery.data?.requirement_snapshot;
   const pinnedSource = snapshot && typeof snapshot === "object" && !Array.isArray(snapshot)
-    ? snapshot as { source_revision_number?: unknown; master_specification_version_number?: unknown; requirement_number?: unknown; title?: unknown }
+    ? snapshot as { source_revision_number?: unknown; master_specification_version_number?: unknown; requirement_number?: unknown; title?: unknown; requirement_data?: unknown }
     : null;
+  const requirementData = pinnedSource?.requirement_data;
+  const guided = masterSpecificationDraftSchema.shape.guidedParameters.safeParse(
+    requirementData && typeof requirementData === "object" && "guidedParameters" in requirementData
+      ? requirementData.guidedParameters
+      : undefined,
+  );
+  const approvedRows = guided.success ? guided.data ?? [] : [];
   const isLoading = baselineQuery.isLoading || handoverQuery.isLoading;
   const failures = [baselineQuery.error, handoverQuery.error].filter(Boolean);
   const readFailed = failures.length > 0;
@@ -180,6 +188,19 @@ export function ProjectRequirementContext({ projectId, baselineId }: { projectId
                 " · Master Specification revision " + pinnedSource.master_specification_version_number}
             </p>
             <div className="flex flex-wrap gap-2"><Badge variant="outline">{baselineQuery.data.status}</Badge>{baselineQuery.data.approved_at && <Badge variant="secondary">Recorded {baselineQuery.data.approved_at.slice(0, 10)}</Badge>}</div>
+            {approvedRows.length > 0 && (
+              <details>
+                <summary className="cursor-pointer text-sm font-medium">Approved requirement parameters</summary>
+                <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+                  {approvedRows.map(({ id, value }, index) => (
+                    <div key={id + "-" + index} className="contents">
+                      <dt className="font-medium">{id}</dt>
+                      <dd className="whitespace-pre-wrap break-words">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </details>
+            )}
             {typeof pinnedSource?.requirement_number === "string" && typeof pinnedSource.title === "string" ? (
               <p className="text-sm text-muted-foreground">{pinnedSource.requirement_number} · {pinnedSource.title}</p>
             ) : baselineQuery.data.requirement ? (

@@ -122,7 +122,7 @@ it("keeps the project handover pinned after the source requirement changes", asy
       baseline_number: "BASE-01",
       revision_number: 1,
       status: "approved",
-      requirement_snapshot: { source_revision_number: 2, master_specification_version_number: 3, requirement_number: "REQ-01", title: "Approved tracker" },
+      requirement_snapshot: { source_revision_number: 2, master_specification_version_number: 3, requirement_number: "REQ-01", title: "Approved tracker", requirement_data: { guidedParameters: [{ id: "INT-0001", value: "Approved 12 V" }] } },
       requirement: { requirement_number: "REQ-01", title: "Renamed tracker", current_revision: 7 },
     },
     error: null,
@@ -135,5 +135,6 @@ it("keeps the project handover pinned after the source requirement changes", asy
   );
   expect(await screen.findByText("Pinned requirement revision 2 · Master Specification revision 3")).toBeTruthy();
   expect(screen.getByText("REQ-01 · Approved tracker")).toBeTruthy();
+  expect(screen.getByText("Approved 12 V")).toBeTruthy();
   expect(screen.queryByText(/Renamed tracker|current revision 7/)).toBeNull();
 });
