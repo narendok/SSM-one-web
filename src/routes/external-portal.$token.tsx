@@ -47,10 +47,16 @@ function ClientRequirementCard({ access, unavailableReason }: { access: { state:
   const clearDraft = () => { requestKey.current = null; setTitle(""); setCustomerReference(""); setDescription(""); };
   const submitDraft = async () => {
     if (!protectedIntakeAvailability.available || access.state !== "ACTIVE") return;
-    const scope = access.accessScope as { opportunityIds?: unknown; customerIds?: unknown };
-    const opportunityId = Array.isArray(scope.opportunityIds) ? scope.opportunityIds[0] : null;
-    const customerId = Array.isArray(scope.customerIds) ? scope.customerIds[0] : null;
-    if (typeof opportunityId !== "string" || typeof customerId !== "string") return toast.error("No single requirement scope is available for this draft.");
+    const scope = access.accessScope as { opportunityIds?: unknown; customerIds?: unknown } | null;
+    const opportunityIds = scope?.opportunityIds;
+    const customerIds = scope?.customerIds;
+    if (!Array.isArray(opportunityIds) || opportunityIds.length !== 1 ||
+      !Array.isArray(customerIds) || customerIds.length !== 1 ||
+      typeof opportunityIds[0] !== "string" || typeof customerIds[0] !== "string") {
+      return toast.error("This draft needs an unambiguous customer and opportunity scope.");
+    }
+    const [opportunityId] = opportunityIds;
+    const [customerId] = customerIds;
     requestKey.current = clientRequirementRequestKey(requestKey.current);
     try { await submit({ data: { opportunityId, customerId, requestKey: requestKey.current, title, customerReference: customerReference || null, description } }); toast.success("Client requirement submitted"); clearDraft(); }
     catch (error: any) { toast.error(error?.message ?? "Could not submit the requirement."); }
