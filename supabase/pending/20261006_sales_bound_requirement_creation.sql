@@ -722,6 +722,80 @@ REVOKE INSERT, UPDATE, DELETE ON TABLE public.sales_commercial_records FROM auth
 REVOKE INSERT, UPDATE, DELETE ON TABLE public.sales_commercial_records FROM PUBLIC;
 DROP POLICY IF EXISTS "Sales users manage commercial records" ON public.sales_commercial_records;
 
+-- Feasibility response history stays immutable when its reviewer resolves conditions.
+CREATE TABLE public.sales_feasibility_condition_resolutions (
+  review_id uuid PRIMARY KEY REFERENCES public.requirement_feasibility_reviews(id),
+  source_revision_id uuid NOT NULL REFERENCES public.customer_requirement_revisions(id),
+  master_version_id uuid NOT NULL REFERENCES public.master_specification_versions(id),
+  reviewer_id uuid NOT NULL,
+  assumptions text,
+  risks text,
+  resolution text NOT NULL CHECK (char_length(btrim(resolution)) BETWEEN 10 AND 12000),
+  resolved_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.sales_feasibility_condition_resolutions ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.sales_feasibility_condition_resolutions FROM PUBLIC, anon, authenticated;
+
+CREATE FUNCTION public.resolve_sales_feasibility_conditions(
+  p_review uuid, p_source_revision uuid, p_master_version uuid, p_resolution text
+) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  v_review public.requirement_feasibility_reviews%ROWTYPE;
+  v_requirement public.customer_requirements%ROWTYPE;
+  v_saved public.sales_feasibility_condition_resolutions%ROWTYPE;
+BEGIN
+  IF auth.uid() IS NULL OR NOT COALESCE(public.has_permission(auth.uid(), 'engineering.manage'), false) THEN
+    RAISE EXCEPTION 'Engineering review authority is required';
+  END IF;
+  SELECT * INTO v_review FROM public.requirement_feasibility_reviews WHERE id = p_review;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Assigned review is unavailable'; END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('sales-feasibility-requirement-root:' || v_review.requirement_id::text, 0));
+  SELECT * INTO v_requirement FROM public.customer_requirements WHERE id = v_review.requirement_id FOR UPDATE;
+  SELECT * INTO v_review FROM public.requirement_feasibility_reviews WHERE id = p_review FOR UPDATE;
+  IF NOT FOUND OR v_review.reviewer_user_id IS DISTINCT FROM auth.uid()
+    OR v_review.source_revision_id IS DISTINCT FROM p_source_revision
+    OR v_review.master_specification_version_id IS DISTINCT FROM p_master_version
+    OR v_review.source_revision_number IS DISTINCT FROM v_requirement.current_revision
+    OR v_review.status IS DISTINCT FROM 'feasible_with_conditions'
+    OR (NULLIF(btrim(v_review.assumptions), '') IS NULL AND NULLIF(btrim(v_review.risks), '') IS NULL)
+    OR NOT EXISTS (
+      SELECT 1 FROM public.employees employee
+      JOIN public.employee_departments membership ON membership.employee_id = employee.id
+      JOIN public.departments department ON department.id = membership.department_id AND department.is_active
+      WHERE employee.user_id = auth.uid() AND employee.employment_status = 'ACTIVE'
+        AND department.id = v_review.department_id
+    ) THEN RAISE EXCEPTION 'Current assigned review with recorded conditions is required'; END IF;
+  PERFORM 1 FROM public.master_specification_versions version
+  JOIN public.master_specifications specification ON specification.id = version.specification_id
+  WHERE version.id = p_master_version AND specification.current_version = version.version_number
+    AND specification.opportunity_id = v_requirement.opportunity_id
+    AND specification.customer_id = v_requirement.customer_id
+  FOR SHARE OF specification;
+  IF NOT FOUND THEN RAISE EXCEPTION 'The Master Specification revision is no longer current'; END IF;
+
+  INSERT INTO public.sales_feasibility_condition_resolutions (
+    review_id, source_revision_id, master_version_id, reviewer_id, assumptions, risks, resolution
+  ) VALUES (
+    p_review, p_source_revision, p_master_version, auth.uid(), v_review.assumptions, v_review.risks, btrim(p_resolution)
+  ) ON CONFLICT (review_id) DO NOTHING RETURNING * INTO v_saved;
+  IF NOT FOUND THEN
+    SELECT * INTO v_saved FROM public.sales_feasibility_condition_resolutions WHERE review_id = p_review;
+    IF v_saved.reviewer_id = auth.uid() AND v_saved.source_revision_id = p_source_revision
+      AND v_saved.master_version_id = p_master_version AND v_saved.resolution = btrim(p_resolution)
+      AND v_saved.assumptions IS NOT DISTINCT FROM v_review.assumptions
+      AND v_saved.risks IS NOT DISTINCT FROM v_review.risks THEN RETURN true; END IF;
+    RAISE EXCEPTION 'A different resolution already exists for this review';
+  END IF;
+  INSERT INTO public.activity_log (actor_user_id, module_key, entity_type, entity_id, action, summary, after_data)
+  VALUES (auth.uid(), 'engineering', 'requirement_feasibility', p_review, 'conditions_resolved',
+    'Resolved feasibility conditions for the pinned revision.', to_jsonb(v_saved));
+  RETURN true;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.resolve_sales_feasibility_conditions(uuid, uuid, uuid, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.resolve_sales_feasibility_conditions(uuid, uuid, uuid, text) TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.sales_baseline_approval_canonical_payload(p_requirement_id uuid, p_expected_revision_number integer)
 RETURNS jsonb LANGUAGE sql IMMUTABLE SET search_path = public AS $$
   SELECT jsonb_build_object('requirement_id', p_requirement_id, 'expected_revision_number', p_expected_revision_number)
@@ -809,7 +883,14 @@ BEGIN
   IF v_required_department_ids IS NULL OR cardinality(v_required_department_ids) <> jsonb_array_length(v_workstreams) THEN RAISE EXCEPTION 'Master Specification workstreams do not map to verified departments; applicability is TBC'; END IF;
   SELECT count(*) INTO v_review_count FROM public.requirement_feasibility_reviews review WHERE review.source_revision_id = v_revision.id AND review.requirement_id = v_requirement.id AND review.source_revision_number = v_revision.revision_number AND review.master_specification_version_id = v_master_version.id AND review.master_specification_version_number = v_master_version.version_number AND review.applicable_workstreams = v_workstreams AND review.department_id = ANY(v_required_department_ids) AND review.status IN ('feasible', 'feasible_with_conditions');
   IF v_review_count <> cardinality(v_required_department_ids) THEN RAISE EXCEPTION 'Every applicable department requires a pinned terminal feasible review before baseline approval'; END IF;
-  SELECT count(*) INTO v_unresolved_conditions FROM public.requirement_feasibility_reviews review WHERE review.source_revision_id = v_revision.id AND review.department_id = ANY(v_required_department_ids) AND review.status = 'feasible_with_conditions' AND (NULLIF(btrim(coalesce(review.assumptions, '')), '') IS NOT NULL OR NULLIF(btrim(coalesce(review.risks, '')), '') IS NOT NULL);
+  SELECT count(*) INTO v_unresolved_conditions FROM public.requirement_feasibility_reviews review WHERE review.source_revision_id = v_revision.id AND review.department_id = ANY(v_required_department_ids) AND review.status = 'feasible_with_conditions' AND (NULLIF(btrim(coalesce(review.assumptions, '')), '') IS NOT NULL OR NULLIF(btrim(coalesce(review.risks, '')), '') IS NOT NULL)
+    AND NOT EXISTS (
+      SELECT 1 FROM public.sales_feasibility_condition_resolutions resolution
+      WHERE resolution.review_id = review.id AND resolution.source_revision_id = v_revision.id
+        AND resolution.master_version_id = v_master_version.id AND resolution.reviewer_id = review.reviewer_user_id
+        AND resolution.assumptions IS NOT DISTINCT FROM review.assumptions
+        AND resolution.risks IS NOT DISTINCT FROM review.risks
+    );
   IF v_unresolved_conditions > 0 THEN RAISE EXCEPTION 'Pinned feasibility reviews contain unresolved conditions or risks'; END IF;
   -- The preceding requirement lock also serializes the no-row state against a protected
   -- first commercial save. Direct writes are revoked in this same pending group.
@@ -817,7 +898,16 @@ BEGIN
   IF NOT FOUND OR v_commercial.status IS DISTINCT FROM 'customer_authorized' OR v_commercial.customer_authorized_at IS NULL OR NULLIF(btrim(coalesce(v_commercial.authorization_reference, '')), '') IS NULL THEN RAISE EXCEPTION 'Verified customer commercial authorization is required before baseline approval'; END IF;
   INSERT INTO public.requirement_baselines (requirement_id, baseline_number, revision_number, requirement_snapshot, commercial_snapshot, status, approved_by) VALUES (
     v_requirement.id, NULL, v_revision.revision_number,
-    jsonb_build_object('requirement_id', v_requirement.id, 'requirement_number', v_requirement.requirement_number, 'title', v_requirement.title, 'source_revision_id', v_revision.id, 'source_revision_number', v_revision.revision_number, 'requirement_data', v_revision.requirement_data, 'master_specification_version_id', v_master_version.id, 'master_specification_version_number', v_master_version.version_number, 'applicable_workstreams', v_workstreams, 'client_signoff', v_client_signoff, 'feasibility_reviews', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', review.id, 'department_id', review.department_id, 'reviewer_user_id', review.reviewer_user_id, 'status', review.status, 'findings', review.findings, 'assumptions', review.assumptions, 'risks', review.risks, 'reviewed_at', review.reviewed_at, 'source_revision_id', review.source_revision_id, 'master_specification_version_id', review.master_specification_version_id) ORDER BY review.department_id), '[]'::jsonb) FROM public.requirement_feasibility_reviews review WHERE review.source_revision_id = v_revision.id AND review.department_id = ANY(v_required_department_ids))),
+    jsonb_build_object('requirement_id', v_requirement.id, 'requirement_number', v_requirement.requirement_number, 'title', v_requirement.title, 'source_revision_id', v_revision.id, 'source_revision_number', v_revision.revision_number, 'requirement_data', v_revision.requirement_data, 'master_specification_version_id', v_master_version.id, 'master_specification_version_number', v_master_version.version_number, 'applicable_workstreams', v_workstreams, 'client_signoff', v_client_signoff, 'feasibility_resolutions', (
+      SELECT COALESCE(jsonb_agg(to_jsonb(condition_record) ORDER BY condition_record.review_id), '[]'::jsonb)
+      FROM public.sales_feasibility_condition_resolutions condition_record
+      JOIN public.requirement_feasibility_reviews review ON review.id = condition_record.review_id
+      WHERE condition_record.source_revision_id = v_revision.id AND condition_record.master_version_id = v_master_version.id
+        AND review.department_id = ANY(v_required_department_ids)
+        AND review.reviewer_user_id = condition_record.reviewer_id
+        AND review.assumptions IS NOT DISTINCT FROM condition_record.assumptions
+        AND review.risks IS NOT DISTINCT FROM condition_record.risks
+    ), 'feasibility_reviews', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', review.id, 'department_id', review.department_id, 'reviewer_user_id', review.reviewer_user_id, 'status', review.status, 'findings', review.findings, 'assumptions', review.assumptions, 'risks', review.risks, 'reviewed_at', review.reviewed_at, 'source_revision_id', review.source_revision_id, 'master_specification_version_id', review.master_specification_version_id) ORDER BY review.department_id), '[]'::jsonb) FROM public.requirement_feasibility_reviews review WHERE review.source_revision_id = v_revision.id AND review.department_id = ANY(v_required_department_ids))),
     jsonb_build_object('id', v_commercial.id, 'requirement_id', v_commercial.requirement_id, 'quotation_reference', v_commercial.quotation_reference, 'currency', v_commercial.currency, 'quoted_amount', v_commercial.quoted_amount, 'status', v_commercial.status, 'customer_authorized_at', v_commercial.customer_authorized_at, 'authorization_reference', v_commercial.authorization_reference, 'notes', v_commercial.notes), 'active', v_actor_id
   ) RETURNING * INTO v_baseline;
   INSERT INTO public.activity_log (actor_user_id, module_key, entity_type, entity_id, action, summary, after_data) VALUES (v_actor_id, 'sales', 'requirement_baseline', v_baseline.id, 'approved', 'Approved immutable requirement baseline.', jsonb_build_object('requirement_id', v_requirement.id, 'source_revision_id', v_revision.id, 'source_revision_number', v_revision.revision_number, 'master_specification_version_id', v_master_version.id, 'master_specification_version_number', v_master_version.version_number, 'commercial_record_id', v_commercial.id, 'client_signoff', v_client_signoff, 'request_key', p_request_key, 'baseline_number', v_baseline.baseline_number));

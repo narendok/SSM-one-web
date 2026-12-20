@@ -92,3 +92,7 @@ The opportunity's existing feasibility dialog now submits the current saved Mast
 ### Assigned feasibility responses in Tasks
 
 A technical reviewer can open their own current revision-bound Sales review in Tasks and record the verdict, findings, assumptions and risks. The application uses the installed response writer and the exact receipt to confirm the save. The reviewer queue itself is pending SQL. Disposable PostgreSQL verified that a Sales user without the assignment sees no review, an assigned engineering caller sees the pinned review, and the response and audit receipt can be read back after save. Forty-three focused tests passed with two skipped and the local build passed. Hosted activation and signed-in acceptance remain pending.
+
+### Feasibility condition resolution before baseline lock
+
+An assigned technical reviewer can resolve their current conditional verdict in Tasks by recording verification evidence. The response remains unchanged and the separate resolution carries the exact source, original assumptions and risks, reviewer and timestamp. Baseline approval checks that every recorded condition has matching resolution evidence and snapshots it alongside the original review. Disposable PostgreSQL verified blocked approval before resolution, denied an unauthorized caller, replayed the exact resolution, and proceeded through baseline lock and Research/POC start. Forty-nine focused tests passed with two skipped and the local build passed. Hosted SQL activation and signed-in acceptance remain pending.

@@ -118,6 +118,38 @@ BEGIN
   END;
 END;
 $$;
+RESET ROLE;
+UPDATE public.requirement_feasibility_reviews
+SET status = 'feasible_with_conditions', assumptions = 'Verify bench range', risks = 'Thermal limit needs evidence';
+SET ROLE authenticated;
+DO $$
+BEGIN
+  PERFORM public.lock_sales_signed_baseline('00000000-0000-4000-8000-000000000080', 1,
+    '00000000-0000-4000-8000-000000000071', '00000000-0000-4000-8000-000000000090');
+  RAISE EXCEPTION 'Open condition did not block approval' USING ERRCODE = '22023';
+EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM <> 'Pinned feasibility reviews contain unresolved conditions or risks' THEN RAISE; END IF;
+END;
+$$;
+RESET ROLE;
+SELECT id AS condition_review FROM public.requirement_feasibility_reviews \gset
+SET test.condition_review = :'condition_review';
+SET ROLE authenticated;
+DO $$
+BEGIN
+  PERFORM public.resolve_sales_feasibility_conditions(current_setting('test.condition_review')::uuid,
+    '00000000-0000-4000-8000-000000000081', '00000000-0000-4000-8000-000000000071', 'Bench and thermal evidence verified.');
+  RAISE EXCEPTION 'Unassigned caller resolved a review' USING ERRCODE = '22023';
+EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM <> 'Engineering review authority is required' THEN RAISE; END IF;
+END;
+$$;
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000062';
+SELECT public.resolve_sales_feasibility_conditions(current_setting('test.condition_review')::uuid,
+  '00000000-0000-4000-8000-000000000081', '00000000-0000-4000-8000-000000000071', 'Bench and thermal evidence verified.');
+SELECT public.resolve_sales_feasibility_conditions(current_setting('test.condition_review')::uuid,
+  '00000000-0000-4000-8000-000000000081', '00000000-0000-4000-8000-000000000071', 'Bench and thermal evidence verified.');
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000050';
 SELECT public.lock_sales_signed_baseline(
   '00000000-0000-4000-8000-000000000080', 1,
   '00000000-0000-4000-8000-000000000071', '00000000-0000-4000-8000-000000000090') AS baseline_id \gset
@@ -157,6 +189,8 @@ BEGIN
     WHERE baseline.id = current_setting('test.baseline_id')::uuid
       AND baseline.requirement_snapshot #>> '{client_signoff,review_id}' = current_setting('test.expected_review')
       AND audit.after_data->'client_signoff' = baseline.requirement_snapshot->'client_signoff'
+      AND baseline.requirement_snapshot #>> '{feasibility_resolutions,0,resolution}' = 'Bench and thermal evidence verified.'
+      AND baseline.requirement_snapshot #>> '{feasibility_resolutions,0,assumptions}' = 'Verify bench range'
   ) THEN RAISE EXCEPTION 'Sign-off was not retained in the baseline and audit'; END IF;
 END;
 $$;

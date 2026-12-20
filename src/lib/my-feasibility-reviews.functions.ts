@@ -21,6 +21,7 @@ const rows = z.array(
     findings: z.string().nullable(),
     assumptions: z.string().nullable(),
     risks: z.string().nullable(),
+    resolution: z.string().nullable(),
   }),
 );
 
@@ -39,3 +40,32 @@ export const submitMyFeasibilityReview = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => scopedFeasibilityResponseSchema.parse(input))
   .handler(({ data, context }) => recordFeasibilityWithReadback(context.supabase as any, data));
+
+export const resolveMyFeasibilityConditions = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) =>
+    z
+      .object({
+        reviewId: uuid,
+        sourceRevisionId: uuid,
+        masterVersionId: uuid,
+        resolution: z.string().trim().min(10).max(12000),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: saved, error } = await (context.supabase as any).rpc(
+      "resolve_sales_feasibility_conditions",
+      {
+        p_review: data.reviewId,
+        p_source_revision: data.sourceRevisionId,
+        p_master_version: data.masterVersionId,
+        p_resolution: data.resolution,
+      },
+    );
+    if (error || saved !== true)
+      throw new Error(
+        "Could not confirm the resolution. Check the assigned review and current revision.",
+      );
+    return data.resolution;
+  });

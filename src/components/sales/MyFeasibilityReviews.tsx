@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
   listMyFeasibilityReviews,
+  resolveMyFeasibilityConditions,
   submitMyFeasibilityReview,
 } from "@/lib/my-feasibility-reviews.functions";
 import type { ScopedFeasibilityResponse } from "@/lib/feasibility-response-save";
@@ -45,6 +46,21 @@ export function MyFeasibilityReviews({ actorId }: { actorId: string }) {
 
 function ReviewForm({ review, onSaved }: { review: Review; onSaved: () => Promise<void> }) {
   const save = useServerFn(submitMyFeasibilityReview);
+  const resolve = useServerFn(resolveMyFeasibilityConditions);
+  const [note, setNote] = useState("");
+  const resolution = useMutation({
+    mutationFn: () =>
+      resolve({
+        data: {
+          reviewId: review.review_id,
+          sourceRevisionId: review.source_revision_id,
+          masterVersionId: review.master_specification_version_id,
+          resolution: note,
+        },
+      }),
+    onSuccess: onSaved,
+  });
+  const resolved = review.resolution ?? resolution.data;
   const request = useRef<ScopedFeasibilityResponse | null>(null);
   const [verdict, setVerdict] = useState<(typeof verdicts)[number] | "">("");
   const [findings, setFindings] = useState("");
@@ -88,6 +104,41 @@ function ReviewForm({ review, onSaved }: { review: Review; onSaved: () => Promis
               {(open ? risks : review.risks) || "None recorded"}
             </dd>
           </div>
+          {review.status === "feasible_with_conditions" &&
+            (review.assumptions?.trim() || review.risks?.trim()) && (
+              <div className="space-y-2">
+                {resolved ? (
+                  <>
+                    <dt className="font-medium">Resolution</dt>
+                    <dd className="whitespace-pre-wrap">{resolved}</dd>
+                  </>
+                ) : (
+                  <>
+                    <dt className="sr-only">Resolve conditions</dt>
+                    <dd className="space-y-2">
+                      <label className="grid gap-1 text-sm">
+                        Resolution and verification evidence
+                        <Textarea
+                          value={note}
+                          maxLength={12000}
+                          disabled={resolution.isPending}
+                          onChange={(event) => setNote(event.target.value)}
+                        />
+                      </label>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={note.trim().length < 10 || resolution.isPending}
+                        onClick={() => resolution.mutate()}
+                      >
+                        Resolve recorded conditions and risks
+                      </Button>
+                      {resolution.isError && <p role="alert">{resolution.error.message}</p>}
+                    </dd>
+                  </>
+                )}
+              </div>
+            )}
         </dl>
       ) : (
         <form
