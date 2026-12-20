@@ -136,7 +136,7 @@ export function ProjectRequirementContext({ projectId, baselineId }: { projectId
 
   const snapshot = baselineQuery.data?.requirement_snapshot;
   const pinnedSource = snapshot && typeof snapshot === "object" && !Array.isArray(snapshot)
-    ? snapshot as { source_revision_number?: unknown; master_specification_version_number?: unknown }
+    ? snapshot as { source_revision_number?: unknown; master_specification_version_number?: unknown; requirement_number?: unknown; title?: unknown }
     : null;
   const isLoading = baselineQuery.isLoading || handoverQuery.isLoading;
   const failures = [baselineQuery.error, handoverQuery.error].filter(Boolean);
@@ -180,7 +180,15 @@ export function ProjectRequirementContext({ projectId, baselineId }: { projectId
                 " · Master Specification revision " + pinnedSource.master_specification_version_number}
             </p>
             <div className="flex flex-wrap gap-2"><Badge variant="outline">{baselineQuery.data.status}</Badge>{baselineQuery.data.approved_at && <Badge variant="secondary">Recorded {baselineQuery.data.approved_at.slice(0, 10)}</Badge>}</div>
-            {baselineQuery.data.requirement ? <p className="text-sm text-muted-foreground">{baselineQuery.data.requirement.requirement_number} · {baselineQuery.data.requirement.title}</p> : <p className="text-sm text-muted-foreground">No accessible requirement record is linked to this baseline.</p>}
+            {typeof pinnedSource?.requirement_number === "string" && typeof pinnedSource.title === "string" ? (
+              <p className="text-sm text-muted-foreground">{pinnedSource.requirement_number} · {pinnedSource.title}</p>
+            ) : baselineQuery.data.requirement ? (
+              <p className="text-sm text-muted-foreground">
+                Linked requirement {baselineQuery.data.requirement.requirement_number}
+              </p>
+            ) : (
+              <p className="text-sm text-muted-foreground">No accessible requirement record is linked to this baseline.</p>
+            )}
           </div>
           <div className="space-y-2 border-l-2 border-muted pl-3">
             <p className="text-xs font-medium text-muted-foreground">Project handover</p>
