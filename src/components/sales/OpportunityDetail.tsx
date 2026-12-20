@@ -54,6 +54,7 @@ type Props = {
   departments: Array<{ id: string; name: string; code: string | null }>;
   employees: Array<{ user_id: string; display_name: string | null; official_email: string | null }>;
   feasibilityProvenance: FeasibilityProvenanceState;
+  onOpenSourceEnquiry?: () => void;
   onViewSpecification: () => void;
   onOpenChange: (open: boolean) => void;
   allowExample?: boolean;
@@ -503,6 +504,7 @@ export function OpportunityDetail({
   employees,
   feasibilityProvenance,
   onViewSpecification,
+  onOpenSourceEnquiry,
   onOpenChange,
   allowExample = false,
 }: Props) {
@@ -576,6 +578,7 @@ export function OpportunityDetail({
                   <WorkspaceField label="Customer" value={opportunity.customer?.legal_name} />
                   <WorkspaceField label="Status" value={label(opportunity.status)} />
                   <WorkspaceField label="Stage" value={label(opportunity.stage)} />
+                  {onOpenSourceEnquiry && <div><Button type="button" size="sm" variant="outline" onClick={onOpenSourceEnquiry}>Open source enquiry</Button></div>}
                   <WorkspaceField label="Owner" value="Not assigned" />
                   <WorkspaceField label="Next action" value={opportunity.next_action} />
                 </section>

@@ -44,6 +44,7 @@ function EnquiriesPage() {
     opportunity: SalesOpportunity;
     specification: MasterSpecificationSummary;
   } | null>(null);
+  const opportunitySource = sales.data?.enquiries.find((item) => item.id === opportunityDetail?.enquiry_id);
   const selectedSpecification =
     sales.data?.masterSpecifications.find(
       (item) => item.opportunity_id === opportunityDetail?.id,
@@ -130,6 +131,10 @@ function EnquiriesPage() {
             error: "Feasibility source records are unavailable.",
           }
         }
+        onOpenSourceEnquiry={opportunitySource ? () => {
+          setOpportunityDetail(null);
+          setSelectedEnquiryId(opportunitySource.id);
+        } : undefined}
         onViewSpecification={() => {
           if (opportunityDetail && selectedSpecification) {
             setOpportunityDetail(null);
