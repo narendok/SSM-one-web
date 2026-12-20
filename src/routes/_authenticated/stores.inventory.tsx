@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { lotStockBucket } from "@/lib/inventory";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -65,6 +66,7 @@ function StoresInventoryContent() {
               <TableHead>Lot / reel</TableHead>
               <TableHead>Location</TableHead>
               <TableHead>Lot balance</TableHead>
+              <TableHead>Usable quantity</TableHead>
               <TableHead>Quality status</TableHead>
               <TableHead>Receipt</TableHead>
               <TableHead>Lot recorded</TableHead>
@@ -73,7 +75,7 @@ function StoresInventoryContent() {
           <TableBody>
             {isError ? (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
                   Inventory lots could not be loaded.{" "}
                   <Button variant="link" onClick={() => void refetch()}>
                     Retry
@@ -82,19 +84,20 @@ function StoresInventoryContent() {
               </TableRow>
             ) : isLoading ? (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center">
+                <TableCell colSpan={8} className="py-10 text-center">
                   Loading…
                 </TableCell>
               </TableRow>
             ) : lots.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
                   No lot records yet. Receive material through GRN to create traceable stock.
                 </TableCell>
               </TableRow>
             ) : (
               lots.map((lot) => {
                 const receipt = lot.receipt_item?.receipt;
+                const released = lotStockBucket(lot.quality_status) === "released";
                 return (
                 <TableRow key={lot.id}>
                   <TableCell>
@@ -106,9 +109,10 @@ function StoresInventoryContent() {
                   <TableCell>{lot.reel_id ?? lot.lot_number ?? "—"}</TableCell>
                   <TableCell>{lot.location?.label ?? "—"}</TableCell>
                   <TableCell>{lot.quantity_available ?? "—"}</TableCell>
+                  <TableCell>{released ? lot.quantity_available ?? "—" : 0}</TableCell>
                   <TableCell>
                     <Badge
-                      variant={lot.quality_status?.endsWith("HOLD") ? "destructive" : "secondary"}
+                      variant={released ? "secondary" : "destructive"}
                     >
                       {lot.quality_status?.replaceAll("_", " ") ?? "Unknown"}
                     </Badge>
