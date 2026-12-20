@@ -192,7 +192,9 @@ export function Phase9ListPage({
                 <TableRow key={String(record.id)}>
                   {config.columns.map((column) => (
                     <TableCell key={column.key}>
-                      {String(record[column.key] ?? "—").replaceAll("_", " ")}
+                      {column.key === "dispatch_number" || column.key === "shipped_serial"
+                        ? String(record[column.key] ?? "—")
+                        : String(record[column.key] ?? "—").replaceAll("_", " ")}
                     </TableCell>
                   ))}
                   {isReturnRegister && (
