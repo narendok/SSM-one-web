@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Session } from "@supabase/supabase-js";
 import { AuthProvider, useAuth } from "./useAuth";
@@ -54,6 +54,7 @@ it("ignores a previous account's role when its identity read finishes late", asy
 
   await act(async () => mock.authChange?.("SIGNED_IN", { user: { id: "first" } } as Session));
   expect(screen.getByText("first: loading")).toBeTruthy();
+  await waitFor(() => expect(mock.readRole).toHaveBeenCalledWith("first"));
   await act(async () => mock.authChange?.("SIGNED_IN", { user: { id: "second" } } as Session));
   await screen.findByText("second: member");
   await act(async () => resolveFirst({ data: { role: "admin" } }));

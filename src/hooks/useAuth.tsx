@@ -82,17 +82,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setPermissions(demo?.permissions ?? []);
       setLoading(Boolean(next && !demo));
       if (next && !demo) {
-        // Defer Supabase reads until its auth-state callback has returned.
-        void Promise.resolve().then(() => loadIdentity(next.user, version))
-          .catch(() => {
-            if (version === identityVersion.current) {
-              setRole(null);
-              setPermissions([]);
-            }
-          })
-          .finally(() => {
-            if (version === identityVersion.current) setLoading(false);
-          });
+        // Start in a new task so Supabase can release its auth lock first.
+        window.setTimeout(() => {
+          if (version !== identityVersion.current) return;
+          void loadIdentity(next.user, version)
+            .catch(() => {
+              if (version === identityVersion.current) {
+                setRole(null);
+                setPermissions([]);
+              }
+            })
+            .finally(() => {
+              if (version === identityVersion.current) setLoading(false);
+            }, 0);
+      });
       }
     }
 
