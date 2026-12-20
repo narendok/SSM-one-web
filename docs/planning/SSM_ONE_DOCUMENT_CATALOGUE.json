@@ -3,7 +3,7 @@
   "status": "Optimized target/reference, not deployment or a database seed",
   "refined": "2026-10-18",
   "source_sha256": "7e8e008eba28db1b1f207d2d74583c0c0eab3589deae699eee391d05ba755612",
-  "family_count": 38,
+  "family_count": 54,
   "original_source_blocks": 89,
   "mapped_unique_source_blocks": 89,
   "clarification_only_families": [
@@ -693,6 +693,278 @@
           "scope": "Published client project/order/service projection, company/individual isolation, required inputs, immediate eligible milestone feedback and independent support tickets. Scan/manual reference verifies permitted recorded device/document status, not physical authenticity. Keep internal costs/private remarks excluded."
         }
       ]
+    },
+    {
+      "id": "D39",
+      "owner": "Procurement",
+      "family": "Procurement transactions",
+      "format": "Authoritative records; controlled output only where applicable",
+      "create_or_record_when": "When the applicable confirmed master-plan workflow requires it; rules and contracts remain pending acceptance",
+      "source_blocks": [],
+      "delivery_scope": "Updated master-plan scope; not an original annexure block",
+      "status": "Planned, not implementation acceptance",
+      "record_types": [
+        "Purchase requisition",
+        "RFQ",
+        "Supplier quotation comparison",
+        "Purchase order",
+        "PO revision",
+        "Supplier acknowledgement",
+        "ASN / shipment notice"
+      ]
+    },
+    {
+      "id": "D40",
+      "owner": "Procurement / Quality",
+      "family": "Receiving and incoming quality",
+      "format": "Authoritative records; controlled output only where applicable",
+      "create_or_record_when": "When the applicable confirmed master-plan workflow requires it; rules and contracts remain pending acceptance",
+      "source_blocks": [],
+      "delivery_scope": "Updated master-plan scope; not an original annexure block",
+      "status": "Planned, not implementation acceptance",
+      "record_types": [
+        "GRN",
+        "Incoming inspection",
+        "Lot release / hold disposition",
+        "Supplier return"
+      ]
+    },
+    {
+      "id": "D41",
+      "owner": "Procurement / Stores",
+      "family": "Inventory and material movements",
+      "format": "Authoritative records; controlled output only where applicable",
+      "create_or_record_when": "When the applicable confirmed master-plan workflow requires it; rules and contracts remain pending acceptance",
+      "source_blocks": [],
+      "delivery_scope": "Updated master-plan scope; not an original annexure block",
+      "status": "Planned, not implementation acceptance",
+      "record_types": [
+        "Stock ledger",
+        "Material issue",
+        "Material return",
+        "Stock transfer",
+        "Stock adjustment",
+        "Cycle count",
+        "Picking / reservation"
+      ]
+    },
+    {
+      "id": "D42",
+      "owner": "Production",
+      "family": "Production execution and genealogy",
+      "format": "Authoritative records; controlled output only where applicable",
+      "create_or_record_when": "When the applicable confirmed master-plan workflow requires it; rules and contracts remain pending acceptance",
+      "source_blocks": [],
+      "delivery_scope": "Updated master-plan scope; not an original annexure block",
+      "status": "Planned, not implementation acceptance",
+      "record_types": [
+        "Work order",
+        "Production route / traveller",
+        "Build configuration",
+        "Serial / lot genealogy",
+        "Programming result",
+        "Packaging / dispatch record"
+      ]
+    },
+    {
+      "id": "D43",
+      "owner": "Sales / assigned Service",
+      "family": "Delivery installation and customer service",
+      "format": "Authoritative records; controlled output only where applicable",
+      "create_or_record_when": "When the applicable confirmed master-plan workflow requires it; rules and contracts remain pending acceptance",
+      "source_blocks": [],
+      "delivery_scope": "Updated master-plan scope; not an original annexure block",
+      "status": "Planned, not implementation acceptance",
+      "record_types": [
+        "Delivery receipt",
+        "Installation record",
+        "Service ticket",
+        "Service visit MOM / inspection report",
+        "Service closure"
+      ]
+    },
+    {
+      "id": "D44",
+      "owner": "Finance",
+      "family": "Budget planning and allocation",
+      "format": "Authoritative records; controlled output only where applicable",
+      "create_or_record_when": "When the applicable confirmed master-plan workflow requires it; rules and contracts remain pending acceptance",
+      "source_blocks": [],
+      "delivery_scope": "Updated master-plan scope; not an original annexure block",
+      "status": "Planned, not implementation acceptance",
+      "record_types": [
+        "Budget version",
+        "Department / project allocation",
+        "Member spending envelope",
+        "Budget transfer / amendment",
+        "Forecast"
+      ]
+    },
+    {
+      "id": "D45",
+      "owner": "Finance",
+      "family": "Expenses and payment evidence",
+      "format": "Authoritative records; controlled output only where applicable",
+      "create_or_record_when": "When the applicable confirmed master-plan workflow requires it; rules and contracts remain pending acceptance",
+      "source_blocks": [],
+      "delivery_scope": "Updated master-plan scope; not an original annexure block",
+      "status": "Planned, not implementation acceptance",
+      "record_types": [
+        "Expense claim",
+        "Receipt / matching evidence",
+        "Expense decision",
+        "Reimbursement / payment reference",
+        "Credit / reversal"
+      ]
+    },
+    {
+      "id": "D46",
+      "owner": "Facility / authorized asset owners",
+      "family": "Serialized asset register and custody",
+      "format": "Authoritative records; controlled output only where applicable",
+      "create_or_record_when": "When the applicable confirmed master-plan workflow requires it; rules and contracts remain pending acceptance",
+      "source_blocks": [],
+      "delivery_scope": "Updated master-plan scope; not an original annexure block",
+      "status": "Planned, not implementation acceptance",
+      "record_types": [
+        "Asset record",
+        "Custody assignment",
+        "Acceptance / return",
+        "Asset compatibility relation",
+        "Asset condition / disposal history"
+      ]
+    },
+    {
+      "id": "D47",
+      "owner": "HR",
+      "family": "People policy and applicability",
+      "format": "Authoritative records; controlled output only where applicable",
+      "create_or_record_when": "When the applicable confirmed master-plan workflow requires it; rules and contracts remain pending acceptance",
+      "source_blocks": [],
+      "delivery_scope": "Updated master-plan scope; not an original annexure block",
+      "status": "Planned, not implementation acceptance",
+      "record_types": [
+        "Leave policy revision",
+        "Travel policy revision",
+        "Policy applicability",
+        "Policy acknowledgement"
+      ]
+    },
+    {
+      "id": "D48",
+      "owner": "HR",
+      "family": "Leave holidays attendance and travel",
+      "format": "Authoritative records; controlled output only where applicable",
+      "create_or_record_when": "When the applicable confirmed master-plan workflow requires it; rules and contracts remain pending acceptance",
+      "source_blocks": [],
+      "delivery_scope": "Updated master-plan scope; not an original annexure block",
+      "status": "Planned, not implementation acceptance",
+      "record_types": [
+        "Leave request",
+        "Leave balance ledger",
+        "Holiday calendar",
+        "Attendance observation / correction request",
+        "Travel request"
+      ]
+    },
+    {
+      "id": "D49",
+      "owner": "HR / assigned coordinators",
+      "family": "Training assignments and assessments",
+      "format": "Authoritative records; controlled output only where applicable",
+      "create_or_record_when": "When the applicable confirmed master-plan workflow requires it; rules and contracts remain pending acceptance",
+      "source_blocks": [],
+      "delivery_scope": "Updated master-plan scope; not an original annexure block",
+      "status": "Planned, not implementation acceptance",
+      "record_types": [
+        "Training assignment",
+        "Session / attendance evidence",
+        "Assessment",
+        "Effectiveness follow-up",
+        "Training feedback",
+        "Competency / certificate record"
+      ]
+    },
+    {
+      "id": "D50",
+      "owner": "HR / assigned reviewers",
+      "family": "Monthly employee reviews",
+      "format": "Authoritative records; controlled output only where applicable",
+      "create_or_record_when": "When the applicable confirmed master-plan workflow requires it; rules and contracts remain pending acceptance",
+      "source_blocks": [],
+      "delivery_scope": "Updated master-plan scope; not an original annexure block",
+      "status": "Planned, not implementation acceptance",
+      "record_types": [
+        "Self-review",
+        "Reviewer feedback",
+        "Review clarification / resubmission",
+        "Final review decision"
+      ]
+    },
+    {
+      "id": "D51",
+      "owner": "Sales / assigned Service",
+      "family": "Customer feedback and follow-up",
+      "format": "Authoritative records; controlled output only where applicable",
+      "create_or_record_when": "When the applicable confirmed master-plan workflow requires it; rules and contracts remain pending acceptance",
+      "source_blocks": [],
+      "delivery_scope": "Updated master-plan scope; not an original annexure block",
+      "status": "Planned, not implementation acceptance",
+      "record_types": [
+        "Project journey feedback",
+        "Delivery feedback",
+        "Installation / service feedback",
+        "Feedback follow-up"
+      ]
+    },
+    {
+      "id": "D52",
+      "owner": "Authorized editorial owner",
+      "family": "Newsletter controlled drafts",
+      "format": "Authoritative records; controlled output only where applicable",
+      "create_or_record_when": "When the applicable confirmed master-plan workflow requires it; rules and contracts remain pending acceptance",
+      "source_blocks": [],
+      "delivery_scope": "Updated master-plan scope; not an original annexure block",
+      "status": "Planned, not implementation acceptance",
+      "record_types": [
+        "Period newsletter draft",
+        "Source inclusion / revision manifest",
+        "Editorial review / publication decision"
+      ]
+    },
+    {
+      "id": "D53",
+      "owner": "Owning business department",
+      "family": "Shared document intake and conversion",
+      "format": "Authoritative records; controlled output only where applicable",
+      "create_or_record_when": "When the applicable confirmed master-plan workflow requires it; rules and contracts remain pending acceptance",
+      "source_blocks": [],
+      "delivery_scope": "Updated master-plan scope; not an original annexure block",
+      "status": "Planned, not implementation acceptance",
+      "record_types": [
+        "Import source / extraction review",
+        "Column / field mapping",
+        "Correction / reconciliation record",
+        "Controlled target draft linkage"
+      ]
+    },
+    {
+      "id": "D54",
+      "owner": "Authorized workflow / document owners",
+      "family": "Workflow and controlled document governance",
+      "format": "Authoritative records; controlled output only where applicable",
+      "create_or_record_when": "When the applicable confirmed master-plan workflow requires it; rules and contracts remain pending acceptance",
+      "source_blocks": [],
+      "delivery_scope": "Updated master-plan scope; not an original annexure block",
+      "status": "Planned, not implementation acceptance",
+      "record_types": [
+        "Template revision",
+        "Workflow / approval matrix revision",
+        "Document preparation / review receipt",
+        "Client publication / notification receipt",
+        "Project decision log",
+        "Deviation request / disposition"
+      ]
     }
   ],
   "confirmed_master_plan_alignment": {
@@ -789,5 +1061,33 @@
       "Automatic email sending and mailbox draft creation are not selected; MOM copy subject/body is manual-send convenience",
       "UI approval does not install grants, approve business records or deploy features"
     ]
-  }
+  },
+  "historical_baseline": {
+    "annexure_blocks": 89,
+    "families": 38,
+    "note": "Historical source coverage only; not the count of the updated scope"
+  },
+  "counts": {
+    "current_families": 54,
+    "additional_families": 16,
+    "historical_families": 38,
+    "historical_annexure_blocks": 89,
+    "new_explicit_record_types": 80,
+    "specialized_DOCX_templates_explicitly_named_in_master": 12,
+    "note": "Record-type count covers newly itemized families only, not an asserted total across all legacy subtypes. Template variants and output rendition counts are not yet final."
+  },
+  "specialized_templates": [
+    "SOR",
+    "NDA",
+    "Quotation",
+    "Contract review",
+    "PRS",
+    "BOM cost tracker",
+    "DFMEA",
+    "Control plan",
+    "DVP&R",
+    "PDI",
+    "Tax invoice",
+    "Skill matrix"
+  ]
 }

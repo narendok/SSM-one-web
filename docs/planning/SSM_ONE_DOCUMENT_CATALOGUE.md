@@ -2,9 +2,42 @@
 
 Refined: 18 October 2026. **Reference for the web portal; not another implementation plan.**
 
-The original 89 annexure item/note blocks are organized into **38 document/record families**, including the later Customer Register and Master/SOR clarifications. A family is a logical group, not one mandatory file. Unique subtypes and confidential scopes stay separate; no source requirement is discarded.
+**Current expanded catalogue: 54 document/record families.** The historical baseline mapped 89 original annexure blocks into 38 families, including Customer Register and Master/SOR clarifications. The updated master plan adds 16 explicitly itemized families below. A family is a logical group, not one mandatory file. Unique subtypes and confidential scopes stay separate; no source requirement is discarded.
 
 Use [the web master plan](SSM_ONE_WEB_PORTAL_MASTER_PLAN.md) for delivery order. The full source/code mapping is in [the catalogue JSON](SSM_ONE_DOCUMENT_CATALOGUE.json); original wording and aliases remain in [the source inventory](sources/ORIGINAL_DOCUMENT_CATALOGUE_2026-10-03.json).
+
+## Expanded inventory and auditable counts
+
+| Measure | Count / boundary |
+|---|---|
+| Current document / record families | **54** = 38 historical + 16 additional |
+| Original annexure blocks | **89**, historical provenance only |
+| Newly itemized record types | **80**, listed below; not a total of all legacy subtypes |
+| Explicit specialized DOCX templates in master plan §7 | **12** |
+| All template variants / generated output types | **Not finalized**: reference templates and exact format mapping still require inspection |
+
+Do not add these measures together. A template, completed business record and DOCX/PDF/XLSX rendition are different layers. New rows split out previously implicit operational scope; no claim that every row is a new requirement or needs its own file. D01–D38 and their original source mappings remain preserved. New identifiers are catalogue references, not official business numbers.
+
+| ID | Additional family | Owner | Explicit record types |
+|---|---|---|---|
+| D39 | Procurement transactions | Procurement | Purchase requisition; RFQ; Supplier quotation comparison; Purchase order; PO revision; Supplier acknowledgement; ASN / shipment notice |
+| D40 | Receiving and incoming quality | Procurement / Quality | GRN; Incoming inspection; Lot release / hold disposition; Supplier return |
+| D41 | Inventory and material movements | Procurement / Stores | Stock ledger; Material issue; Material return; Stock transfer; Stock adjustment; Cycle count; Picking / reservation |
+| D42 | Production execution and genealogy | Production | Work order; Production route / traveller; Build configuration; Serial / lot genealogy; Programming result; Packaging / dispatch record |
+| D43 | Delivery installation and customer service | Sales / assigned Service | Delivery receipt; Installation record; Service ticket; Service visit MOM / inspection report; Service closure |
+| D44 | Budget planning and allocation | Finance | Budget version; Department / project allocation; Member spending envelope; Budget transfer / amendment; Forecast |
+| D45 | Expenses and payment evidence | Finance | Expense claim; Receipt / matching evidence; Expense decision; Reimbursement / payment reference; Credit / reversal |
+| D46 | Serialized asset register and custody | Facility / authorized asset owners | Asset record; Custody assignment; Acceptance / return; Asset compatibility relation; Asset condition / disposal history |
+| D47 | People policy and applicability | HR | Leave policy revision; Travel policy revision; Policy applicability; Policy acknowledgement |
+| D48 | Leave holidays attendance and travel | HR | Leave request; Leave balance ledger; Holiday calendar; Attendance observation / correction request; Travel request |
+| D49 | Training assignments and assessments | HR / assigned coordinators | Training assignment; Session / attendance evidence; Assessment; Effectiveness follow-up; Training feedback; Competency / certificate record |
+| D50 | Monthly employee reviews | HR / assigned reviewers | Self-review; Reviewer feedback; Review clarification / resubmission; Final review decision |
+| D51 | Customer feedback and follow-up | Sales / assigned Service | Project journey feedback; Delivery feedback; Installation / service feedback; Feedback follow-up |
+| D52 | Newsletter controlled drafts | Authorized editorial owner | Period newsletter draft; Source inclusion / revision manifest; Editorial review / publication decision |
+| D53 | Shared document intake and conversion | Owning business department | Import source / extraction review; Column / field mapping; Correction / reconciliation record; Controlled target draft linkage |
+| D54 | Workflow and controlled document governance | Authorized workflow / document owners | Template revision; Workflow / approval matrix revision; Document preparation / review receipt; Client publication / notification receipt; Project decision log; Deviation request / disposition |
+
+The twelve named specialized templates are: SOR, NDA, Quotation, Contract review, PRS, BOM cost tracker, DFMEA, Control plan, DVP&R, PDI, Tax invoice, Skill matrix. These are not the full future template count. Newsletter, MOM, forms and policy layouts require individual format acceptance. Dashboards, scan lookup, workflow diagrams and reminders are interfaces/events, not automatically documents. Google API integration and automatic email sending remain excluded.
 
 ## Confirmed master-plan alignment — 18 October 2026
 
@@ -154,4 +187,4 @@ Legacy HLPL/SSM codes are source aliases, not instructions to renumber records. 
 
 The web master plan already defines pilot sourcing, release/production/dispatch, change loops, audit and backend handoff. This catalogue does not repeat delivery packs or create another approval checklist. Evidence belongs in `docs/evidence`; technical contracts remain separate. Android builds are governed by their own plan.
 
-Source coverage checked: **89 of 89 unique annexure blocks mapped**. Two added families reflect later human clarification. Original source data and dated backups are retained. No live records, grants, policies, templates or storage paths changed by this optimization.
+Historical source coverage: **89 of 89 original annexure blocks mapped**; this is not the updated requirement count. Two added families reflect later human clarification. Original source data and dated backups are retained. No live records, grants, policies, templates or storage paths changed by this optimization.
