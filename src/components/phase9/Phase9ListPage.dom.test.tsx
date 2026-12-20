@@ -16,6 +16,7 @@ const mock = vi.hoisted(() => ({
   readShipment: vi.fn(),
   eolApproved: false,
   save: vi.fn(),
+  complaintSaved: false,
   dispatchById: vi.fn(),
   dispatchByNumber: vi.fn(),
   shippedUnits: vi.fn(),
@@ -78,6 +79,11 @@ vi.mock("@/integrations/supabase/client", () => ({
           data:
             table === "customer_complaints"
               ? [
+                  ...(mock.complaintSaved ? [{
+                    id: "complaint", complaint_code: "CMP-123", dispatch_id: "dispatch-1",
+                    dispatch: { dispatch_number: "DSP-1" }, production_unit_id: "unit-1",
+                    unit: { serial_number: "SER-1", firmware_reference: "FW-R1" },
+                  }] : []),
                   { id: "recorded", production_unit_id: "unit", unit: { serial_number: "SER-04", firmware_reference: "FW-R2" } },
                   { id: "missing", production_unit_id: "unit-2", unit: { serial_number: "SER-05", firmware_reference: null } },
                   { id: "hidden", production_unit_id: "unit-3", unit: null },
@@ -130,6 +136,7 @@ afterEach(() => {
   mock.serializedReturn = false;
   mock.eolScope.mockClear();
   mock.eolApproved = false;
+  mock.complaintSaved = false;
   mock.ship.mockReset();
   mock.readShipment.mockReset().mockResolvedValue(null);
   mock.decide.mockReset();
@@ -215,8 +222,11 @@ it("records receipt, starts analysis and requires disposition before closing a r
   expect(screen.queryByRole("button", { name: "Update return" })).toBeNull();
 });
 
-it("prefills the verified dispatch in a new service complaint", async () => {
-  mock.save.mockResolvedValue({ id: "complaint" });
+it("registers a complaint from verified dispatch and reads back its reference", async () => {
+  mock.save.mockImplementationOnce(async () => {
+    mock.complaintSaved = true;
+    return { id: "complaint" };
+  });
   mock.shippedUnits.mockResolvedValue({
     data: [{
       production_unit_id: "unit-1",
@@ -236,7 +246,7 @@ it("prefills the verified dispatch in a new service complaint", async () => {
         config={{
           ...config,
           table: "customer_complaints",
-          columns: [],
+          columns: [{ key: "shipped_serial", label: "Shipped serial" }],
           inputs: [
             { key: "dispatch_id", label: "Dispatch (optional)" },
             { key: "production_unit_id", label: "Shipped unit" },
@@ -271,6 +281,8 @@ it("prefills the verified dispatch in a new service complaint", async () => {
     data: { table: "customer_complaints", payload: { dispatch_id: "dispatch-1", production_unit_id: "unit-1" } },
   }));
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  expect(await screen.findByText("Complaint CMP-123 registered.")).toBeTruthy();
+  expect(screen.getByText("SER-1", { selector: "td" })).toBeTruthy();
 });
 
 it("blocks a linked complaint when the completed dispatch is unavailable", async () => {
