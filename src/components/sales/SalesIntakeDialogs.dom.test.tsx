@@ -5,17 +5,18 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { OpportunityDialog } from "./SalesIntakeDialogs";
+import { EnquiryDialog, OpportunityDialog } from "./SalesIntakeDialogs";
 
+const createEnquiry = vi.fn();
 const createOpportunity = vi.fn();
 const saveSpecification = vi.fn();
 const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
 
-vi.mock("@/lib/sales.functions", () => ({ createSalesEnquiry: "createSalesEnquiry", createSalesOpportunity: "createSalesOpportunity" }));
+vi.mock("@/lib/sales.functions", () => ({ createCustomer: "createCustomer", createSalesEnquiry: "createSalesEnquiry", createSalesOpportunity: "createSalesOpportunity" }));
 vi.mock("@/lib/master-specifications.functions", () => ({ saveMasterSpecification: "saveMasterSpecification" }));
 vi.mock("@tanstack/react-start", async () => {
   const actual = await vi.importActual<typeof import("@tanstack/react-start")>("@tanstack/react-start");
-  return { ...actual, useServerFn: (operation: string) => operation === "createSalesOpportunity" ? createOpportunity : saveSpecification };
+  return { ...actual, useServerFn: (operation: string) => operation === "createSalesEnquiry" ? createEnquiry : operation === "createSalesOpportunity" ? createOpportunity : saveSpecification };
 });
 
 const customer = { id: "customer-1", customer_code: "CUST-001", legal_name: "Northwind", display_name: null, customer_type: "prospect", industry: null, primary_email: null, primary_phone: null, account_owner_user_id: null, status: "active", created_at: "2026-10-09T00:00:00Z", updated_at: "2026-10-09T00:00:00Z" };
@@ -206,4 +207,36 @@ it("saves only the active wizard draft and clears it after the proposal closes",
   fireEvent.click(screen.getByRole("button", { name: "Open proposal" }));
   expect(screen.queryByText("Selected wizard parameters (1)")).toBeNull();
   expect(screen.queryByDisplayValue("Manual proposal")).toBeNull();
+});
+
+it("saves the guided New Enquiry as an enquiry only", async () => {
+  const queryClient = new QueryClient();
+  const close = vi.fn();
+  createEnquiry.mockResolvedValue({ id: "enquiry-1" });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <EnquiryDialog open onOpenChange={close} customers={[]} contacts={[]} employees={[]} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "7-Step Guided Wizard" }));
+  const frame = screen.getByTitle("7-Step Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+  fireEvent(window, new MessageEvent("message", {
+    origin: window.location.origin,
+    source: frame.contentWindow,
+    data: {
+      bridgeId: new URL(frame.src).searchParams.get("bridge"),
+      type: "SSM_GUIDED_REQUIREMENT_DRAFT",
+      wizardConfiguration: { voltageSystem: "24V", masterRequirements: { "INT-0012": "Example region" } },
+    },
+  }));
+  await waitFor(() => expect(screen.queryByTitle("7-Step Auto-Guided Requirement Wizard")).toBeNull());
+  const summary = screen.getByPlaceholderText(/What is being requested/) as HTMLTextAreaElement;
+  expect(summary.value.length).toBeGreaterThan(2);
+  fireEvent.submit(summary.form!);
+  await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+  expect(createEnquiry).toHaveBeenCalledExactlyOnceWith({
+    data: expect.objectContaining({ requirementSummary: summary.value.trim() }),
+  });
+  expect(createOpportunity).not.toHaveBeenCalled();
+  expect(saveSpecification).not.toHaveBeenCalled();
 });
