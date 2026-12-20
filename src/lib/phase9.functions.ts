@@ -6,54 +6,102 @@ import { phase9WritePermissions, type Phase9Table } from "@/lib/phase9-permissio
 
 export const savePhase9Record = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { table: Phase9Table; id?: string; payload: Record<string, unknown> }) => input)
+  .inputValidator(
+    (input: { table: Phase9Table; id?: string; payload: Record<string, unknown> }) => input,
+  )
   .handler(async ({ data, context }) => {
-    const { data: allowed, error: accessError } = await context.supabase.rpc("has_permission", { _user_id: context.userId, _permission_key: phase9WritePermissions[data.table] });
-    if (accessError || !allowed) throw new Error("You do not have permission to manage this record.");
+    const { data: allowed, error: accessError } = await context.supabase.rpc("has_permission", {
+      _user_id: context.userId,
+      _permission_key: phase9WritePermissions[data.table],
+    });
+    if (accessError || !allowed)
+      throw new Error("You do not have permission to manage this record.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     let payload = data.payload;
     if (data.table === "customer_complaints" && !data.id) {
-      const { title, description, severity, response_due_date, closure_due_date, dispatch_id } = payload;
-      if (typeof title !== "string" || !title.trim() || typeof description !== "string" || !description.trim() || !["LOW", "MEDIUM", "HIGH", "CRITICAL"].includes(String(severity))) {
+      const { title, description, severity, response_due_date, closure_due_date, dispatch_id } =
+        payload;
+      if (
+        typeof title !== "string" ||
+        !title.trim() ||
+        typeof description !== "string" ||
+        !description.trim() ||
+        !["LOW", "MEDIUM", "HIGH", "CRITICAL"].includes(String(severity))
+      ) {
         throw new Error("Enter a complaint title, description and severity.");
       }
-      if (typeof response_due_date === "string" && typeof closure_due_date === "string" && closure_due_date < response_due_date) {
+      if (
+        typeof response_due_date === "string" &&
+        typeof closure_due_date === "string" &&
+        closure_due_date < response_due_date
+      ) {
         throw new Error("Closure due date must be on or after the response due date.");
       }
       let customerId: string | null = null;
       if (dispatch_id) {
         if (typeof dispatch_id !== "string") throw new Error("Enter a valid dispatch ID.");
-        const { data: dispatch, error: dispatchError } = await context.supabase.from("production_dispatches")
-          .select("customer_id,status").eq("id", dispatch_id.trim()).maybeSingle();
-        if (dispatchError || dispatch?.status !== "DISPATCHED") throw new Error("Select an accessible completed dispatch.");
+        const { data: dispatch, error: dispatchError } = await context.supabase
+          .from("production_dispatches")
+          .select("customer_id,status")
+          .eq("id", dispatch_id.trim())
+          .maybeSingle();
+        if (dispatchError || dispatch?.status !== "DISPATCHED")
+          throw new Error("Select an accessible completed dispatch.");
         customerId = dispatch.customer_id;
       }
-      payload = { title: title.trim(), description: description.trim(), severity, response_due_date, closure_due_date, dispatch_id: typeof dispatch_id === "string" ? dispatch_id.trim() || null : null, customer_id: customerId };
+      payload = {
+        title: title.trim(),
+        description: description.trim(),
+        severity,
+        response_due_date,
+        closure_due_date,
+        dispatch_id: typeof dispatch_id === "string" ? dispatch_id.trim() || null : null,
+        customer_id: customerId,
+      };
     }
     if (data.table === "customer_warranty_claims" && !data.id) {
       const { claim_summary, complaint_id } = payload;
-      if (typeof claim_summary !== "string" || !claim_summary.trim()) throw new Error("Enter a claim summary.");
+      if (typeof claim_summary !== "string" || !claim_summary.trim())
+        throw new Error("Enter a claim summary.");
       let source: { customer_id: string | null; production_unit_id: string | null } | null = null;
       if (complaint_id) {
         if (typeof complaint_id !== "string") throw new Error("Select an accessible complaint.");
-        const { data: complaint, error: readError } = await context.supabase.from("customer_complaints")
-          .select("customer_id,production_unit_id").eq("id", complaint_id).maybeSingle();
+        const { data: complaint, error: readError } = await context.supabase
+          .from("customer_complaints")
+          .select("customer_id,production_unit_id")
+          .eq("id", complaint_id)
+          .maybeSingle();
         if (readError || !complaint) throw new Error("Select an accessible complaint.");
         source = complaint;
       }
-      payload = { claim_summary: claim_summary.trim(), complaint_id: complaint_id || null, customer_id: source?.customer_id ?? null, production_unit_id: source?.production_unit_id ?? null };
+      payload = {
+        claim_summary: claim_summary.trim(),
+        complaint_id: complaint_id || null,
+        customer_id: source?.customer_id ?? null,
+        production_unit_id: source?.production_unit_id ?? null,
+      };
     }
     if (data.table === "customer_returns" && !data.id) {
       const { complaint_id, return_reason, received_date } = payload;
       let source: { customer_id: string | null; production_unit_id: string | null } | null = null;
       if (complaint_id) {
         if (typeof complaint_id !== "string") throw new Error("Select an accessible complaint.");
-        const { data: complaint, error: readError } = await context.supabase.from("customer_complaints")
-          .select("customer_id,production_unit_id").eq("id", complaint_id).maybeSingle();
+        const { data: complaint, error: readError } = await context.supabase
+          .from("customer_complaints")
+          .select("customer_id,production_unit_id")
+          .eq("id", complaint_id)
+          .maybeSingle();
         if (readError || !complaint) throw new Error("Select an accessible complaint.");
         source = complaint;
       }
-      payload = { complaint_id: complaint_id || null, return_reason, received_date, status: received_date ? "RECEIVED" : "EXPECTED", customer_id: source?.customer_id ?? null, production_unit_id: source?.production_unit_id ?? null };
+      payload = {
+        complaint_id: complaint_id || null,
+        return_reason,
+        received_date,
+        status: received_date ? "RECEIVED" : "EXPECTED",
+        customer_id: source?.customer_id ?? null,
+        production_unit_id: source?.production_unit_id ?? null,
+      };
     }
     const query = data.id
       ? (supabaseAdmin.from(data.table) as any).update(data.payload).eq("id", data.id)
@@ -65,20 +113,77 @@ export const savePhase9Record = createServerFn({ method: "POST" })
 
 export const recordWarrantyEligibility = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data) => z.object({
-    claimId: z.string().uuid(),
-    eligibility: z.enum(["IN_WARRANTY", "OUT_OF_WARRANTY"]),
-    notes: z.string().trim().min(1).max(2000),
-  }).parse(data))
+  .inputValidator((data) =>
+    z
+      .object({
+        claimId: z.string().uuid(),
+        eligibility: z.enum(["IN_WARRANTY", "OUT_OF_WARRANTY"]),
+        notes: z.string().trim().min(1).max(2000),
+      })
+      .parse(data),
+  )
   .handler(async ({ data, context }) => {
     const { data: allowed, error: accessError } = await context.supabase.rpc("has_permission", {
-      _user_id: context.userId, _permission_key: "customer_service.edit",
+      _user_id: context.userId,
+      _permission_key: "customer_service.edit",
     });
     if (accessError || !allowed) throw new Error("Warranty review permission is required.");
-    const { data: claim, error } = await context.supabase.from("customer_warranty_claims")
+    const { data: claim, error } = await context.supabase
+      .from("customer_warranty_claims")
       .update({ eligibility_status: data.eligibility, eligibility_notes: data.notes })
-      .eq("id", data.claimId).eq("eligibility_status", "REVIEW_REQUIRED").eq("status", "OPEN")
-      .select("id").maybeSingle();
-    if (error || !claim) throw new Error("The open warranty claim could not be updated. Refresh the register before retrying.");
+      .eq("id", data.claimId)
+      .eq("eligibility_status", "REVIEW_REQUIRED")
+      .eq("status", "OPEN")
+      .select("id")
+      .maybeSingle();
+    if (error || !claim)
+      throw new Error(
+        "The open warranty claim could not be updated. Refresh the register before retrying.",
+      );
     return claim;
+  });
+
+export const advanceCustomerReturn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data) =>
+    z
+      .object({
+        returnId: z.string().uuid(),
+        step: z.discriminatedUnion("status", [
+          z.object({ status: z.literal("RECEIVED"), receivedDate: z.string().date() }),
+          z.object({ status: z.literal("ANALYSIS") }),
+          z.object({
+            status: z.literal("CLOSED"),
+            disposition: z.string().trim().min(1).max(2000),
+          }),
+        ]),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: allowed, error: accessError } = await context.supabase.rpc("has_permission", {
+      _user_id: context.userId,
+      _permission_key: "customer_service.edit",
+    });
+    if (accessError || !allowed) throw new Error("Customer Service edit permission is required.");
+    const { step } = data;
+    const previous = { RECEIVED: "EXPECTED", ANALYSIS: "RECEIVED", CLOSED: "ANALYSIS" }[
+      step.status
+    ];
+    const { data: saved, error } = await context.supabase
+      .from("customer_returns")
+      .update({
+        status: step.status,
+        ...(step.status === "RECEIVED" ? { received_date: step.receivedDate } : {}),
+        ...(step.status === "CLOSED" ? { disposition: step.disposition } : {}),
+      })
+      .eq("id", data.returnId)
+      .eq("status", previous)
+      .select("id,status")
+      .maybeSingle();
+    if (error || !saved)
+      throw new Error(
+        "The return could not be updated. Refresh the register and check its status.",
+      );
+    return saved;
   });

@@ -2,7 +2,11 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { recordWarrantyEligibility, savePhase9Record } from "@/lib/phase9.functions";
+import {
+  advanceCustomerReturn,
+  recordWarrantyEligibility,
+  savePhase9Record,
+} from "@/lib/phase9.functions";
 import { useAuth } from "@/hooks/useAuth";
 import { PermissionGate } from "@/components/PermissionGate";
 import { phase9WritePermissions, type Phase9Table } from "@/lib/phase9-permissions";
@@ -54,6 +58,12 @@ export type Phase9Config = {
 export function Phase9ListPage({ config }: { config: Phase9Config }) {
   const [open, setOpen] = useState(false);
   const [warrantyClaim, setWarrantyClaim] = useState<{ id: string; code: string } | null>(null);
+  const [activeReturn, setActiveReturn] = useState<{
+    id: string;
+    code: string;
+    status: string;
+  } | null>(null);
+  const isReturnRegister = config.table === "customer_returns";
   const isWarrantyRegister = config.table === "customer_warranty_claims";
   const queryClient = useQueryClient();
   const {
@@ -96,7 +106,7 @@ export function Phase9ListPage({ config }: { config: Phase9Config }) {
         const { data, error } = await supabase
           .from("customer_returns")
           .select(
-            "id,return_code,received_date,return_reason,status,complaint_id,complaint:customer_complaints!customer_returns_complaint_id_fkey(complaint_code)",
+            "id,return_code,received_date,return_reason,status,disposition,complaint_id,complaint:customer_complaints!customer_returns_complaint_id_fkey(complaint_code)",
           )
           .order("created_at", { ascending: false });
         if (error) throw error;
@@ -136,7 +146,7 @@ export function Phase9ListPage({ config }: { config: Phase9Config }) {
               {config.columns.map((c) => (
                 <TableHead key={c.key}>{c.label}</TableHead>
               ))}
-              {isWarrantyRegister && <TableHead>Review</TableHead>}
+              {(isWarrantyRegister || isReturnRegister) && <TableHead>Review</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -144,7 +154,7 @@ export function Phase9ListPage({ config }: { config: Phase9Config }) {
               <TableRow>
                 <TableCell
                   className="py-10 text-center"
-                  colSpan={config.columns.length + (isWarrantyRegister ? 1 : 0)}
+                  colSpan={config.columns.length + (isWarrantyRegister || isReturnRegister ? 1 : 0)}
                 >
                   Records could not be loaded.{" "}
                   <Button variant="link" onClick={() => void refetch()}>
@@ -166,6 +176,33 @@ export function Phase9ListPage({ config }: { config: Phase9Config }) {
                       {String(record[column.key] ?? "—").replaceAll("_", " ")}
                     </TableCell>
                   ))}
+                  {isReturnRegister && (
+                    <TableCell>
+                      {typeof record.disposition === "string" && record.disposition && (
+                        <details>
+                          <summary>Disposition</summary>
+                          <p className="whitespace-pre-wrap break-words">{record.disposition}</p>
+                        </details>
+                      )}
+                      <PermissionGate permission="customer_service.edit">
+                        {["EXPECTED", "RECEIVED", "ANALYSIS"].includes(String(record.status)) && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setActiveReturn({
+                                id: String(record.id),
+                                code: String(record.return_code),
+                                status: String(record.status),
+                              })
+                            }
+                          >
+                            Update return
+                          </Button>
+                        )}
+                      </PermissionGate>
+                    </TableCell>
+                  )}
                   {isWarrantyRegister && (
                     <TableCell>
                       {typeof record.eligibility_notes === "string" &&
@@ -214,6 +251,14 @@ export function Phase9ListPage({ config }: { config: Phase9Config }) {
         </Table>
       </Card>
       <PermissionGate permission={phase9WritePermissions[config.table]}>
+        {activeReturn && (
+          <ReturnProgressDialog
+            key={activeReturn.id}
+            record={activeReturn}
+            onClose={() => setActiveReturn(null)}
+            onSaved={() => void queryClient.invalidateQueries({ queryKey: [config.table] })}
+          />
+        )}
         {warrantyClaim && (
           <WarrantyEligibilityDialog
             key={warrantyClaim.id}
@@ -481,6 +526,92 @@ function WarrantyEligibilityDialog({
             onClick={() => decision.mutate("IN_WARRANTY")}
           >
             In warranty
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ReturnProgressDialog({
+  record,
+  onClose,
+  onSaved,
+}: {
+  record: { id: string; code: string; status: string };
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [receivedDate, setReceivedDate] = useState("");
+  const [disposition, setDisposition] = useState("");
+  const receiving = record.status === "EXPECTED";
+  const closing = record.status === "ANALYSIS";
+  const label = receiving ? "Record receipt" : closing ? "Close return" : "Start analysis";
+  const mutation = useMutation({
+    mutationFn: () =>
+      advanceCustomerReturn({
+        data: {
+          returnId: record.id,
+          step: receiving
+            ? { status: "RECEIVED", receivedDate }
+            : closing
+              ? { status: "CLOSED", disposition }
+              : { status: "ANALYSIS" },
+        },
+      }),
+    onSuccess: () => {
+      toast.success("Return updated");
+      onSaved();
+      onClose();
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !mutation.isPending) onClose();
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            {label} · {record.code}
+          </DialogTitle>
+        </DialogHeader>
+        {receiving && (
+          <div className="space-y-2">
+            <Label htmlFor="return-received">Received date</Label>
+            <Input
+              id="return-received"
+              type="date"
+              value={receivedDate}
+              onChange={(event) => setReceivedDate(event.target.value)}
+            />
+          </div>
+        )}
+        {closing && (
+          <div className="space-y-2">
+            <Label htmlFor="return-disposition">Disposition</Label>
+            <Textarea
+              id="return-disposition"
+              value={disposition}
+              maxLength={2000}
+              onChange={(event) => setDisposition(event.target.value)}
+            />
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" disabled={mutation.isPending} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            disabled={
+              mutation.isPending || (receiving && !receivedDate) || (closing && !disposition.trim())
+            }
+            onClick={() => mutation.mutate()}
+          >
+            {label}
           </Button>
         </DialogFooter>
       </DialogContent>
