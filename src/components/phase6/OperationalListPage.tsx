@@ -240,13 +240,13 @@ function OperationalRegister({
         </Table>
       </Card>
       <PermissionGate permission={writePermission}>
-        <OperationalDialog
+        {open && <OperationalDialog key={purchaseOrderId ?? "all"} initialPurchaseOrderId={purchaseOrderId}
           actorId={actorId}
           config={config}
           open={open}
           onOpenChange={setOpen}
           onSaved={refresh}
-        />
+        />}
         {config.review && selected && (
           <ReviewDialog
             key={String(selected.id)}
@@ -262,18 +262,20 @@ function OperationalRegister({
 }
 function OperationalDialog({
   actorId,
+  initialPurchaseOrderId,
   config,
   open,
   onOpenChange,
   onSaved,
 }: {
   actorId: string;
+  initialPurchaseOrderId?: string;
   config: OperationalConfig;
   open: boolean;
   onOpenChange: (value: boolean) => void;
   onSaved: () => void;
 }) {
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [values, setValues] = useState<Record<string, string>>((): Record<string, string> => initialPurchaseOrderId ? { po_id: initialPurchaseOrderId } : {});
   const paymentMilestone = config.table === "payment_milestones";
   const orders = useQuery({
     queryKey: ["payment-milestone-purchase-orders", actorId],
@@ -359,7 +361,7 @@ function OperationalDialog({
                   >
                     <SelectTrigger
                       id="operational-po_id"
-                      disabled={orders.isPending || orders.isError || mutation.isPending}
+                      disabled={Boolean(initialPurchaseOrderId) || orders.isPending || orders.isError || mutation.isPending}
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -387,6 +389,7 @@ function OperationalDialog({
                       <p>Enter the payment due date from the applicable terms.</p>
                     </div>
                   )}
+                  {initialPurchaseOrderId && orders.isSuccess && !selectedOrder && <p role="alert">This purchase order is unavailable for new milestones.</p>}
                   {orders.isPending && (
                     <p className="text-sm text-muted-foreground">Loading purchase orders…</p>
                   )}
@@ -402,7 +405,7 @@ function OperationalDialog({
               ) : input.type === "textarea" ? (
                 <Textarea
                   id={`operational-${input.key}`}
-                  value={values[input.key] ?? ""}
+                  value={paymentMilestone && input.key === "vendor_id" && values.po_id ? selectedOrder?.vendor_id ?? "" : values[input.key] ?? ""}
                   onChange={(event) => setValues({ ...values, [input.key]: event.target.value })}
                 />
               ) : (
@@ -410,7 +413,7 @@ function OperationalDialog({
                   id={`operational-${input.key}`}
                   readOnly={paymentMilestone && input.key === "vendor_id" && Boolean(values.po_id)}
                   type={input.type ?? "text"}
-                  value={values[input.key] ?? ""}
+                  value={paymentMilestone && input.key === "vendor_id" && values.po_id ? selectedOrder?.vendor_id ?? "" : values[input.key] ?? ""}
                   onChange={(event) => setValues({ ...values, [input.key]: event.target.value })}
                 />
               )}
