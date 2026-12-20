@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { departmentDashboardKey } from "@/lib/department-dashboard";
 import { formatMoney } from "@/lib/procurement";
 import { createExpense } from "@/lib/phase6.functions";
 import { Card } from "@/components/ui/card";
@@ -275,7 +276,10 @@ function ExpensesPage() {
       <ExpenseDialog
         open={open}
         onOpenChange={setOpen}
-        onCreated={() => qc.invalidateQueries({ queryKey: ["quick_expenses"] })}
+        onCreated={() => {
+          void qc.invalidateQueries({ queryKey: ["quick_expenses"] });
+          void qc.invalidateQueries({ queryKey: departmentDashboardKey("finance") });
+        }}
       />
     </div>
   );

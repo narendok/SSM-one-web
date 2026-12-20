@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, BarChart3, CheckSquare, CircleAlert, ClipboardCheck, FileText, FolderKanban, Loader2, PackageSearch, ShieldCheck, UsersRound } from "lucide-react";
-import { departmentAccessLabel, departmentDefinitions, fetchDepartmentDashboard, getPermittedDepartments, type DashboardDepartment } from "@/lib/department-dashboard";
+import { departmentDashboardKey, departmentAccessLabel, departmentDefinitions, fetchDepartmentDashboard, getPermittedDepartments, type DashboardDepartment } from "@/lib/department-dashboard";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,7 +23,7 @@ export function DepartmentLeadDashboard() {
   const [selectedDepartment, setSelectedDepartment] = useState<DashboardDepartment>(requestedDepartment ?? availableDepartments[0]?.id ?? "rnd");
   const activeSelection = requestedDepartment && availableDepartments.some((department) => department.id === requestedDepartment) ? requestedDepartment : selectedDepartment;
   const activeDepartment = availableDepartments.find((department) => department.id === activeSelection) ?? availableDepartments[0];
-  const dashboard = useQuery({ queryKey: ["department_dashboard", activeDepartment?.id], queryFn: () => fetchDepartmentDashboard(activeDepartment?.id ?? "rnd"), enabled: Boolean(activeDepartment) });
+  const dashboard = useQuery({ queryKey: departmentDashboardKey(activeDepartment?.id), queryFn: () => fetchDepartmentDashboard(activeDepartment?.id ?? "rnd"), enabled: Boolean(activeDepartment) });
 
   if (!availableDepartments.length) return <section className="mx-auto max-w-lg py-20 text-center"><h1 className="text-xl font-semibold">Department access required</h1><p className="mt-2 text-sm text-muted-foreground">Your account does not currently have access to a department workspace.</p></section>;
 

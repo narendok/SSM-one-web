@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, CircleAlert, Plus, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { reviewPhase6Record, savePhase6Record } from "@/lib/phase6.functions";
+import { departmentDashboardKey } from "@/lib/department-dashboard";
 import { PermissionGate } from "@/components/PermissionGate";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -96,6 +97,12 @@ export function OperationalListPage({
       : config.table === "supplier_ncrs" || config.table === "rtv_records"
         ? "quality.edit"
         : "procurement.edit";
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: [config.table] });
+    if (config.table === "payment_milestones") {
+      void queryClient.invalidateQueries({ queryKey: departmentDashboardKey("finance") });
+    }
+  };
   const colSpan = config.columns.length + (config.review ? 1 : 0);
   return (
     <div className="space-y-4 p-4 md:p-6">
@@ -200,7 +207,7 @@ export function OperationalListPage({
           config={config}
           open={open}
           onOpenChange={setOpen}
-          onSaved={() => queryClient.invalidateQueries({ queryKey: [config.table] })}
+          onSaved={refresh}
         />
         {config.review && selected && (
           <ReviewDialog
@@ -208,7 +215,7 @@ export function OperationalListPage({
             config={config}
             record={selected}
             onOpenChange={(value) => !value && setSelected(null)}
-            onSaved={() => queryClient.invalidateQueries({ queryKey: [config.table] })}
+            onSaved={refresh}
           />
         )}
       </PermissionGate>

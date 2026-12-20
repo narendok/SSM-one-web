@@ -15,7 +15,7 @@ import { workspaceForDepartment } from "@/lib/department-workspace-navigation";
 import { readWorkspaceDepartmentId, setWorkspaceDepartmentId, WORKSPACE_CONTEXT_EVENT } from "@/lib/workspace-context";
 import { useAuth } from "@/hooks/useAuth";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { fetchDepartmentAvailability, fetchDepartmentDashboard, type DashboardDepartment } from "@/lib/department-dashboard";
+import { departmentDashboardKey, fetchDepartmentAvailability, fetchDepartmentDashboard, type DashboardDepartment } from "@/lib/department-dashboard";
 
 export function CommandCenter() {
   const { role, permissions } = useAuth();
@@ -41,7 +41,7 @@ export function CommandCenter() {
   const workspaceLabel = selectedDepartment?.name ?? "All departments";
   const workspace = workspaceForDepartment(selectedDepartment);
   const workspaceKind = workspace?.id as DashboardDepartment | undefined;
-  const dashboard = useQuery({ queryKey: ["workspace-dashboard", workspaceKind], queryFn: () => fetchDepartmentDashboard(workspaceKind!), enabled: Boolean(workspaceKind) });
+  const dashboard = useQuery({ queryKey: departmentDashboardKey(workspaceKind), queryFn: () => fetchDepartmentDashboard(workspaceKind!), enabled: Boolean(workspaceKind) });
   const availability = useQuery({ queryKey: ["workspace-availability", selectedDepartmentId], queryFn: () => fetchDepartmentAvailability(selectedDepartmentId!), enabled: Boolean(selectedDepartmentId) });
   const conciseChecklist = groupedTasks.today.slice(0, 5);
   const quickView = {
