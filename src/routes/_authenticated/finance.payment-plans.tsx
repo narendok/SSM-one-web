@@ -31,10 +31,11 @@ export const Route = createFileRoute("/_authenticated/finance/payment-plans")({
             "Plan vendor advances and milestone payments with finance review before release.",
           table: "payment_milestones",
           columns: [
-            { key: "vendor_id", label: "Vendor" },
-            { key: "po_id", label: "Purchase order" },
+            { key: "vendor_name", label: "Vendor" },
+            { key: "purchase_order_number", label: "Purchase order" },
             { key: "milestone_type", label: "Milestone" },
             { key: "amount", label: "Amount" },
+            { key: "currency", label: "Currency" },
             { key: "due_date", label: "Due" },
             { key: "status", label: "Status" },
           ],

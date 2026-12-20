@@ -57,6 +57,21 @@ export function OperationalListPage({ config }: { config: OperationalConfig }) {
   } = useQuery({
     queryKey: [config.table],
     queryFn: async () => {
+      if (config.table === "payment_milestones") {
+        const { data, error } = await supabase
+          .from("payment_milestones")
+          .select(
+            "id,vendor_id,po_id,milestone_type,amount,currency,due_date,status,purchase_order:purchase_orders!payment_milestones_po_id_fkey(po_number),vendor:vendors!payment_milestones_vendor_id_fkey(name)",
+          )
+          .order("created_at", { ascending: false });
+        if (error) throw error;
+        return (data ?? []).map((record): Record<string, unknown> => ({
+          ...record,
+          purchase_order_number:
+            record.purchase_order?.po_number ?? (record.po_id ? "Unavailable" : null),
+          vendor_name: record.vendor?.name ?? (record.vendor_id ? "Unavailable" : null),
+        }));
+      }
       const { data, error } = await sb
         .from(config.table)
         .select("*")
