@@ -69,7 +69,14 @@ export function DepartmentLeadDashboard() {
       {dashboard.isError && (
         <Card>
           <CardContent className="flex items-center gap-3 p-5 text-sm">
-            <CircleAlert className="size-5 text-destructive" /> This workspace could not be loaded. Refresh and try again.
+            <CircleAlert className="size-5 shrink-0 text-destructive" />
+            <p role="alert">{dashboard.data
+              ? "The workspace could not refresh. Showing the last loaded data."
+              : "This workspace could not be loaded."}</p>
+            <Button type="button" variant="outline" size="sm" className="ml-auto"
+              disabled={dashboard.isFetching} onClick={() => void dashboard.refetch()}>
+              Retry
+            </Button>
           </CardContent>
         </Card>
       )}
