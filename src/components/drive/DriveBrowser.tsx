@@ -234,7 +234,8 @@ export function DriveBrowser({ projectId = null, departmentId = null, initialNod
   }, [activeNodes, search, filter, fileType, favorites, fileTags.data]);
   const eligibleTagFiles = visible.filter((node) => node.node_type === "FILE" && Boolean(node.department_id) && !node.is_locked && !node.is_trashed);
   const showTagAction = mayTag && !isRestrictedFolder && !acrossProjects && filter !== "boms" && eligibleTagFiles.length > 0;
-  const moveFiles = eligibleTagFiles.filter((file) => file.parent_id === folderId);
+  const moveFiles = eligibleTagFiles.filter((file) => file.parent_id === folderId &&
+    String(file.metadata?.sales_structured_docx) !== "true");
   const showMoveAction = Boolean(user && permissions?.includes("documents.bulk_move") &&
     employeeStatus !== "EXITED" && employeeStatus !== "SUSPENDED" && folderId &&
     lockedFolderId !== folderId && !isRestrictedFolder && !acrossProjects &&

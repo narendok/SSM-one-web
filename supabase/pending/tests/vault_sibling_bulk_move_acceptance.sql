@@ -2,7 +2,7 @@
 -- Disposable PostgreSQL only.
 \ir vault_document_tags_acceptance.sql
 ALTER TABLE public.drive_nodes ADD COLUMN parent_id uuid, ADD COLUMN folder_kind text NOT NULL DEFAULT 'STANDARD',
-  ADD COLUMN slug text NOT NULL DEFAULT 'fixture';
+  ADD COLUMN metadata jsonb NOT NULL DEFAULT '{}', ADD COLUMN slug text NOT NULL DEFAULT 'fixture';
 ALTER FUNCTION public.has_permission(uuid,text) RENAME TO fixture_move_previous_permission;
 CREATE FUNCTION public.has_permission(actor uuid, permission text) RETURNS boolean LANGUAGE sql AS $$
   SELECT public.fixture_move_previous_permission(actor,permission) OR
@@ -17,6 +17,8 @@ VALUES
 UPDATE public.drive_nodes SET parent_id = '00000000-0000-4000-8000-000000000010',
   slug = CASE WHEN id = '00000000-0000-4000-8000-000000000091' THEN 'report' ELSE 'collision' END
 WHERE id IN ('00000000-0000-4000-8000-000000000091','00000000-0000-4000-8000-000000000093');
+UPDATE public.drive_nodes SET metadata = '{"sales_structured_docx":true}'
+WHERE id = '00000000-0000-4000-8000-000000000093';
 \ir ../20261106_vault_sibling_bulk_move.sql
 SET ROLE authenticated;
 SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000062';
@@ -33,9 +35,15 @@ BEGIN
   END;
   BEGIN
     PERFORM public.move_drive_sibling_files(ARRAY[first_file,'00000000-0000-4000-8000-000000000093']::uuid[],source_id,destination_id);
-    RAISE EXCEPTION 'Collision did not abort batch' USING ERRCODE = '22023';
+    RAISE EXCEPTION 'Controlled file did not abort batch' USING ERRCODE = '22023';
   EXCEPTION WHEN raise_exception THEN
-    IF SQLERRM <> 'The destination already has a file or folder with a selected name' THEN RAISE; END IF;
+    IF SQLERRM <> 'Controlled Sales document locations cannot be changed by bulk move' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM public.move_drive_sibling_files(ARRAY['00000000-0000-4000-8000-000000000093']::uuid[],source_id,destination_id);
+    RAISE EXCEPTION 'Controlled file moved' USING ERRCODE = '22023';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'Controlled Sales document locations cannot be changed by bulk move' THEN RAISE; END IF;
   END;
   IF (SELECT parent_id FROM public.drive_nodes WHERE id = first_file) <> source_id
   THEN RAISE EXCEPTION 'Rejected batch left a partially moved file'; END IF;

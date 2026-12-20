@@ -31,6 +31,9 @@ BEGIN
       OR v_file.parent_id IS DISTINCT FROM p_source
       OR v_file.department_id IS DISTINCT FROM v_source.department_id OR v_file.project_id IS DISTINCT FROM v_source.project_id
     THEN RAISE EXCEPTION 'All selected files must be editable in the source folder'; END IF;
+    IF COALESCE(v_file.metadata ->> 'sales_structured_docx', 'false') = 'true' THEN
+      RAISE EXCEPTION 'Controlled Sales document locations cannot be changed by bulk move';
+    END IF;
 
     IF EXISTS (SELECT 1 FROM public.drive_nodes other
       WHERE other.parent_id = p_destination AND NOT other.is_trashed AND lower(other.slug) = lower(v_file.slug))
