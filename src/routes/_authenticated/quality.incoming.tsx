@@ -119,7 +119,7 @@ function IncomingQualityPage({ actorId, grn, inspection }: { actorId: string; gr
                   <TableCell>
                     <PermissionGate permission="quality.edit">
                       <div className="min-w-56 space-y-2">
-                        <Label htmlFor={`findings-${item.id}`}>Inspection findings</Label>
+                        <Label htmlFor={`findings-${item.id}`}>Inspection findings (required to reject)</Label>
                         <Textarea id={`findings-${item.id}`} rows={2} maxLength={2000} value={note}
                           disabled={mutation.isPending}
                           onChange={(event) => setFindings((previous) => ({ ...previous, [item.id]: event.target.value }))} />
@@ -127,7 +127,7 @@ function IncomingQualityPage({ actorId, grn, inspection }: { actorId: string; gr
                           {([{ status: "HOLD", label: "Hold", variant: "outline" },
                             { status: "ACCEPTED", label: "Accept", variant: "default" },
                             { status: "REJECTED", label: "Reject", variant: "destructive" }] as const).map((decision) => (
-                            <Button key={decision.status} size="sm" variant={decision.variant} disabled={mutation.isPending}
+                            <Button key={decision.status} size="sm" variant={decision.variant} disabled={mutation.isPending || (decision.status === "REJECTED" && !note.trim())}
                               onClick={() => mutation.mutate({ id: item.id, status: decision.status, findings: note.trim() || null })}>
                               {decision.label}
                             </Button>

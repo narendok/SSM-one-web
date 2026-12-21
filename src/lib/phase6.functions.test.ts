@@ -102,3 +102,14 @@ it.each(["PAID", "APPROVED"])("checks the recorded status after marking a milest
     _record_id: "milestone-one", _decision: "PAID",
   }));
 });
+
+it("requires an observed defect before submitting a rejection", async () => {
+  const rpc = vi.fn().mockResolvedValue({ data: true, error: null });
+  const handler = updateIncomingInspection as unknown as (input: unknown) => Promise<unknown>;
+  await expect(handler({
+    data: { id: "00000000-0000-4000-8000-000000000050", status: "REJECTED", findings: "   " },
+    context: { userId: "reviewer", supabase: { rpc } },
+  })).rejects.toThrow("Enter the observed defect");
+  expect(rpc).toHaveBeenCalledTimes(1);
+  expect(rpc).toHaveBeenCalledWith("has_permission", expect.anything());
+});

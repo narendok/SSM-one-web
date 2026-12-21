@@ -58,6 +58,9 @@ export const updateIncomingInspection = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({ data, context }) => {
     await requirePermission(context, "quality.edit");
+    if (data.status === "REJECTED" && !data.findings?.trim()) {
+      throw new Error("Enter the observed defect before rejecting this lot.");
+    }
     const { error } = await context.supabase.rpc("decide_incoming_inspection", {
       _inspection_id: data.id,
       _status: data.status,
