@@ -266,7 +266,7 @@ export function isOverdue(po: PurchaseOrder): boolean {
 /** Units still owed by the vendor on a line (short-closed lines owe nothing). */
 export function pendingQty(item: PurchaseOrderItem): number {
   if (item.short_closed) return 0;
-  return Math.max(0, item.quantity_ordered - item.quantity_received);
+  return Math.max(0, item.quantity_ordered - item.quantity_received - (item.quantity_rejected ?? 0));
 }
 
 export function poPendingQty(po: PurchaseOrder): number {

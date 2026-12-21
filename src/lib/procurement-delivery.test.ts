@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isOverdue, type PurchaseOrder } from "./procurement";
+import { isOverdue, pendingQty, type PurchaseOrderItem, type PurchaseOrder } from "./procurement";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
@@ -18,4 +18,11 @@ describe("purchase order delivery dates", () => {
     expect(isOverdue(order("SENT", "2026-09-23"))).toBe(true);
     expect(isOverdue(order("PARTIALLY_RECEIVED", "2026-09-23"))).toBe(true);
   });
+});
+
+it("matches the GRN posting balance after accepted and rejected units", () => {
+  const item = { quantity_ordered: 10, quantity_received: 4, quantity_rejected: 3, short_closed: false } as PurchaseOrderItem;
+  expect(pendingQty(item)).toBe(3);
+  expect(pendingQty({ ...item, quantity_rejected: 6 })).toBe(0);
+  expect(pendingQty({ ...item, short_closed: true })).toBe(0);
 });
