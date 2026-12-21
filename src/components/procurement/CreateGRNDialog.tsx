@@ -50,10 +50,12 @@ export function CreateGRNDialog({
   open,
   onOpenChange,
   poId,
+  onCreated,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   poId?: string | null;
+  onCreated?: (receipt: { id: string; number: string }) => void;
 }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -210,6 +212,7 @@ export function CreateGRNDialog({
       void qc.invalidateQueries({ queryKey: ["inventory_lots_summary"] });
       void qc.invalidateQueries({ queryKey: ["assign_held_lots"] });
       onOpenChange(false);
+      if (res.grn_id) onCreated?.({ id: res.grn_id, number: res.grn_number });
     } catch (e: any) {
       toast.error(e.message ?? "Could not record the goods receipt");
     } finally {

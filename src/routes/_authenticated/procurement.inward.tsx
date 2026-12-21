@@ -35,6 +35,7 @@ export const Route = createFileRoute("/_authenticated/procurement/inward")({
 
 function InwardPage() {
   const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState<{ id: string; number: string } | null>(null);
   const { grn, order } = Route.useSearch();
   const { data: grns = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["grns", grn ?? null, order ?? null], queryFn: () => fetchGrns(grn, order),
@@ -48,6 +49,14 @@ function InwardPage() {
       </div>
 
       {(grn || order) && <Button asChild variant="link" className="px-0"><Link to="/procurement/inward" search={{ grn: undefined, order: undefined }}>Show all goods receipts</Link></Button>}
+      {saved && (
+        <p role="status" className="text-sm">
+          {saved.number} posted.{" "}
+          <Link className="text-primary underline" to="/procurement/inward" search={{ grn: saved.id, order: undefined }}>
+            Open saved receipt
+          </Link>
+        </p>
+      )}
       <Card className="overflow-x-auto">
         <Table>
           <TableHeader>
@@ -125,7 +134,7 @@ function InwardPage() {
         </Table>
       </Card>
 
-      <CreateGRNDialog open={open} onOpenChange={setOpen} poId={order} />
+      <CreateGRNDialog open={open} onOpenChange={setOpen} poId={order} onCreated={setSaved} />
     </div>
   );
 }
