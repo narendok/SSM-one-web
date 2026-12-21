@@ -398,7 +398,9 @@ function CreateDialog({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("customer_warranty_claims")
-        .select("id,claim_code,complaint_id")
+        .select(
+          "id,claim_code,complaint_id,production_unit_id,unit:production_units!customer_warranty_claims_production_unit_id_fkey(serial_number)",
+        )
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data ?? [];
@@ -407,6 +409,7 @@ function CreateDialog({
   const matchingClaims = claims.data?.filter(
     (item) => !values.complaint_id || item.complaint_id === values.complaint_id,
   );
+  const selectedClaim = matchingClaims?.find((item) => item.id === values.warranty_claim_id);
   const complaints = useQuery({
     queryKey: ["warranty-complaints", user?.id],
     enabled: Boolean(open && usesComplaintSource && user),
@@ -420,6 +423,11 @@ function CreateDialog({
     },
   });
   const sourceComplaint = complaints.isSuccess ? complaints.data.find((item) => item.id === values.complaint_id) : undefined;
+  const conflictingUnits = Boolean(
+    selectedClaim?.production_unit_id &&
+      sourceComplaint?.production_unit_id &&
+      selectedClaim.production_unit_id !== sourceComplaint.production_unit_id,
+  );
   const mutation = useMutation({
     mutationFn: () => {
       const payload = Object.fromEntries(
@@ -458,6 +466,9 @@ function CreateDialog({
                     onValueChange={(value) =>
                       setValues((current) => ({
                         ...current,
+                        complaint_id:
+                          matchingClaims?.find((claim) => claim.id === value)?.complaint_id ??
+                          current.complaint_id,
                         warranty_claim_id: value === "none" ? "" : value,
                       }))
                     }
@@ -474,6 +485,16 @@ function CreateDialog({
                       ))}
                     </SelectContent>
                   </Select>
+                  {conflictingUnits && (
+                    <p role="alert" className="text-destructive">
+                      This claim and complaint identify different units. Verify the source records.
+                    </p>
+                  )}
+                  {selectedClaim?.production_unit_id && !sourceComplaint?.production_unit_id && (
+                    <p className="text-sm">
+                      Claim serial · {selectedClaim.unit?.serial_number ?? "Unavailable"}
+                    </p>
+                  )}
                   {claims.isError && (
                     <p role="alert">
                       Warranty claims could not be loaded.{" "}
@@ -771,7 +792,9 @@ function CreateDialog({
               (usesComplaintSource && Boolean(values.complaint_id) && !sourceComplaint) ||
               (Boolean(values.warranty_claim_id) &&
                 (!claims.isSuccess ||
-                  !matchingClaims?.some((item) => item.id === values.warranty_claim_id))) ||
+                  !selectedClaim ||
+                  conflictingUnits ||
+                  (selectedClaim.complaint_id ?? "") !== (values.complaint_id ?? ""))) ||
               config.inputs.some((i) => i.required && !values[i.key]?.trim()) ||
               (isComplaint && Boolean(values.production_unit_id) &&
                 (!shippedUnits.isSuccess || !shippedUnits.data.some((line) =>

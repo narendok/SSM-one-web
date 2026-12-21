@@ -10,6 +10,15 @@ export const savePhase9Record = createServerFn({ method: "POST" })
     (input: { table: Phase9Table; id?: string; payload: Record<string, unknown> }) => input,
   )
   .handler(async ({ data, context }) => {
+    if (typeof data.table !== "string" || !Object.hasOwn(phase9WritePermissions, data.table)) {
+      throw new Error("Select a supported record type.");
+    }
+    if (
+      data.id !== undefined &&
+      ["customer_complaints", "customer_warranty_claims", "customer_returns"].includes(data.table)
+    ) {
+      throw new Error("Use the dedicated service workflow to change an existing record.");
+    }
     const { data: allowed, error: accessError } = await context.supabase.rpc("has_permission", {
       _user_id: context.userId,
       _permission_key: phase9WritePermissions[data.table],

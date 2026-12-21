@@ -6,6 +6,7 @@ import { Phase9ListPage, type Phase9Config } from "./Phase9ListPage";
 
 const returnFixture = vi.hoisted(() => ({ status: "", disposition: "" }));
 const mock = vi.hoisted(() => ({
+  claimUnit: "unit-1",
   eligibility: "REVIEW_REQUIRED",
   notes: null as string | null,
   decide: vi.fn(),
@@ -102,6 +103,8 @@ vi.mock("@/integrations/supabase/client", () => ({
                   {
                     id: "claim",
                     claim_code: "WAR-1",
+                    complaint_id: "complaint",
+                    production_unit_id: mock.claimUnit,
                     unit: { serial_number: "SER-44", firmware_reference: "FW-R3" },
                     complaint: { dispatch: { dispatch_number: "DSP-44", dispatched_at: "2026-09-23T01:00:00Z", status: "DISPATCHED" } },
                     eligibility_status: mock.eligibility,
@@ -136,6 +139,7 @@ afterEach(() => {
   mock.serializedReturn = false;
   mock.eolScope.mockClear();
   mock.eolApproved = false;
+  mock.claimUnit = "unit-1";
   mock.complaintSaved = false;
   mock.ship.mockReset();
   mock.readShipment.mockReset().mockResolvedValue(null);
@@ -413,4 +417,54 @@ it("submits the approved EOL test and tracking for a repaired shipment", async (
   } }));
   expect(await screen.findByText("2026-09-28")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Record return shipment" })).toBeNull();
+});
+
+it.each([true, false])("previews claim-linked return evidence before saving (unit matches %s)", async (matches) => {
+  mock.complaintSaved = true;
+  mock.claimUnit = matches ? "unit-1" : "different-unit";
+  mock.save.mockReset().mockResolvedValue({ id: "return" });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Phase9ListPage
+        config={{
+          ...config,
+          table: "customer_returns",
+          createLabel: "Register return",
+          inputs: [
+            { key: "complaint_id", label: "Complaint" },
+            { key: "warranty_claim_id", label: "Claim source" },
+          ],
+        }}
+      />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Register return" }));
+  const claim = await screen.findByRole("combobox", { name: "Claim source" });
+  await waitFor(() => expect(claim.hasAttribute("disabled")).toBe(false));
+  const previous = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  try {
+    fireEvent.keyDown(claim, { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: "WAR-1" }));
+  } finally {
+    HTMLElement.prototype.scrollIntoView = previous;
+  }
+  await screen.findByText("DSP-1");
+  expect(screen.getByText("SER-1")).toBeTruthy();
+  const save = screen.getByRole("button", { name: "Save" });
+  if (!matches) {
+    expect(screen.getByText(/identify different units/)).toBeTruthy();
+    expect(save.hasAttribute("disabled")).toBe(true);
+    return;
+  }
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(mock.save).toHaveBeenCalledWith({
+      data: {
+        table: "customer_returns",
+        payload: { complaint_id: "complaint", warranty_claim_id: "claim" },
+      },
+    }),
+  );
 });

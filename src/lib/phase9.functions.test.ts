@@ -92,6 +92,30 @@ describe("return creation from warranty evidence", () => {
     });
   });
 
+  it.each(["customer_complaints", "customer_warranty_claims", "customer_returns"])(
+    "keeps existing %s records out of generic updates",
+    async (table) => {
+      const run = savePhase9Record as unknown as (request: unknown) => Promise<unknown>;
+      await expect(
+        run({
+          data: { table, id: complaintId, payload: { status: "CLOSED" } },
+          context: { supabase: { rpc: async () => ({ data: true }) } },
+        }),
+      ).rejects.toThrow("dedicated service workflow");
+      expect(adminFrom).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([{ customer_id: "other" }, { production_unit_id: "other" }])(
+    "rejects conflicting warranty evidence %o",
+    async (change) => {
+      await expect(saveReturn({ readableClaim: { ...claim, ...change } })).rejects.toThrow(
+        "different customers or units",
+      );
+      expect(insert).not.toHaveBeenCalled();
+    },
+  );
+
   it("rejects an unrelated selected complaint", async () => {
     await expect(saveReturn({ payload: { complaint_id: otherComplaintId } })).rejects.toThrow(
       "must belong to the selected complaint",
