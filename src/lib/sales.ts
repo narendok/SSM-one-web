@@ -66,13 +66,31 @@ export async function fetchSalesOverview(): Promise<{ customers: SalesCustomer[]
     fetchEnquiries(),
     fetchOpportunities(),
     sb.from("projects").select("*").eq("status", "active").eq("drive_project_class", "CLIENT").is("archived_at", null).order("name"),
-    sb.from("master_specifications").select("id,opportunity_id,customer_id,specification_number,title,status,current_version").order("updated_at", { ascending: false }),
-    sb.from("customer_requirements").select("id,requirement_number,opportunity_id,customer_id,title,status,current_revision,customer_reference,updated_at,opportunity:sales_opportunities(id,name,opportunity_number),customer:customers(id,legal_name,customer_code)").neq("status", "archived").order("updated_at", { ascending: false }),
-    sb.from("requirement_feasibility_reviews").select("id,requirement_id,department_id,reviewer_user_id,status,findings,assumptions,risks,reviewed_at,created_at,requirement:customer_requirements(id,requirement_number,title,current_revision),department:departments(id,name,code)").order("created_at", { ascending: false }),
-    sb.from("sales_commercial_records").select("id,requirement_id,quotation_reference,currency,quoted_amount,status,customer_authorized_at,authorization_reference").order("updated_at", { ascending: false }),
-    sb.from("requirement_baselines").select("id,requirement_id,baseline_number,revision_number,status,approved_at").order("approved_at", { ascending: false }),
+    readSalesRegister((start, end) =>
+      sb.from("master_specifications").select("id,opportunity_id,customer_id,specification_number,title,status,current_version", { count: "exact" }).order("updated_at", { ascending: false })
+        .order("id").range(start, end),
+    ),
+    readSalesRegister((start, end) =>
+      sb.from("customer_requirements").select("id,requirement_number,opportunity_id,customer_id,title,status,current_revision,customer_reference,updated_at,opportunity:sales_opportunities(id,name,opportunity_number),customer:customers(id,legal_name,customer_code)", { count: "exact" }).neq("status", "archived").order("updated_at", { ascending: false })
+        .order("id").range(start, end),
+    ),
+    readSalesRegister((start, end) =>
+      sb.from("requirement_feasibility_reviews").select("id,requirement_id,department_id,reviewer_user_id,status,findings,assumptions,risks,reviewed_at,created_at,requirement:customer_requirements(id,requirement_number,title,current_revision),department:departments(id,name,code)", { count: "exact" }).order("created_at", { ascending: false })
+        .order("id").range(start, end),
+    ),
+    readSalesRegister((start, end) =>
+      sb.from("sales_commercial_records").select("id,requirement_id,quotation_reference,currency,quoted_amount,status,customer_authorized_at,authorization_reference", { count: "exact" }).order("updated_at", { ascending: false })
+        .order("id").range(start, end),
+    ),
+    readSalesRegister((start, end) =>
+      sb.from("requirement_baselines").select("id,requirement_id,baseline_number,revision_number,status,approved_at", { count: "exact" }).order("approved_at", { ascending: false })
+        .order("id").range(start, end),
+    ),
     sb.from("customer_portal_access").select("id,customer_id,contact_id,access_token,label,expires_at,is_active,customer:customers(id,legal_name),contact:customer_contacts(id,full_name,email)").order("created_at", { ascending: false }),
-    sb.from("sales_project_handovers").select("id,baseline_id,project_id,status,handover_notes,initiated_at,baseline:requirement_baselines(id,baseline_number,requirement_id)").order("created_at", { ascending: false }),
+    readSalesRegister((start, end) =>
+      sb.from("sales_project_handovers").select("id,baseline_id,project_id,status,handover_notes,initiated_at,baseline:requirement_baselines(id,baseline_number,requirement_id)", { count: "exact" }).order("created_at", { ascending: false })
+        .order("id").range(start, end),
+    ),
     sb.from("departments").select("id,name,code").eq("is_active", true).order("sort_order").order("name"),
     sb.from("employees").select("user_id,display_name,official_email").not("user_id", "is", null).eq("employment_status", "ACTIVE").order("display_name"),
     sb.from("customer_complaints").select("id,complaint_code,title,severity,status,owner_user_id,customer_visible_update,updated_at").order("updated_at", { ascending: false }).limit(12),
