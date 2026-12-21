@@ -16,6 +16,7 @@ export const Route = createFileRoute("/_authenticated/customer-service/returns")
             { key: "complaint_code", label: "Complaint" },
             { key: "claim_code", label: "Warranty claim" },
             { key: "shipped_serial", label: "Shipped serial" },
+            { key: "firmware_reference", label: "Firmware reference" },
             { key: "received_date", label: "Received" },
             { key: "return_reason", label: "Reason" },
             { key: "status", label: "Status" },

@@ -122,7 +122,7 @@ export function Phase9ListPage({
         const { data, error } = await supabase
           .from("customer_returns")
           .select(
-            "id,return_code,received_date,return_reason,status,disposition,production_unit_id,unit:production_units!customer_returns_production_unit_id_fkey(serial_number),warranty_claim_id,warranty:customer_warranty_claims!customer_returns_warranty_claim_id_fkey(claim_code),complaint_id,complaint:customer_complaints!customer_returns_complaint_id_fkey(complaint_code)",
+            "id,return_code,received_date,return_reason,status,disposition,production_unit_id,unit:production_units!customer_returns_production_unit_id_fkey(serial_number,firmware_reference),warranty_claim_id,warranty:customer_warranty_claims!customer_returns_warranty_claim_id_fkey(claim_code),complaint_id,complaint:customer_complaints!customer_returns_complaint_id_fkey(complaint_code)",
           )
           .order("created_at", { ascending: false });
         if (error) throw error;
@@ -131,6 +131,7 @@ export function Phase9ListPage({
           complaint_code:
             record.complaint?.complaint_code ?? (record.complaint_id ? "Unavailable" : null),
           shipped_serial: record.unit?.serial_number ?? (record.production_unit_id ? "Unavailable" : null),
+          firmware_reference: record.unit ? record.unit.firmware_reference?.trim() || "Not recorded" : record.production_unit_id ? "Unavailable" : null,
         }));
       }
       const { data, error } = await sb
