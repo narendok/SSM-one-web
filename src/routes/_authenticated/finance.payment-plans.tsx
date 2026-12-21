@@ -1,3 +1,4 @@
+import { ReceiptReview } from "@/components/phase6/ReceiptReview";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
 import { PermissionGate } from "@/components/PermissionGate";
@@ -45,6 +46,7 @@ function PaymentMilestonesPage() {
           </PermissionGate>
         </nav>
       )}
+      {order && <ReceiptReview order={order} />}
       <OperationalListPage
         purchaseOrderId={order}
         status={status}
