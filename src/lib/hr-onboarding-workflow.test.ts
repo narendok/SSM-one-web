@@ -21,7 +21,7 @@ it.each([null, "user-linked"])("reopens the saved checklist with account link %s
     context: { userId: "hr", supabase: { from, rpc: async () => ({ data: true, error: null }) } },
   })).resolves.toEqual({
     employeeId: "employee", onboardingId: "checklist", employeeCode: "EMP-4",
-    invitationStatus: userId ? "account_linked" : "pending", existing: true,
+    invitationStatus: userId ? "account_linked" : "pending", checklistIncomplete: false, existing: true,
   });
   expect(from.mock.calls.map(([table]) => table)).toEqual(["hr_applications", "hr_employee_onboardings"]);
 });

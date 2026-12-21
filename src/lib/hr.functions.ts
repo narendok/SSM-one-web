@@ -422,16 +422,29 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
       throw new Error("Only a hired candidate can begin employee onboarding.");
     }
     const { data: existingOnboarding, error: existingOnboardingError } = await sb.from("hr_employee_onboardings")
-      .select("id,employee_id,employee:employees(employee_code,user_id)")
+      .select("id,employee_id,plan_id,employee:employees(employee_code,user_id)")
       .eq("application_id", data.applicationId).maybeSingle();
     if (existingOnboardingError) throw new Error(existingOnboardingError.message);
-    if (existingOnboarding) return {
-      employeeId: existingOnboarding.employee_id,
-      onboardingId: existingOnboarding.id,
-      employeeCode: existingOnboarding.employee?.employee_code ?? null,
-      invitationStatus: existingOnboarding.employee?.user_id ? "account_linked" : "pending",
-      existing: true,
-    };
+    if (existingOnboarding) {
+      let checklistIncomplete = false;
+      if (existingOnboarding.plan_id) {
+        const [template, savedItems] = await Promise.all([
+          sb.from("hr_onboarding_items").select("id").eq("plan_id", existingOnboarding.plan_id),
+          sb.from("hr_employee_onboarding_items").select("source_item_id").eq("onboarding_id", existingOnboarding.id),
+        ]);
+        const savedSourceIds = new Set((savedItems.data ?? []).map((item: { source_item_id: string | null }) => item.source_item_id));
+        checklistIncomplete = Boolean(template.error || savedItems.error ||
+          ((template.data ?? []).length > 0 && ![...savedSourceIds].some(Boolean)));
+      }
+      return {
+        employeeId: existingOnboarding.employee_id,
+        onboardingId: existingOnboarding.id,
+        employeeCode: existingOnboarding.employee?.employee_code ?? null,
+        invitationStatus: existingOnboarding.employee?.user_id ? "account_linked" : "pending",
+        checklistIncomplete,
+        existing: true,
+      };
+    }
 
     const departmentId = data.departmentId ?? application.posting?.department_id ?? null;
     let templateItems: Array<{
