@@ -170,9 +170,9 @@ it("saves linked enquiry parameters with proposal wizard overrides", async () =>
   fireEvent.change(proposalName, { target: { value: "Manual proposal" } });
   const summary = screen.getByPlaceholderText("Controlled summary of the proposed product need.");
   fireEvent.change(summary, { target: { value: "Manual requirement" } });
-  fireEvent.click(screen.getByRole("button", { name: "7-Step Guided Wizard" }));
+  fireEvent.click(screen.getByRole("button", { name: "Guided Requirement Wizard" }));
 
-  const frame = screen.getByTitle("7-Step Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+  const frame = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
   const bridgeId = new URL(frame.src).searchParams.get("bridge");
   const message = {
     origin: window.location.origin,
@@ -184,10 +184,10 @@ it("saves linked enquiry parameters with proposal wizard overrides", async () =>
   };
 
   fireEvent(window, new MessageEvent("message", { ...message, source: window }));
-  expect(screen.getByTitle("7-Step Auto-Guided Requirement Wizard")).toBeTruthy();
+  expect(screen.getByTitle("Auto-Guided Requirement Wizard")).toBeTruthy();
   fireEvent(window, new MessageEvent("message", { ...message, source: frame.contentWindow }));
 
-  await waitFor(() => expect(screen.queryByTitle("7-Step Auto-Guided Requirement Wizard")).toBeNull());
+  await waitFor(() => expect(screen.queryByTitle("Auto-Guided Requirement Wizard")).toBeNull());
   const form = proposalName.closest("form")!;
   const values = new FormData(form);
   expect(values.get("name")).toBe("Manual proposal");
@@ -232,8 +232,8 @@ it("saves the guided New Enquiry as an enquiry only", async () => {
   fireEvent.change(screen.getByPlaceholderText(/What is being requested/), {
     target: { value: "Customer needs a pilot batch." },
   });
-  fireEvent.click(screen.getByRole("button", { name: "7-Step Guided Wizard" }));
-  const frame = screen.getByTitle("7-Step Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+  fireEvent.click(screen.getByRole("button", { name: "Guided Requirement Wizard" }));
+  const frame = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
   fireEvent(window, new MessageEvent("message", {
     origin: window.location.origin,
     source: frame.contentWindow,
@@ -243,7 +243,7 @@ it("saves the guided New Enquiry as an enquiry only", async () => {
       wizardConfiguration: { voltageSystem: "24V", masterRequirements: { "INT-0012": "Example region" } },
     },
   }));
-  await waitFor(() => expect(screen.queryByTitle("7-Step Auto-Guided Requirement Wizard")).toBeNull());
+  await waitFor(() => expect(screen.queryByTitle("Auto-Guided Requirement Wizard")).toBeNull());
   const summary = screen.getByPlaceholderText(/What is being requested/) as HTMLTextAreaElement;
   expect(summary.value).toContain("Customer needs a pilot batch.");
   expect(summary.value).toContain("INT-0012: Example region");

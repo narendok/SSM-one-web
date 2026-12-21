@@ -64,16 +64,16 @@ export function GuidedRequirementWizardDialog({
       <DialogContent className="flex h-[92vh] max-w-[96vw] flex-col gap-2 p-3 sm:max-w-[1440px]">
         <DialogHeader className="flex-row items-center justify-between space-y-0 border-b pb-2 pr-8">
           <div>
-            <DialogTitle className="text-base">7-Step Auto-Guided Requirement Wizard</DialogTitle>
+            <DialogTitle className="text-base">Auto-Guided Requirement Wizard</DialogTitle>
             <DialogDescription className="text-xs">
-              Configure Vehicle/Power, Hardware I/O, Networks, Harness, Mounting, Production, and DVP standards. Click{" "}
+              Review configurable customer requirement groups and selected parameters. Click{" "}
               <span className="font-medium text-foreground">Send Guided Draft to SSM</span> to apply your selections to the current draft.
             </DialogDescription>
           </div>
           <div className="flex items-center gap-2">
             <Button type="button" variant="outline" size="sm" asChild>
               <a href="/design-previews/master-700-parameters.html" target="_blank" rel="noreferrer">
-                Open 700-Parameter Sheet
+                Open parameter reference
               </a>
             </Button>
           </div>
@@ -82,7 +82,7 @@ export function GuidedRequirementWizardDialog({
         <iframe
           ref={iframeRef}
           src={iframeSrc}
-          title="7-Step Auto-Guided Requirement Wizard"
+          title="Auto-Guided Requirement Wizard"
           className="h-full w-full flex-1 rounded-md border bg-background"
         />
       </DialogContent>
