@@ -97,7 +97,18 @@ export function CreateRequisitionDialog({
           </div>
           <div className="space-y-1.5">
              <Label>Job profile</Label>
-             <Select value={form.jobProfileId} onValueChange={(value) => setForm((current) => ({ ...current, jobProfileId: value }))}>
+             <Select value={form.jobProfileId} onValueChange={(value) => {
+               const profile = jobProfiles.find((item) => item.id === value);
+               const department = departments.find((item) => item.id === profile?.department_id);
+               setForm((current) => ({
+                 ...current,
+                 jobProfileId: value,
+                 title: current.title.trim() ? current.title : profile?.designation || profile?.name || "",
+                 departmentId: current.departmentId === NONE && department
+                   ? department.id
+                   : current.departmentId,
+               }));
+             }}>
                <SelectTrigger><SelectValue placeholder="Optional profile" /></SelectTrigger>
                <SelectContent><SelectItem value={NONE}>No profile</SelectItem>{jobProfiles.map((profile) => <SelectItem key={profile.id} value={profile.id}>{profile.name}</SelectItem>)}</SelectContent>
              </Select>
