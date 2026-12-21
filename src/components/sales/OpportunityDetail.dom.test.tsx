@@ -248,6 +248,10 @@ it.each([
       return;
     }
 
+    await user.click(screen.getByRole("button", { name: "Edit as new revision" }));
+    expect(screen.getByLabelText("Value for INT-0001")).toHaveProperty("value", "12 V nominal");
+    expect(screen.getByLabelText("Include INT-0001")).toHaveProperty("checked", true);
+
     expect(
       screen.getByRole("heading", { name: "Product Requirements Specification" }),
     ).toBeTruthy();

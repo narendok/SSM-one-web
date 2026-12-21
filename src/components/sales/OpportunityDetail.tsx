@@ -140,7 +140,10 @@ function SpecificationEditor({
         developmentScope: String(form.get("developmentScope") ?? "").trim(),
         workstreams,
         requirementSummary: String(form.get("requirementSummary") ?? "").trim(),
-        guidedParameters: draft.guidedParameters,
+        guidedParameters: draft.guidedParameters?.flatMap(({ id }, index) => {
+          const value = String(form.get("guided-value-" + index) ?? "").trim();
+          return form.has("guided-include-" + index) && value ? [{ id, value }] : [];
+        }),
         powerAndUnits: String(form.get("powerAndUnits") ?? "").trim(),
         interfaces: String(form.get("interfaces") ?? "").trim(),
         connectivityAndGnss: String(form.get("connectivityAndGnss") ?? "").trim(),
@@ -225,13 +228,20 @@ function SpecificationEditor({
             Carried-forward guided parameters
           </summary>
           <p className="mt-2 text-muted-foreground">
-            These selections are retained from the source revision.
+            Edit a value or uncheck a row to leave it out of the new revision.
           </p>
           <dl className="mt-2 divide-y">
             {draft.guidedParameters.map(({ id, value }, index) => (
               <div key={`${id}-${index}`} className="grid grid-cols-[auto_1fr] gap-3 py-2">
-                <dt className="font-medium">{id}</dt>
-                <dd className="whitespace-pre-wrap break-words">{value}</dd>
+                <dt className="font-medium">
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" name={"guided-include-" + index} defaultChecked aria-label={"Include " + id} />
+                    {id}
+                  </label>
+                </dt>
+                <dd>
+                  <Textarea name={"guided-value-" + index} aria-label={"Value for " + id} defaultValue={value} maxLength={2000} />
+                </dd>
               </div>
             ))}
           </dl>
@@ -628,8 +638,19 @@ export function OpportunityDetail({
                       Open source view
                     </Button>
                   )}
-                  {editingSpecification ? (
+                  {specification && !version.data && (
+                    <p role={version.isError ? "alert" : "status"} className="mt-2 text-sm text-muted-foreground">
+                      {version.isError ? "Could not load the source revision." : "Loading source revision…"}
+                      {version.isError && (
+                        <Button type="button" size="sm" variant="link" onClick={() => void version.refetch()}>
+                          Retry
+                        </Button>
+                      )}
+                    </p>
+                  )}
+                  {editingSpecification && (!specification || version.data) ? (
                     <SpecificationEditor
+                      key={version.data?.id ?? opportunity.id}
                       opportunity={opportunity}
                       specification={specification}
                       version={version.data ?? null}
@@ -640,6 +661,7 @@ export function OpportunityDetail({
                       type="button"
                       className="mt-3"
                       variant="outline"
+                      disabled={Boolean(specification && !version.data)}
                       onClick={() => setEditingSpecification(true)}
                     >
                       {specification ? "Edit as new revision" : "Add Master Specification"}
