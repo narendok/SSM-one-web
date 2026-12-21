@@ -18,7 +18,7 @@ export const Route = createFileRoute("/_authenticated/procurement/inward")({
   }),
   component: () => (
     <PermissionGate permission="procurement.view">
-      <InwardPage />
+      <InwardScope />
     </PermissionGate>
   ),
   head: () => ({
@@ -33,10 +33,14 @@ export const Route = createFileRoute("/_authenticated/procurement/inward")({
   }),
 });
 
-function InwardPage() {
+function InwardScope() {
+  const { grn, order } = Route.useSearch();
+  return <InwardPage key={`${grn ?? "all"}:${order ?? "all"}`} grn={grn} order={order} />;
+}
+
+function InwardPage({ grn, order }: { grn?: string; order?: string }) {
   const [open, setOpen] = useState(false);
   const [saved, setSaved] = useState<{ id: string; number: string } | null>(null);
-  const { grn, order } = Route.useSearch();
   const { data: grns = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["grns", grn ?? null, order ?? null], queryFn: () => fetchGrns(grn, order),
   });
