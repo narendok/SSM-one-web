@@ -259,6 +259,8 @@ it.each([
       screen.getByRole("heading", { name: "Product Requirements Specification" }),
     ).toBeTruthy();
     expect(screen.getByRole("cell", { name: "12 V nominal" })).toBeTruthy();
+    expect(screen.getByText("Volumes", { selector: "dt" })).toBeTruthy();
+    expect(screen.getByText("Schedule", { selector: "dt" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "DVP preview" }));
     expect(screen.getByRole("heading", { name: "Design Verification Plan" })).toBeTruthy();
     expect(screen.getByRole("cell", { name: "To be planned" })).toBeTruthy();

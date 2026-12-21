@@ -20,7 +20,7 @@ export function CustomerBaselineDrafts({
         | "requestedStandards"
         | "exclusions"
     ]: string | null;
-  } & Pick<MasterSpecificationDraft, "guidedParameters">;
+  } & Pick<MasterSpecificationDraft, "guidedParameters"> & Partial<Pick<MasterSpecificationDraft, "volumes" | "schedule">>;
   issued?: boolean;
 }) {
   const [draft, setDraft] = useState<"PRS" | "DVP">("PRS");
@@ -72,6 +72,8 @@ export function CustomerBaselineDrafts({
               ["Environment and IP", source.environmentAndIp],
               ["Requested standards", source.requestedStandards],
               ["Exclusions", source.exclusions],
+              ...(!issued && source.volumes !== undefined ? [["Volumes", source.volumes]] : []),
+              ...(!issued && source.schedule !== undefined ? [["Schedule", source.schedule]] : []),
             ].map(([label, value]) => (
               <div key={label} className="min-w-0">
                 <dt className="font-medium">{label}</dt>
