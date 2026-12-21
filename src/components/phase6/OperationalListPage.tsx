@@ -1,3 +1,4 @@
+import { ScarPreview } from "./ScarPreview";
 import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -248,6 +249,13 @@ function OperationalRegister({
                               }}>View inspection</Link>
                             </PermissionGate>
                             : String(record[column.key] ?? "—").replaceAll("_", " ")}
+                      {config.table === "supplier_ncrs" && column.key === "ncr_number" &&
+                        typeof record.id === "string" && typeof record.grn_id === "string" &&
+                        typeof record.vendor_id === "string" && typeof record.inspection_id === "string" &&
+                        <PermissionGate permission="quality.view"><PermissionGate permission="procurement.view">
+                          <ScarPreview actorId={actorId} id={record.id} grn={record.grn_id}
+                            vendor={record.vendor_id} inspection={record.inspection_id} />
+                        </PermissionGate></PermissionGate>}
                     </TableCell>
                   ))}
                   {config.review && (
