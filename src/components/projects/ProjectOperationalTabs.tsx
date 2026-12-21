@@ -1,3 +1,4 @@
+import { RevisionParameterLabel } from "@/components/sales/RevisionParameterLabel";
 import { masterSpecificationDraftSchema } from "@/lib/master-specification";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -191,11 +192,11 @@ export function ProjectRequirementContext({ projectId, baselineId }: { projectId
             {approvedRows.length > 0 && (
               <details>
                 <summary className="cursor-pointer text-sm font-medium">Approved requirement parameters</summary>
-                <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-                  {approvedRows.map(({ id, value }, index) => (
-                    <div key={id + "-" + index} className="contents">
-                      <dt className="font-medium">{id}</dt>
-                      <dd className="whitespace-pre-wrap break-words">{value}</dd>
+                <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+                  {approvedRows.map((row, index) => (
+                    <div key={row.id + "-" + index} className="contents">
+                      <dt className="font-medium"><RevisionParameterLabel row={row} /></dt>
+                      <dd className="whitespace-pre-wrap break-words">{row.value}</dd>
                     </div>
                   ))}
                 </dl>

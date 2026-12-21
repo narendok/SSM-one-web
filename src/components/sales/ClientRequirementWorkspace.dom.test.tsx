@@ -47,6 +47,12 @@ it("restores client selections within a scope and clears them on reassignment", 
   }), window.location.origin);
   apply(frame, "South");
   expect(detail.value).toContain("South");
+  expect(screen.getByText("What is the target country/market?")).toBeTruthy();
+  fireEvent.change(detail, { target: { value: "Manual context\n" + detail.value } });
+  apply(open(), "West");
+  expect(detail.value).toContain("Manual context");
+  expect(detail.value).not.toContain("INT-0012: South");
+  expect(screen.getByText("West")).toBeTruthy();
   fireEvent.change(detail, { target: { value: "Manual notes" } });
   apply(open(), "East");
   expect(detail.value).toBe("Manual notes");

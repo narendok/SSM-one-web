@@ -1,3 +1,4 @@
+import { snapshotRows } from "./snapshot-parameters";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { clientRequirementIntakeSchema } from "./client-requirement-intake";
@@ -19,7 +20,7 @@ export const submitClientRequirement = createServerFn({ method: "POST" })
       p_customer_reference: data.customerReference,
       p_requirement_data: {
         description: data.description,
-        ...(data.guidedParameters?.length ? { guidedParameters: data.guidedParameters } : {}),
+        ...(data.guidedParameters?.length ? { guidedParameters: snapshotRows(data.guidedParameters) } : {}),
       },
       p_request_key: data.requestKey,
     });

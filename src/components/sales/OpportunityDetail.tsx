@@ -1,3 +1,4 @@
+import { RevisionParameterLabel } from "@/components/sales/RevisionParameterLabel";
 import { reviewedSummary } from "@/lib/guided-requirement-bridge";
 import { ParameterChanges, type EditableParameter } from "./ParameterChanges";
 import { ParameterLabel } from "./EnquiryRequirements";
@@ -947,11 +948,11 @@ function SubmittedRequirementRows({ actorId, requirement }: {
         </p>
       )}
       {revision.isSuccess && (revision.data.length > 0 ? (
-        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-          {revision.data.map(({ id, value }, index) => (
-            <div key={id + "-" + index} className="contents">
-              <dt className="font-medium">{id}</dt>
-              <dd className="whitespace-pre-wrap break-words">{value}</dd>
+        <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+          {revision.data.map((row, index) => (
+            <div key={row.id + "-" + index} className="contents">
+              <dt className="font-medium"><RevisionParameterLabel row={row} /></dt>
+              <dd className="whitespace-pre-wrap break-words">{row.value}</dd>
             </div>
           ))}
         </dl>

@@ -327,7 +327,7 @@ it("loads submitted rows for the displayed customer and exact requirement revisi
     select: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
     maybeSingle: vi.fn().mockResolvedValue({
-      data: { requirement_data: { guidedParameters: [{ id: "INT-0012", value: "Submitted region" }] } },
+      data: { requirement_data: { guidedParameters: [{ id: "INT-0012", value: "Submitted region", question: "Original market?", unit: "Region" }] } },
       error: null,
     }),
   };
@@ -348,6 +348,8 @@ it("loads submitted rows for the displayed customer and exact requirement revisi
     details.open = true;
     fireEvent(details, new Event("toggle"));
     expect(await screen.findByText("Submitted region")).toBeTruthy();
+    expect(screen.getByText("Original market?")).toBeTruthy();
+    expect(screen.getByText("Unit · Region")).toBeTruthy();
     expect(from).toHaveBeenCalledWith("customer_requirement_revisions");
     expect(query.eq).toHaveBeenCalledWith("requirement_id", "requirement-1");
     expect(query.eq).toHaveBeenCalledWith("revision_number", 3);

@@ -1,3 +1,5 @@
+import { ParameterLabel } from "@/components/sales/EnquiryRequirements";
+import { reviewedSummary } from "@/lib/guided-requirement-bridge";
 import { GuidedRequirementWizardDialog } from "@/components/sales/GuidedRequirementWizardDialog";
 import { ClientBaselineReviews } from "@/components/sales/ClientBaselineReviews";
 import { useAuth } from "@/hooks/useAuth";
@@ -60,7 +62,7 @@ function ClientRequirementCard({ access, unavailableReason }: { access: { state:
     const [opportunityId] = opportunityIds;
     const [customerId] = customerIds;
     requestKey.current = clientRequirementRequestKey(requestKey.current);
-    try { await submit({ data: { opportunityId, customerId, requestKey: requestKey.current, title, customerReference: customerReference || null, description, guidedParameters: selectedParameters } }); toast.success("Client requirement submitted"); clearDraft(); }
+    try { await submit({ data: { opportunityId, customerId, requestKey: requestKey.current, title, customerReference: customerReference || null, description: reviewedSummary(description, generatedDescription.current, Boolean(generatedDescription.current), selectedParameters.length), guidedParameters: selectedParameters } }); toast.success("Client requirement submitted"); clearDraft(); }
     catch (error: any) { toast.error(error?.message ?? "Could not submit the requirement."); }
   };
   const canDraft = access.state === "ACTIVE";
@@ -70,10 +72,10 @@ function ClientRequirementCard({ access, unavailableReason }: { access: { state:
       <summary className="cursor-pointer text-sm font-medium">
         Selected wizard parameters ({selectedParameters.length})
       </summary>
-      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+      <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
         {selectedParameters.map(({ id, value }) => (
           <div key={id} className="contents">
-            <dt className="font-medium">{id}</dt>
+            <dt className="font-medium"><ParameterLabel id={id} /></dt>
             <dd className="whitespace-pre-wrap break-words">{value}</dd>
           </div>
         ))}
@@ -84,11 +86,22 @@ function ClientRequirementCard({ access, unavailableReason }: { access: { state:
     readSelections={() => selectedParameters.map((row) => ({ ...row, included: true }))}
     onOpenChange={setWizardOpen}
     onApplyDraft={(fields) => {
+      let manual = description;
+      if (description.trim() && description !== generatedDescription.current && generatedDescription.current) {
+        try {
+          manual = reviewedSummary(description, generatedDescription.current, true, fields.selectedParameters.length);
+        } catch (error) {
+          return error instanceof Error ? error.message : "Review your draft before replacing parameters.";
+        }
+      }
       setSelectedParameters(fields.selectedParameters);
       setTitle((current) => current.trim() ? current : fields.projectTitle);
       if (!description.trim() || description === generatedDescription.current) {
         generatedDescription.current = fields.requirementSummary;
         setDescription(fields.requirementSummary);
+      } else if (manual !== description) {
+        generatedDescription.current = "";
+        setDescription(manual);
       }
     }}
   /></CardContent></Card>;
