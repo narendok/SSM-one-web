@@ -141,6 +141,9 @@ function InwardPage() {
                       </Button>
                     </PermissionGate>
                   )}
+                  <Button asChild variant="link" size="sm">
+                    <Link to="/procurement/supplier-quality" search={{ grn: g.id }}>View supplier NCRs</Link>
+                  </Button>
                   <PermissionGate permission="quality.view">
                     <Button asChild variant="link" size="sm">
                       <Link to="/quality/incoming" search={{ grn: g.id }}>View inspections</Link>

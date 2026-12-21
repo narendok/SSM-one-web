@@ -58,6 +58,7 @@ export function OperationalListPage({
   config: OperationalConfig;
   status?: string;
   purchaseOrderId?: string;
+  receiptId?: string;
   onStatusChange?: (value: string) => void;
 }) {
   const { user } = useAuth();
@@ -67,6 +68,7 @@ export function OperationalListPage({
       config={config}
       status={status}
       purchaseOrderId={purchaseOrderId}
+      receiptId={receiptId}
       onStatusChange={onStatusChange}
       actorId={user.id}
     />
@@ -83,6 +85,7 @@ function OperationalRegister({
   config: OperationalConfig;
   status?: string;
   purchaseOrderId?: string;
+  receiptId?: string;
   onStatusChange?: (value: string) => void;
   actorId: string;
 }) {
@@ -96,7 +99,7 @@ function OperationalRegister({
     isError,
     refetch,
   } = useQuery({
-    queryKey: [config.table, actorId, status, purchaseOrderId],
+    queryKey: [config.table, actorId, status, purchaseOrderId, receiptId],
     queryFn: async () => {
       if (config.table === "payment_milestones") {
         let query = supabase
@@ -117,9 +120,10 @@ function OperationalRegister({
         }));
       }
       if (config.table === "supplier_ncrs") {
-        const { data, error } = await supabase.from("supplier_ncrs")
+        const query = supabase.from("supplier_ncrs")
           .select("id,ncr_number,vendor_id,grn_id,issue_summary,status,response_due_date,receipt:goods_receipt_notes!supplier_ncrs_grn_id_fkey(grn_number)")
           .order("created_at", { ascending: false });
+        const { data, error } = await (receiptId ? query.eq("grn_id", receiptId) : query);
         if (error) throw error;
         return (data ?? []).map((record): Record<string, unknown> => ({
           ...record,
