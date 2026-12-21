@@ -29,6 +29,7 @@ export function SalesProjectStart({
   const [notes, setNotes] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const requestKey = useRef<string | null>(null);
+  const submitting = useRef(false);
   const eligibility = useQuery({
     queryKey: ["sales-project-start", actorId, baseline.id],
     queryFn: () => read({ data: { baselineId: baseline.id } }),
@@ -50,12 +51,13 @@ export function SalesProjectStart({
       notes: string;
       requestKey: string;
     }) => start({ data }),
-    onSuccess: async () => {
-      await Promise.all([
+    onSuccess: () => {
+      void Promise.all([
         client.invalidateQueries({ queryKey: ["sales_overview"] }),
         client.invalidateQueries({ queryKey: ["projects"] }),
       ]);
     },
+    onSettled: () => { submitting.current = false; },
   });
 
   if (submission.isSuccess) return (
@@ -68,7 +70,7 @@ export function SalesProjectStart({
       </Button>
     </div>
   );
-  if (eligibility.isError)
+  if (!requestKey.current && eligibility.isError)
     return (
       <p role="alert">
         Project start eligibility could not be verified.{" "}
@@ -77,11 +79,11 @@ export function SalesProjectStart({
         </Button>
       </p>
     );
-  if (!eligibility.isFetchedAfterMount || !eligibility.data) return null;
+  if (!requestKey.current && (!eligibility.isFetchedAfterMount || !eligibility.data)) return null;
 
   const valid =
     confirmed &&
-    (decision === "RESEARCH_POC" || pilot.data === true) &&
+    (requestKey.current !== null || decision === "RESEARCH_POC" || pilot.data === true) &&
     notes.trim().length >= 3 &&
     departments.some(({ id }) => id === departmentId);
 
@@ -91,7 +93,8 @@ export function SalesProjectStart({
       aria-label={`Start ${label}`}
       onSubmit={(event) => {
         event.preventDefault();
-        if (!valid || submission.isPending) return;
+        if (!valid || submitting.current) return;
+        submitting.current = true;
         requestKey.current ??= crypto.randomUUID();
         submission.mutate({
           baselineId: baseline.id,
@@ -104,7 +107,7 @@ export function SalesProjectStart({
     >
       <h3 className="font-medium">{`Start ${label}`}</h3>
       <p className="text-sm">Approved baseline {baseline.baseline_number}</p>
-      {pilot.data && (
+      {(pilot.data || decision === "DIRECT_PILOT") && (
         <label className="grid gap-1 text-sm">
           Start path
           <select
