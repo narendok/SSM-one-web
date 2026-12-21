@@ -70,7 +70,13 @@ function InwardPage() {
             {grns.map((g) => (
               <TableRow key={g.id}>
                 <TableCell className="font-medium">{g.grn_number}</TableCell>
-                <TableCell>{g.po?.po_number ?? "—"}</TableCell>
+                <TableCell>
+                  {g.po_id && g.po?.po_number ? (
+                    <Link className="text-primary hover:underline" to="/procurement/orders" search={{ order: g.po_id }}>
+                      {g.po.po_number}
+                    </Link>
+                  ) : "—"}
+                </TableCell>
                 <TableCell>{g.po?.vendor?.name ?? "—"}</TableCell>
                 <TableCell>
                   {g.vendor_invoice_number}
@@ -99,6 +105,13 @@ function InwardPage() {
                       <Link to="/stores/inventory" search={{ grn: g.id }}>View receipt lots</Link>
                     </Button>
                   </PermissionGate>
+                  {g.po_id && g.po && (
+                    <PermissionGate permission="finance.view">
+                      <Button asChild variant="link" size="sm">
+                        <Link to="/finance/payment-plans" search={{ order: g.po_id, status: undefined }}>View payment milestones</Link>
+                      </Button>
+                    </PermissionGate>
+                  )}
                   <PermissionGate permission="quality.view">
                     <Button asChild variant="link" size="sm">
                       <Link to="/quality/incoming" search={{ grn: g.id }}>View inspections</Link>
