@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -208,18 +208,35 @@ export function CreatePostingDialog({
     ["approved", "open"].includes(selectedRequisition.status) &&
     (selectedRequisition.department_id ?? NONE) === form.departmentId);
 
+  const lastRequisitionDefaults = useRef<Partial<typeof form>>({});
   useEffect(() => {
-    if (!selectedRequisition) return;
+    if (!open) lastRequisitionDefaults.current = {};
+  }, [open]);
+
+  function selectRequisition(id: string) {
+    const source = requisitions.find((item) => item.id === id);
+    const defaults = {
+      title: source?.title ?? "",
+      slug: source ? slugify(source.title) : "",
+      departmentId: source?.department_id ?? NONE,
+      employmentType: source?.employment_type ?? "Full-time",
+      workMode: source?.work_mode ?? "On-site",
+      location: source?.location ?? "",
+    };
+    const previous = lastRequisitionDefaults.current;
+    lastRequisitionDefaults.current = defaults;
     setForm((current) => ({
       ...current,
-      title: current.title || selectedRequisition.title,
-      slug: current.slug || slugify(selectedRequisition.title),
-      departmentId: current.departmentId === NONE && selectedRequisition.department?.id ? selectedRequisition.department.id : current.departmentId,
-      employmentType: current.employmentType || selectedRequisition.employment_type,
-      workMode: current.workMode || selectedRequisition.work_mode,
-      location: current.location || selectedRequisition.location || "",
+      requisitionId: id,
+      isPublished: false,
+      departmentId: defaults.departmentId,
+      title: !current.title || current.title === previous.title ? defaults.title : current.title,
+      slug: !current.slug || current.slug === previous.slug ? defaults.slug : current.slug,
+      employmentType: current.employmentType === (previous.employmentType ?? "Full-time") ? defaults.employmentType : current.employmentType,
+      workMode: current.workMode === (previous.workMode ?? "On-site") ? defaults.workMode : current.workMode,
+      location: !current.location || current.location === previous.location ? defaults.location : current.location,
     }));
-  }, [selectedRequisition]);
+  }
 
   async function handleSubmit() {
     if (!form.title.trim() || !form.slug.trim() || !form.description.trim()) return toast.error("Complete the role title, page link, and description.");
@@ -259,7 +276,7 @@ export function CreatePostingDialog({
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5 sm:col-span-2">
             <Label>Based on requisition</Label>
-            <Select value={form.requisitionId} onValueChange={(value) => setForm((current) => ({ ...current, requisitionId: value }))}>
+            <Select value={form.requisitionId} onValueChange={selectRequisition}>
               <SelectTrigger><SelectValue placeholder="Optional" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value={NONE}>Standalone opening</SelectItem>
