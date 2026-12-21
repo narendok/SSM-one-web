@@ -17,6 +17,7 @@ export const Route = createFileRoute("/_authenticated/customer-service/warranty"
             { key: "complaint_code", label: "Complaint" },
             { key: "dispatch_number", label: "Dispatch" },
             { key: "shipped_serial", label: "Shipped serial" },
+            { key: "firmware_reference", label: "Firmware reference" },
             { key: "eligibility_status", label: "Eligibility" },
             { key: "status", label: "Status" },
           ],

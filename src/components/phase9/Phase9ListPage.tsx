@@ -104,7 +104,7 @@ export function Phase9ListPage({
         const { data, error } = await supabase
           .from("customer_warranty_claims")
           .select(
-            "id,claim_code,claim_summary,complaint_id,eligibility_status,eligibility_notes,status,unit:production_units!customer_warranty_claims_production_unit_id_fkey(serial_number,firmware_reference),complaint:customer_complaints!customer_warranty_claims_complaint_id_fkey(complaint_code,dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number,dispatched_at,status))",
+            "id,claim_code,claim_summary,complaint_id,production_unit_id,eligibility_status,eligibility_notes,status,unit:production_units!customer_warranty_claims_production_unit_id_fkey(serial_number,firmware_reference),complaint:customer_complaints!customer_warranty_claims_complaint_id_fkey(complaint_code,dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number,dispatched_at,status))",
           )
           .order("created_at", { ascending: false });
         if (error) throw error;
@@ -112,8 +112,8 @@ export function Phase9ListPage({
           ...claim,
           complaint_code:
             claim.complaint?.complaint_code ?? (claim.complaint_id ? "Unavailable" : null),
-          shipped_serial: claim.unit?.serial_number,
-          firmware_reference: claim.unit?.firmware_reference,
+          shipped_serial: claim.unit?.serial_number ?? (claim.production_unit_id ? "Unavailable" : null),
+          firmware_reference: claim.unit ? claim.unit.firmware_reference?.trim() || "Not recorded" : claim.production_unit_id ? "Unavailable" : null,
           dispatch_number: claim.complaint?.dispatch?.status === "DISPATCHED" ? claim.complaint.dispatch.dispatch_number : null,
           dispatched_at: claim.complaint?.dispatch?.status === "DISPATCHED" ? claim.complaint.dispatch.dispatched_at : null,
         }));
