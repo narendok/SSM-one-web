@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { lotStockBucket } from "@/lib/inventory";
 import { supabase } from "@/integrations/supabase/client";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -34,6 +35,7 @@ function StoresInventoryPage() {
 }
 function StoresInventoryContent() {
   const [bucket, setBucket] = useState("all");
+  const [search, setSearch] = useState("");
   const {
     data: lots = [],
     isLoading,
@@ -52,7 +54,17 @@ function StoresInventoryContent() {
       return data ?? [];
     },
   });
-  const visibleLots = bucket === "all" ? lots : lots.filter((lot) => lotStockBucket(lot.quality_status) === bucket);
+  const term = search.trim().toLowerCase();
+  const visibleLots = lots.filter((lot) =>
+    (bucket === "all" || lotStockBucket(lot.quality_status) === bucket) &&
+    (!term || [
+      lot.component?.part_number,
+      lot.lot_number,
+      lot.reel_id,
+      lot.location?.label,
+      lot.receipt_item?.receipt?.grn_number,
+    ].some((value) => value?.toLowerCase().includes(term))),
+  );
   return (
     <div className="space-y-4 p-4 md:p-6">
       <div>
@@ -69,6 +81,11 @@ function StoresInventoryContent() {
           <option value="held">On hold</option>
           <option value="rejected">Rejected</option>
         </select>
+      </label>
+      <label className="block max-w-sm space-y-1 text-sm font-medium">
+        <span>Find a lot</span>
+        <Input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
+          placeholder="Part, lot, reel, location or GRN" />
       </label>
       <Card className="overflow-x-auto">
         <Table>
@@ -103,7 +120,7 @@ function StoresInventoryContent() {
             ) : visibleLots.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
-                  {lots.length ? "No lots match the selected stock status." : "No lot records yet. Receive material through GRN to create traceable stock."}
+                  {lots.length ? "No lots match your search and stock status." : "No lot records yet. Receive material through GRN to create traceable stock."}
                 </TableCell>
               </TableRow>
             ) : (
