@@ -24,7 +24,7 @@ function suggestedStatus(stage: string, currentStatus: string) {
   return TERMINAL_STATUSES.has(stage) ? stage : TERMINAL_STATUSES.has(currentStatus) ? "active" : currentStatus;
 }
 
-export function CandidatePipeline({ applications, interviews, offers, interviewers, selectedOpening, onboardingPlans = [], onboardingPlansReady = true }: { applications: HrApplication[]; interviews: HrInterviewRound[]; offers: HrOffer[]; selectedOpening?: { id: string; title: string }; interviewers: Array<{ id: string; user_id?: string | null; display_name: string | null; official_email: string | null }>; onboardingPlans?: import("@/lib/hr").HrOnboardingPlan[]; onboardingPlansReady?: boolean }) {
+export function CandidatePipeline({ applications, interviews, offers, interviewers, selectedOpening, openingId, onOpeningChange, onboardingPlans = [], onboardingPlansReady = true }: { applications: HrApplication[]; interviews: HrInterviewRound[]; offers: HrOffer[]; selectedOpening?: { id: string; title: string }; openingId: string; onOpeningChange: (id: string) => void; interviewers: Array<{ id: string; user_id?: string | null; display_name: string | null; official_email: string | null }>; onboardingPlans?: import("@/lib/hr").HrOnboardingPlan[]; onboardingPlansReady?: boolean }) {
   const queryClient = useQueryClient();
   const updatePipeline = useServerFn(updateApplicationPipeline);
   const getResumeUrl = useServerFn(getCandidateResumeUrl);
@@ -33,7 +33,6 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
   const [journeyApplication, setJourneyApplication] = useState<HrApplication | null>(null);
   const [onboardingApplication, setOnboardingApplication] = useState<HrApplication | null>(null);
 
-  const [openingId, setOpeningId] = useState(selectedOpening?.id ?? "all");
   const openings = new Map(applications.flatMap(({ posting }) => posting ? [[posting.id, posting.title] as const] : []));
   if (selectedOpening) openings.set(selectedOpening.id, selectedOpening.title);
   const activeOpening = openings.has(openingId) ? openingId : "all";
@@ -77,7 +76,7 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
         {openings.size > 0 && (
           <label className="mb-4 grid max-w-sm gap-1 text-sm">
             Filter by opening
-            <select className="h-9 rounded border bg-background px-2" value={activeOpening} onChange={(event) => setOpeningId(event.target.value)}>
+            <select className="h-9 rounded border bg-background px-2" value={activeOpening} onChange={(event) => onOpeningChange(event.target.value)}>
               <option value="all">All openings</option>
               {[...openings].map(([id, title]) => <option key={id} value={id}>{title}</option>)}
             </select>
