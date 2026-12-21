@@ -6,6 +6,9 @@ import { Phase9ListPage, type Phase9Config } from "./Phase9ListPage";
 
 const returnFixture = vi.hoisted(() => ({ status: "", disposition: "" }));
 const mock = vi.hoisted(() => ({
+  queue: vi.fn(),
+  take: vi.fn(),
+  owner: null as string | null,
   claimUnit: "unit-1",
   eligibility: "REVIEW_REQUIRED",
   notes: null as string | null,
@@ -37,6 +40,7 @@ vi.mock("@/lib/phase9.functions", () => ({
   recordCustomerReturnShipment: mock.ship,
   readCustomerReturnShipment: mock.readShipment,
   savePhase9Record: mock.save,
+  takeServiceComplaint: mock.take,
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
@@ -76,12 +80,16 @@ vi.mock("@/integrations/supabase/client", () => ({
           }),
           order: () => ({ limit: async () => ({ data: [], error: null }) }),
         }),
-        order: async () => ({
+        order: () => ({
+          eq: (field: string, status: string) => ({
+            eq: (key: string, value: string) => mock.queue(field, status, key, value),
+            is: (key: string, value: null) => mock.queue(field, status, key, value),
+          }),
           data:
             table === "customer_complaints"
               ? [
                   ...(mock.complaintSaved ? [{
-                    id: "complaint", complaint_code: "CMP-123", dispatch_id: "dispatch-1",
+                    id: "complaint", complaint_code: "CMP-123", status: "OPEN", owner_user_id: mock.owner, dispatch_id: "dispatch-1",
                     dispatch: { dispatch_number: "DSP-1" }, production_unit_id: "unit-1",
                     unit: { serial_number: "SER-1", firmware_reference: "FW-R1" },
                   }] : []),
@@ -139,6 +147,9 @@ afterEach(() => {
   mock.serializedReturn = false;
   mock.eolScope.mockClear();
   mock.eolApproved = false;
+  mock.owner = null;
+  mock.queue.mockReset();
+  mock.take.mockReset();
   mock.claimUnit = "unit-1";
   mock.complaintSaved = false;
   mock.ship.mockReset();
@@ -467,4 +478,47 @@ it.each([true, false])("previews claim-linked return evidence before saving (uni
       },
     }),
   );
+});
+
+it.each([true, false])("refreshes the actual complaint owner after assignment (won %s)", async (won) => {
+  mock.complaintSaved = true;
+  mock.take.mockImplementation(async () => {
+    mock.owner = won ? "service-reviewer" : "other";
+    if (!won) throw new Error("Already assigned");
+    return { id: "complaint", owner_user_id: mock.owner };
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Phase9ListPage
+        config={{
+          ...config,
+          table: "customer_complaints",
+          columns: [{ key: "complaint_code", label: "Complaint" }],
+        }}
+      />
+    </QueryClientProvider>,
+  );
+  const label = "Assign CMP-123 to me";
+  fireEvent.click(await screen.findByRole("button", { name: label }));
+  await screen.findByText(won ? "Assigned to me" : "Assigned");
+  expect(mock.take).toHaveBeenCalledWith({ data: { complaintId: "complaint" } });
+  expect(screen.queryByRole("button", { name: label })).toBeNull();
+});
+
+it("filters open complaints by authenticated owner or an unassigned owner on the server", async () => {
+  mock.queue.mockResolvedValue({ data: [], error: null });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Phase9ListPage config={{ ...config, table: "customer_complaints" }} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "My open" }));
+  await waitFor(() =>
+    expect(mock.queue).toHaveBeenCalledWith("status", "OPEN", "owner_user_id", "service-reviewer"),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Unassigned open" }));
+  await waitFor(() =>
+    expect(mock.queue).toHaveBeenCalledWith("status", "OPEN", "owner_user_id", null),
+  );
+  await screen.findByText("No records yet.");
 });

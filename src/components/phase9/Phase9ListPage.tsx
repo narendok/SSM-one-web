@@ -8,6 +8,7 @@ import {
   readCustomerReturnShipment,
   recordWarrantyEligibility,
   savePhase9Record,
+  takeServiceComplaint,
 } from "@/lib/phase9.functions";
 import { useAuth } from "@/hooks/useAuth";
 import { Link } from "@tanstack/react-router";
@@ -71,8 +72,13 @@ export function Phase9ListPage({
   const [savedComplaintId, setSavedComplaintId] = useState<string | null>(null);
   const [warrantyClaim, setWarrantyClaim] = useState<WarrantyReviewClaim | null>(null);
   const [activeReturn, setActiveReturn] = useState<ReturnReviewRecord | null>(null);
+  const { user } = useAuth();
+  const isComplaintRegister = config.table === "customer_complaints";
   const isReturnRegister = config.table === "customer_returns";
   const isWarrantyRegister = config.table === "customer_warranty_claims";
+  const columnCount =
+    config.columns.length + (isComplaintRegister || isWarrantyRegister || isReturnRegister ? 1 : 0);
+  const [queue, setQueue] = useState<"all" | "mine" | "unassigned">("all");
   const queryClient = useQueryClient();
   const {
     data = [],
@@ -80,15 +86,24 @@ export function Phase9ListPage({
     isError,
     refetch,
   } = useQuery({
-    queryKey: [config.table],
+    queryKey: [config.table, user?.id, queue],
     queryFn: async () => {
       if (config.table === "customer_complaints") {
-        const { data, error } = await supabase
+        let query = supabase
           .from("customer_complaints")
           .select(
-            "id,complaint_code,title,severity,status,response_due_date,closure_due_date,dispatch_id,production_unit_id,unit:production_units!customer_complaints_production_unit_id_fkey(serial_number,firmware_reference),dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number)",
+            "id,complaint_code,title,severity,status,owner_user_id,response_due_date,closure_due_date,dispatch_id,production_unit_id,unit:production_units!customer_complaints_production_unit_id_fkey(serial_number,firmware_reference),dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number)",
           )
           .order("created_at", { ascending: false });
+        if (queue !== "all") {
+          if (!user) return [];
+          query = query.eq("status", "OPEN");
+          query =
+            queue === "mine"
+              ? query.eq("owner_user_id", user.id)
+              : query.is("owner_user_id", null);
+        }
+        const { data, error } = await query;
         if (error) throw error;
         return (data ?? []).map((record): Record<string, unknown> => ({
           ...record,
@@ -158,6 +173,24 @@ export function Phase9ListPage({
           </Button>
         </PermissionGate>
       </div>
+      {isComplaintRegister && (
+        <div role="group" aria-label="Complaint queue" className="flex flex-wrap gap-2">
+          {(["all", "mine", "unassigned"] as const).map((key) => (
+            <Button
+              key={key}
+              size="sm"
+              variant={queue === key ? "default" : "outline"}
+              aria-pressed={queue === key}
+              onClick={() => {
+                setSavedComplaintId(null);
+                setQueue(key);
+              }}
+            >
+              {{ all: "All complaints", mine: "My open", unassigned: "Unassigned open" }[key]}
+            </Button>
+          ))}
+        </div>
+      )}
       <Card className="overflow-x-auto">
         <Table>
           <TableHeader>
@@ -165,6 +198,7 @@ export function Phase9ListPage({
               {config.columns.map((c) => (
                 <TableHead key={c.key}>{c.label}</TableHead>
               ))}
+              {isComplaintRegister && <TableHead>Owner</TableHead>}
               {(isWarrantyRegister || isReturnRegister) && <TableHead>Review</TableHead>}
             </TableRow>
           </TableHeader>
@@ -173,7 +207,7 @@ export function Phase9ListPage({
               <TableRow>
                 <TableCell
                   className="py-10 text-center"
-                  colSpan={config.columns.length + (isWarrantyRegister || isReturnRegister ? 1 : 0)}
+                  colSpan={columnCount}
                 >
                   Records could not be loaded.{" "}
                   <Button variant="link" onClick={() => void refetch()}>
@@ -183,7 +217,7 @@ export function Phase9ListPage({
               </TableRow>
             ) : isLoading ? (
               <TableRow>
-                <TableCell className="py-10 text-center" colSpan={config.columns.length}>
+                <TableCell className="py-10 text-center" colSpan={columnCount}>
                   Loading…
                 </TableCell>
               </TableRow>
@@ -204,6 +238,27 @@ export function Phase9ListPage({
                         : String(record[column.key] ?? "—").replaceAll("_", " ")}
                     </TableCell>
                   ))}
+                  {isComplaintRegister && (
+                    <TableCell>
+                      {record.owner_user_id ? (
+                        record.owner_user_id === user?.id ? "Assigned to me" : "Assigned"
+                      ) : (
+                        <>
+                          <span>Unassigned</span>
+                          {record.status === "OPEN" && (
+                            <PermissionGate permission="customer_service.edit">
+                              <PermissionGate permission="customer_service.approve">
+                                <TakeComplaint
+                                  id={String(record.id)}
+                                  code={String(record.complaint_code)}
+                                />
+                              </PermissionGate>
+                            </PermissionGate>
+                          )}
+                        </>
+                      )}
+                    </TableCell>
+                  )}
                   {isReturnRegister && (
                     <TableCell>
                       {typeof record.disposition === "string" && record.disposition && (
@@ -276,7 +331,7 @@ export function Phase9ListPage({
               <TableRow>
                 <TableCell
                   className="py-10 text-center text-muted-foreground"
-                  colSpan={config.columns.length}
+                  colSpan={columnCount}
                 >
                   No records yet.
                 </TableCell>
@@ -319,7 +374,10 @@ export function Phase9ListPage({
             if (!next && dispatchHandoffId) onDispatchHandoffClosed?.();
           }}
           onSaved={(id) => {
-            if (config.table === "customer_complaints") setSavedComplaintId(id);
+            if (config.table === "customer_complaints") {
+              setQueue("all");
+              setSavedComplaintId(id);
+            }
             void queryClient.invalidateQueries({ queryKey: [config.table] });
           }}
         />
@@ -1138,3 +1196,24 @@ function ReturnProgressDialog({
 }
 
 type ReturnReviewRecord = { id: string; code: string; status: string; requiresSerial: boolean; unitId: string | null; receivedDate: string | null };
+
+function TakeComplaint({ id, code }: { id: string; code: string }) {
+  const client = useQueryClient();
+  const take = useMutation({
+    mutationFn: () => takeServiceComplaint({ data: { complaintId: id } }),
+    onError: (error) => toast.error(error.message),
+    onSettled: () => client.invalidateQueries({ queryKey: ["customer_complaints"] }),
+  });
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      className="ml-2"
+      aria-label={`Assign ${code} to me`}
+      disabled={take.isPending}
+      onClick={() => take.mutate()}
+    >
+      {take.isPending ? "Assigning…" : "Assign to me"}
+    </Button>
+  );
+}

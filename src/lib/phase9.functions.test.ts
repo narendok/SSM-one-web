@@ -17,7 +17,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: { from: adminFrom },
 }));
 
-import { advanceCustomerReturn, savePhase9Record } from "./phase9.functions";
+import { advanceCustomerReturn, savePhase9Record, takeServiceComplaint } from "./phase9.functions";
 
 const complaintId = "00000000-0000-4000-8000-000000000001";
 const claimId = "00000000-0000-4000-8000-000000000002";
@@ -258,4 +258,46 @@ it.each(["SER-41", "WRONG", undefined])("checks the physical RMA serial %s befor
     await expect(result).rejects.toThrow("Confirm the exact shipped serial");
     expect(update).not.toHaveBeenCalled();
   }
+});
+
+describe("service ticket ownership", () => {
+  function attempt(denied = "", lost = false) {
+    const rpc = vi.fn(async (_fn, args) => ({ data: args._permission_key !== denied }));
+    const query = {
+      update: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      is: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      maybeSingle: async () => ({
+        data: lost ? null : { id: complaintId, owner_user_id: "me" },
+      }),
+    };
+    const from = vi.fn(() => query);
+    const run = takeServiceComplaint as unknown as (request: unknown) => Promise<unknown>;
+    const result = run({
+      data: { complaintId },
+      context: { userId: "me", supabase: { rpc, from } },
+    });
+    return { result, query, from };
+  }
+
+  it("only takes an open unassigned ticket for the authenticated employee", async () => {
+    const { result, query, from } = attempt();
+    await expect(result).resolves.toEqual({ id: complaintId, owner_user_id: "me" });
+    expect(from).toHaveBeenCalledWith("customer_complaints");
+    expect(query.update).toHaveBeenCalledWith({ owner_user_id: "me" });
+    expect(query.eq).toHaveBeenCalledWith("id", complaintId);
+    expect(query.eq).toHaveBeenCalledWith("status", "OPEN");
+    expect(query.is).toHaveBeenCalledWith("owner_user_id", null);
+  });
+
+  it.each(["customer_service.edit", "customer_service.approve"])("requires %s", async (key) => {
+    const { result, from } = attempt(key);
+    await expect(result).rejects.toThrow("permission");
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it("does not report success when another employee won the assignment", async () => {
+    await expect(attempt("", true).result).rejects.toThrow("could not be confirmed");
+  });
 });

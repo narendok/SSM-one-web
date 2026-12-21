@@ -312,3 +312,27 @@ export const readCustomerReturnShipment = createServerFn({ method: "GET" })
     if (error) throw new Error("Return shipment history is unavailable in this environment.");
     return shipment;
   });
+
+export const takeServiceComplaint = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data) => z.object({ complaintId: z.string().uuid() }).strict().parse(data))
+  .handler(async ({ data, context }) => {
+    for (const permission of ["customer_service.edit", "customer_service.approve"]) {
+      const { data: allowed, error } = await context.supabase.rpc("has_permission", {
+        _user_id: context.userId,
+        _permission_key: permission,
+      });
+      if (error || !allowed) throw new Error("Service ownership permission is required.");
+    }
+    const { data: ticket, error } = await context.supabase
+      .from("customer_complaints")
+      .update({ owner_user_id: context.userId })
+      .eq("id", data.complaintId)
+      .eq("status", "OPEN")
+      .is("owner_user_id", null)
+      .select("id,owner_user_id")
+      .maybeSingle();
+    if (error || !ticket || ticket.owner_user_id !== context.userId)
+      throw new Error("Assignment could not be confirmed. Check the refreshed ticket.");
+    return ticket;
+  });
