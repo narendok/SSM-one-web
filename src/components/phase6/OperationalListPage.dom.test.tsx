@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   canEdit: false,
   milestoneStatus: "DRAFT",
   reads: [] as string[],
+  receiptReads: [] as Array<[string, string]>,
 }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: state.actor } }) }));
 vi.mock("@/components/PermissionGate", () => ({
@@ -33,10 +34,16 @@ vi.mock("@/integrations/supabase/client", () => ({
             notes: "Payment terms: 30 days", approved_at: "2026-09-25", expected_delivery_date: null }],
           error: null,
         }) }),
-        order: async () => {
+        order: () => {
           const actor = state.actor;
           if (table === "payment_milestones") state.reads.push(actor);
-          return {
+          if (table === "supplier_ncrs") return {
+            eq: async (column: string, id: string) => {
+              state.receiptReads.push([column, id]);
+              return { data: [{ id, grn_id: id, receipt: { grn_number: id } }], error: null };
+            },
+          };
+          return Promise.resolve({
             data: [
               {
                 id: actor,
@@ -46,7 +53,7 @@ vi.mock("@/integrations/supabase/client", () => ({
               },
             ],
             error: null,
-          };
+          });
         },
       }),
     }),
@@ -169,4 +176,20 @@ it("pins a new milestone to the purchase order opened from Procurement", async (
   await waitFor(() => expect(savePhase6Record).toHaveBeenCalledExactlyOnceWith({
     data: { table: "payment_milestones", payload: expect.objectContaining({ po_id: "po-1", amount: 100 }) },
   }));
+});
+it("queries supplier NCRs by receipt and refreshes when the receipt changes", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  const ncrConfig: OperationalConfig = {
+    ...config, table: "supplier_ncrs", columns: [{ key: "grn_number", label: "Source GRN" }],
+  };
+  const page = (receiptId: string) => (
+    <QueryClientProvider client={client}>
+      <OperationalListPage config={ncrConfig} receiptId={receiptId} />
+    </QueryClientProvider>
+  );
+  state.receiptReads.length = 0;
+  const view = render(page("GRN-A"));
+  await waitFor(() => expect(state.receiptReads).toEqual([["grn_id", "GRN-A"]]));
+  view.rerender(page("GRN-B"));
+  await waitFor(() => expect(state.receiptReads).toEqual([["grn_id", "GRN-A"], ["grn_id", "GRN-B"]]));
 });
