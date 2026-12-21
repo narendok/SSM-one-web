@@ -61,7 +61,7 @@ export function CandidateJourneyDialog({ application, interviews, offer, intervi
   }
 
   async function handleFeedback(formData: FormData) {
-    if (submitting.current) return;
+    if (!feedbackRound || submitting.current) return;
     submitting.current = true;
     setPending("feedback");
     try {

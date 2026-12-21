@@ -263,7 +263,7 @@ export function Phase9ListPage({
                           )}
                         </>
                       )}
-                      {record.owner_user_id && record.owner_user_id === user?.id && (
+                      {typeof record.owner_user_id === "string" && record.owner_user_id === user?.id && (
                         <PermissionGate permission="customer_service.edit">
                           <ComplaintReview record={record} />
                         </PermissionGate>
