@@ -1,3 +1,4 @@
+import { readSalesRegister } from "./sales-register";
 import { supabase } from "@/integrations/supabase/client";
 import type { Project } from "@/lib/projects";
 
@@ -44,12 +45,26 @@ function mergeById<T extends { id: string }>(dbItems: T[], fallbackItems: T[]): 
   return Array.from(map.values());
 }
 
+function fetchEnquiries() {
+  return readSalesRegister<SalesEnquiry>((start, end) =>
+    sb.from("sales_enquiries").select("id,enquiry_number,requirement_summary,source,enquiry_date,priority,status,application,product_type,estimated_volume,expected_timeline,next_action,next_action_date,notes,created_at,updated_at,customer:customers(id,legal_name,customer_code,is_sample)", { count: "exact" }).neq("status", "archived").order("created_at", { ascending: false })
+      .order("id").range(start, end),
+  );
+}
+
+function fetchOpportunities() {
+  return readSalesRegister<SalesOpportunity>((start, end) =>
+    sb.from("sales_opportunities").select("id,opportunity_number,enquiry_id,name,stage,status,priority,application,product_type,nda_required,estimated_volume,target_timeline,next_action,next_action_date,customer:customers(id,legal_name,customer_code,is_sample),primary_contact:customer_contacts(id,full_name,email)", { count: "exact" }).neq("status", "archived").order("updated_at", { ascending: false })
+      .order("id").range(start, end),
+  );
+}
+
 export async function fetchSalesOverview(): Promise<{ customers: SalesCustomer[]; contacts: SalesContact[]; enquiries: SalesEnquiry[]; opportunities: SalesOpportunity[]; clientProjects: Project[] | null; masterSpecifications: MasterSpecificationSummary[]; requirements: CustomerRequirement[]; feasibilityReviews: FeasibilityReview[]; feasibilityProvenance: FeasibilityProvenanceState; commercialRecords: CommercialRecord[]; baselines: RequirementBaseline[]; portalAccess: PortalAccess[]; handovers: SalesHandover[]; departments: Array<{ id: string; name: string; code: string | null }>; employees: Array<{ user_id: string; display_name: string | null; official_email: string | null }>; supportTickets: CustomerSupportTicket[] | null }> {
   const [customers, contacts, enquiries, opportunities, clientProjects, masterSpecifications, requirements, feasibilityReviews, commercialRecords, baselines, portalAccess, handovers, departments, employees, supportTickets] = await Promise.all([
     sb.from("customers").select(CUSTOMER_SELECT).neq("status", "archived").order("created_at", { ascending: false }),
     sb.from("customer_contacts").select("id,customer_id,full_name,job_title,email,phone,mobile,is_primary,is_active,customer:customers(id,legal_name,customer_code)").eq("is_active", true).order("full_name"),
-    sb.from("sales_enquiries").select("id,enquiry_number,requirement_summary,source,enquiry_date,priority,status,application,product_type,estimated_volume,expected_timeline,next_action,next_action_date,notes,created_at,updated_at,customer:customers(id,legal_name,customer_code,is_sample)").neq("status", "archived").order("created_at", { ascending: false }),
-    sb.from("sales_opportunities").select("id,opportunity_number,enquiry_id,name,stage,status,priority,application,product_type,nda_required,estimated_volume,target_timeline,next_action,next_action_date,customer:customers(id,legal_name,customer_code,is_sample),primary_contact:customer_contacts(id,full_name,email)").neq("status", "archived").order("updated_at", { ascending: false }),
+    fetchEnquiries(),
+    fetchOpportunities(),
     sb.from("projects").select("*").eq("status", "active").eq("drive_project_class", "CLIENT").is("archived_at", null).order("name"),
     sb.from("master_specifications").select("id,opportunity_id,customer_id,specification_number,title,status,current_version").order("updated_at", { ascending: false }),
     sb.from("customer_requirements").select("id,requirement_number,opportunity_id,customer_id,title,status,current_revision,customer_reference,updated_at,opportunity:sales_opportunities(id,name,opportunity_number),customer:customers(id,legal_name,customer_code)").neq("status", "archived").order("updated_at", { ascending: false }),

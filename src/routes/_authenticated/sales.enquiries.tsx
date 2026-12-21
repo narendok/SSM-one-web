@@ -46,7 +46,15 @@ function EnquiriesPage() {
   } | null>(null);
   return (
     <PermissionGate permission="sales.view">
-      <EnquiriesWorkspace
+      {sales.isError && (
+        <div role="alert" className="rounded-md border p-3 text-sm text-destructive">
+          Sales records could not be refreshed. {sales.data ? "Showing the last loaded records." : "The register is unavailable."}{" "}
+          <button type="button" className="underline" disabled={sales.isFetching} onClick={() => void sales.refetch()}>
+            Retry refresh
+          </button>
+        </div>
+      )}
+      {(sales.data || !sales.isError) && <EnquiriesWorkspace
         enquiries={sales.data?.enquiries ?? []}
         opportunities={sales.data?.opportunities ?? []}
         requirements={sales.data?.requirements ?? []}
@@ -66,7 +74,7 @@ function EnquiriesPage() {
           setOpportunityView("handover");
           setOpportunityDetail(item);
         }}
-      />
+      />}
       <SalesEnquiryWithSettings key={user?.id} actor={user?.id}
         open={newEnquiryOpen}
           onSaved={setSelectedEnquiryId}
