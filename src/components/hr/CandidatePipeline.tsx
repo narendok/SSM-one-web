@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ExternalLink, FileText, LoaderCircle, UserPlus, Workflow } from "lucide-react";
@@ -29,6 +29,7 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
   const updatePipeline = useServerFn(updateApplicationPipeline);
   const getResumeUrl = useServerFn(getCandidateResumeUrl);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const updating = useRef(false);
   const [openingResumeId, setOpeningResumeId] = useState<string | null>(null);
   const [journeyApplication, setJourneyApplication] = useState<HrApplication | null>(null);
   const [onboardingApplication, setOnboardingApplication] = useState<HrApplication | null>(null);
@@ -41,6 +42,8 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
     : applications.filter(({ posting }) => posting?.id === activeOpening);
 
   async function changeStage(application: HrApplication, stage: string) {
+    if (updating.current || stage === application.stage) return;
+    updating.current = true;
     const status = suggestedStatus(stage, application.status);
     setUpdatingId(application.id);
     try {
@@ -48,6 +51,7 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
     } catch (error: unknown) {
       void queryClient.invalidateQueries({ queryKey: ["hr_recruitment_snapshot"] });
       toast.error(error instanceof Error ? error.message : "Could not update the candidate stage.");
+      updating.current = false;
       setUpdatingId(null);
       return;
     }
@@ -62,6 +66,7 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
         },
       });
     } finally {
+      updating.current = false;
       setUpdatingId(null);
     }
   }
@@ -123,7 +128,7 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
                     <TableCell>{application.posting?.title ?? "—"}</TableCell>
                     <TableCell>{new Date(application.submitted_at).toLocaleDateString()}</TableCell>
                     <TableCell>
-                      <Select value={application.stage} onValueChange={(stage) => void changeStage(application, stage)} disabled={updatingId === application.id || TERMINAL_STATUSES.has(application.status) || TERMINAL_STATUSES.has(application.stage)}>
+                      <Select value={application.stage} onValueChange={(stage) => void changeStage(application, stage)} disabled={updatingId !== null || TERMINAL_STATUSES.has(application.status) || TERMINAL_STATUSES.has(application.stage)}>
                         <SelectTrigger className="w-[144px]"><SelectValue /></SelectTrigger>
                         <SelectContent>{STAGES.map((stage) => <SelectItem key={stage} value={stage} disabled={stage === "hired" && offer?.status !== "accepted"}>{displayLabel(stage)}</SelectItem>)}</SelectContent>
                       </Select>
