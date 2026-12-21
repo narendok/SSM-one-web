@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PermissionGate } from "@/components/PermissionGate";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Search, ShoppingCart, PackageCheck, Banknote, AlarmClock } from "lucide-react";
+import { Plus, Search, ShoppingCart, PackageCheck, Banknote, AlarmClock, ReceiptText } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { CreatePODialog, type PoDraftLine } from "@/components/procurement/CreatePODialog";
 import { PODetailView } from "@/components/procurement/PODetailView";
 import { CreateGRNDialog } from "@/components/procurement/CreateGRNDialog";
+import { fetchGrns } from "@/lib/procurement";
 import {
   fetchPurchaseOrders,
   formatMoney,
@@ -53,6 +54,11 @@ function OrdersPage() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [pendingOnly, setPendingOnly] = useState(false);
   const [savedReceipt, setSavedReceipt] = useState<{ id: string; number: string } | null>(null);
+  const { data: savedOrderReceipts = [] } = useQuery({
+    queryKey: ["grns", "purchase-order-history", order ?? null],
+    queryFn: () => (order ? fetchGrns(undefined, order) : Promise.resolve([])),
+    enabled: Boolean(order),
+  });
   const [grnFor, setGrnFor] = useState<string | null>(null);
 
   const { data: orders = [], isLoading, isError, refetch } = useQuery({ queryKey: ["purchase_orders"], queryFn: fetchPurchaseOrders });
