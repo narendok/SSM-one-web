@@ -43,7 +43,10 @@ vi.mock("@/integrations/supabase/client", () => ({
           if (table === "supplier_ncrs") return {
             eq: async (column: string, id: string) => {
               state.receiptReads.push([column, id]);
-              return { data: [{ id, grn_id: id, receipt: { grn_number: id } }], error: null };
+              return { data: [
+                { id, grn_id: id, receipt: { grn_number: id } },
+                { id: id + "-second", grn_id: id, receipt: { grn_number: id }, root_cause: "Damage", corrective_action: "Repack" },
+              ], error: null };
             },
           };
           return Promise.resolve({
@@ -193,6 +196,12 @@ it("queries supplier NCRs by receipt and refreshes when the receipt changes", as
   state.receiptReads.length = 0;
   const view = render(page("GRN-A"));
   await waitFor(() => expect(state.receiptReads).toEqual([["grn_id", "GRN-A"]]));
+  const filter = await screen.findByLabelText("Supplier follow-up");
+  await screen.findByText("Awaiting response details (1)");
+  expect(screen.getByText("Awaiting QA verification")).toBeTruthy();
+  fireEvent.change(filter, { target: { value: "Awaiting response details" } });
+  expect(screen.queryByText("Awaiting QA verification")).toBeNull();
+  expect(screen.getByText("Awaiting response details")).toBeTruthy();
   view.rerender(page("GRN-B"));
   await waitFor(() => expect(state.receiptReads).toEqual([["grn_id", "GRN-A"], ["grn_id", "GRN-B"]]));
 });

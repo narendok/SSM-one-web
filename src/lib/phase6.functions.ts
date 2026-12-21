@@ -155,6 +155,19 @@ export const savePhase6Record = createServerFn({ method: "POST" })
     await requirePermission(context, permission);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     let payload = data.payload;
+    if (data.table === "supplier_ncrs") {
+      const manual = z.object({
+        ncr_number: z.string().trim().min(1),
+        vendor_id: z.string().uuid(),
+        issue_summary: z.string().trim().min(1),
+        response_due_date: z.string().date().nullish(),
+      }).strict().safeParse(data.payload);
+      if (!manual.success) throw new Error("Enter the NCR number, supplier and issue. Status and verification are managed separately.");
+      const { data: supplier, error } = await context.supabase.from("operational_vendors")
+        .select("id").eq("id", manual.data.vendor_id).maybeSingle();
+      if (error || !supplier) throw new Error("Select an accessible supplier.");
+      payload = { ...manual.data, created_by: context.userId };
+    }
     if (data.table === "payment_milestones") {
       const { vendor_id, po_id, milestone_type, amount, due_date, notes } = payload;
       if (typeof milestone_type !== "string" || !milestone_type.trim() || typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) {

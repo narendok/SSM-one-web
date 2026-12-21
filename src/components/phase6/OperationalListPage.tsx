@@ -1,3 +1,4 @@
+import { SupplierResponse, supplierFollowUp } from "./SupplierResponse";
 import { ScarPreview } from "./ScarPreview";
 import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
@@ -125,7 +126,7 @@ function OperationalRegister({
       }
       if (config.table === "supplier_ncrs") {
         const query = supabase.from("supplier_ncrs")
-          .select("id,ncr_number,vendor_id,grn_id,inspection_id,issue_summary,status,response_due_date,receipt:goods_receipt_notes!supplier_ncrs_grn_id_fkey(grn_number)")
+          .select("id,ncr_number,vendor_id,grn_id,inspection_id,issue_summary,status,response_due_date,created_at,root_cause,corrective_action,verified_at,verified_by,receipt:goods_receipt_notes!supplier_ncrs_grn_id_fkey(grn_number)")
           .order("created_at", { ascending: false });
         const { data, error } = await (receiptId ? query.eq("grn_id", receiptId) : query);
         if (error) throw error;
@@ -155,7 +156,11 @@ function OperationalRegister({
       void queryClient.invalidateQueries({ queryKey: departmentDashboardKey("finance") });
     }
   };
-  const colSpan = config.columns.length + (config.review ? 1 : 0);
+  const [followUp, setFollowUp] = useState("");
+  const isSupplier = config.table === "supplier_ncrs";
+  const now = Date.now();
+  const rows = isSupplier && followUp ? data.filter(row => supplierFollowUp(row, now) === followUp) : data;
+  const colSpan = Number(isSupplier) + config.columns.length + (config.review ? 1 : 0);
   return (
     <div className="space-y-4 p-4 md:p-6">
       <div className="flex items-center gap-4">
@@ -194,6 +199,18 @@ function OperationalRegister({
           </Select>
         </div>
       )}
+      {isSupplier && !isError && !isLoading && (
+        <div className="space-y-2">
+          <Label htmlFor="supplier-followup">Supplier follow-up</Label>
+          <select id="supplier-followup" className="block rounded-md border bg-background p-2 text-sm"
+            value={followUp} onChange={event => setFollowUp(event.target.value)}>
+            <option value="">All loaded NCRs ({data.length})</option>
+            {Array.from(new Set([...data.map(row => supplierFollowUp(row, now)), ...(followUp ? [followUp] : [])])).map(label =>
+              <option key={label} value={label}>{label} ({data.filter(row => supplierFollowUp(row, now) === label).length})</option>)}
+          </select>
+          <p className="text-xs text-muted-foreground">Due dates use UTC. Review incomplete responses with Purchase and QA after seven days from NCR creation. Confirm supplier contact and containment before escalating.</p>
+        </div>
+      )}
       <Card className="overflow-x-auto">
         <Table>
           <TableHeader>
@@ -201,6 +218,7 @@ function OperationalRegister({
               {config.columns.map((column) => (
                 <TableHead key={column.key}>{column.label}</TableHead>
               ))}
+              {isSupplier && <TableHead>Response and verification</TableHead>}
               {config.review && <TableHead>Decision</TableHead>}
             </TableRow>
           </TableHeader>
@@ -220,14 +238,14 @@ function OperationalRegister({
                   Loading…
                 </TableCell>
               </TableRow>
-            ) : data.length === 0 ? (
+            ) : rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={colSpan} className="py-10 text-center text-muted-foreground">
-                  No records yet
+                  {isSupplier && followUp ? "No matching NCRs" : "No records yet"}
                 </TableCell>
               </TableRow>
             ) : (
-              data.map((record) => (
+              rows.map((record) => (
                 <TableRow key={String(record.id)} className={record.id === savedMilestoneId ? "bg-primary/5" : undefined}>
                   {config.columns.map((column) => (
                     <TableCell key={column.key}>
@@ -258,6 +276,7 @@ function OperationalRegister({
                         </PermissionGate></PermissionGate>}
                     </TableCell>
                   ))}
+                  {isSupplier && <TableCell><SupplierResponse row={record} label={supplierFollowUp(record, now)} /></TableCell>}
                   {config.review && (
                     <TableCell>
                       <PermissionGate permission={writePermission}>

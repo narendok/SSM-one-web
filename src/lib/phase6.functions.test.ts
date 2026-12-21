@@ -113,3 +113,25 @@ it("requires an observed defect before submitting a rejection", async () => {
   expect(rpc).toHaveBeenCalledTimes(1);
   expect(rpc).toHaveBeenCalledWith("has_permission", expect.anything());
 });
+
+it.each(["status", "verified_by", "verified_at", "inspection_id", "created_by"])("keeps %s outside manual NCR creation", async key => {
+  const handler = savePhase6Record as unknown as (input: unknown) => Promise<unknown>;
+  await expect(handler({
+    data: { table: "supplier_ncrs", payload: { ncr_number: "A", issue_summary: "Crack",
+      vendor_id: "00000000-0000-4000-8000-000000000050", [key]: "override" } },
+    context: { userId: "qa", supabase: { rpc: async () => ({ data: true }) } },
+  })).rejects.toThrow("managed separately");
+});
+
+it("binds the signed-in author and lets the database assign the initial NCR state", async () => {
+  const vendor_id = "00000000-0000-4000-8000-000000000050";
+  insert.mockReturnValueOnce({ select: () => ({ single: async () => ({ data: { id: "n" } }) }) });
+  const handler = savePhase6Record as unknown as (input: unknown) => Promise<unknown>;
+  const payload = { ncr_number: "A", issue_summary: "Crack", vendor_id, response_due_date: null };
+  await expect(handler({
+    data: { table: "supplier_ncrs", payload },
+    context: { userId: "qa", supabase: { rpc: async () => ({ data: true }),
+      from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: vendor_id } }) }) }) }) } },
+  })).resolves.toEqual({ id: "n" });
+  expect(insert).toHaveBeenLastCalledWith({ ...payload, created_by: "qa" });
+});
