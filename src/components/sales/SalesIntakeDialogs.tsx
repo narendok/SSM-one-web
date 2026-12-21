@@ -34,23 +34,44 @@ export function EnquiryDialog({ open, onOpenChange, customers, contacts, employe
   const submitLock = useRef(false);
   const contactsForCustomer = useMemo(() => contacts.filter((contact) => customerId === NONE || contact.customer_id === customerId), [contacts, customerId]);
 
+  function readEnquirySelections() {
+    const field = enquiryForm.current?.elements.namedItem("requirementSummary");
+    if (!(field instanceof HTMLTextAreaElement)) return [];
+    return readEnquiryGuidedParameters(field.value).map((row) => ({ ...row, included: true }));
+  }
+
   function applyEnquiryDraft(fields: GuidedMasterSpecFields) {
     const form = enquiryForm.current;
     if (!form) return;
     const summary = form.elements.namedItem("requirementSummary");
     const application = form.elements.namedItem("application");
     const guidedSummary = fields.requirementSummary.trim();
-    if (summary instanceof HTMLTextAreaElement && guidedSummary && !summary.value.includes(guidedSummary)) {
+    if (summary instanceof HTMLTextAreaElement && guidedSummary && summary.value.trim() !== guidedSummary) {
       const previous = appliedEnquiryDraft.current;
-      const existing = previous?.field === summary
-        ? summary.value.replace(previous.text, "").trim()
-        : summary.value.trim();
-      const combined = [existing, guidedSummary].filter(Boolean).join("\n\n");
+      const current = summary.value;
+      const header = /^Selected Master Parameters \(\d+\):/m;
+      let combined: string;
+      if (!header.test(current) && previous?.field === summary && current.endsWith(previous.text)) {
+        combined = current.slice(0, -previous.text.length) + guidedSummary;
+      } else if (header.test(current)) {
+        // Preserve manual prose around an edited block, including any additional details.
+        const rows = readEnquiryGuidedParameters(current);
+        const nextRows = readEnquiryGuidedParameters(guidedSummary);
+        if (!rows.length || !nextRows.length) {
+          return "Review the selected parameter list in the enquiry summary before replacing it.";
+        }
+        const block = /^Selected Master Parameters \(\d+\):(?:\nINT-\d{4}: .+)+/m;
+        const replacement = guidedSummary.match(block)?.[0];
+        if (!replacement) return "Check the wizard parameter list and try again.";
+        combined = current.replace(block, () => replacement);
+      } else {
+        combined = [current.trim(), guidedSummary].filter(Boolean).join("\n\n");
+      }
       if (combined.length > summary.maxLength) {
         return "The enquiry summary is too long. Select fewer requirements and send again, or shorten the enquiry summary.";
       }
       summary.value = combined;
-      appliedEnquiryDraft.current = { field: summary, text: guidedSummary };
+      appliedEnquiryDraft.current = !header.test(combined) && combined.endsWith(guidedSummary) ? { field: summary, text: guidedSummary } : null;
     }
     if (application instanceof HTMLInputElement && !application.value.trim() &&
       fields.industryApplication.length <= application.maxLength) {
@@ -85,7 +106,7 @@ export function EnquiryDialog({ open, onOpenChange, customers, contacts, employe
     } catch (cause) { toast.error(cause instanceof Error ? cause.message : "Could not create enquiry."); } finally { submitLock.current = false; setIsSubmitting(false); }
   }
 
-  return <><Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>New enquiry</DialogTitle><Button type="button" variant="outline" size="sm" disabled={isSubmitting} onClick={() => setWizardOpen(true)}>Guided Requirement Wizard</Button><DialogDescription>Capture an initial customer need. This saves an enquiry only; review dispatch and project conversion stay separate.</DialogDescription></DialogHeader><form ref={enquiryForm} className="space-y-4" onSubmit={(event) => void submit(event)}><div className="flex flex-wrap items-end gap-3"><div className="min-w-0 flex-1"><FieldSelect label="Customer" value={customerId} onValueChange={(value) => { setCustomerId(value); setContactId(NONE); }} options={[{ value: NONE, label: "Unknown / not linked yet" }, ...customers.map((customer) => ({ value: customer.id, label: `${customer.customer_code} · ${customer.legal_name}` }))]} /></div><Button type="button" variant="outline" onClick={() => setCustomerOpen(true)}>Add new customer</Button></div><FieldSelect label="Contact" value={contactId} onValueChange={setContactId} options={[{ value: NONE, label: "Unknown / not linked yet" }, ...contactsForCustomer.map((contact) => ({ value: contact.id, label: contact.full_name }))]} /><div className="grid gap-3 sm:grid-cols-3"><FieldSelect label="Source" value={source} onValueChange={(value) => setSource(value as typeof source)} options={["manual", "website", "email", "gmail", "referral", "existing_customer", "marketing", "other"].map((value) => ({ value, label: value.replaceAll("_", " ") }))} /><FieldSelect label="Priority" value={priority} onValueChange={(value) => setPriority(value as typeof priority)} options={["low", "medium", "high", "urgent"].map((value) => ({ value, label: value }))} /><div><Label>Enquiry date</Label><Input name="enquiryDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required /></div></div><div><Label>Requirement summary</Label><Textarea name="requirementSummary" maxLength={4000} required placeholder="What is being requested? Use Unknown or To be confirmed where details are not available." /></div><div className="grid gap-3 sm:grid-cols-2"><div><Label>Industry / application</Label><Input name="application" maxLength={240} placeholder="Unknown / To be confirmed" /></div><div><Label>Product family</Label><Input name="productFamily" maxLength={240} placeholder="Distinct from delivery project type" /></div><div><Label>Estimated volume</Label><Input name="estimatedVolume" maxLength={240} placeholder="Unknown / To be confirmed" /></div><div><Label>Expected timeline</Label><Input name="expectedTimeline" maxLength={240} placeholder="Unknown / To be confirmed" /></div></div><div><Label>Next action</Label><Input name="nextAction" maxLength={1000} placeholder="Optional" /></div><div><Label>Next action date</Label><Input name="nextActionDate" type="date" /></div><div className="border p-3 text-sm text-muted-foreground">Department review can be prepared after this enquiry is saved. Sending for review is unavailable because no protected enquiry-routing or notification action is deployed.</div><DialogFooter><Button type="submit" disabled={isSubmitting}>{isSubmitting ? "Saving…" : "Save draft"}</Button><Button type="button" variant="outline" disabled title="No protected enquiry review-dispatch action is available">Save &amp; send for review</Button></DialogFooter></form></DialogContent></Dialog><CreateCustomerDialog open={customerOpen} onOpenChange={setCustomerOpen} employees={employees} onCreated={(customer) => { setCustomerId(customer.id); setContactId(NONE); }} /><GuidedRequirementWizardDialog open={open && wizardOpen} onOpenChange={setWizardOpen} onApplyDraft={applyEnquiryDraft} /></>;
+  return <><Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>New enquiry</DialogTitle><Button type="button" variant="outline" size="sm" disabled={isSubmitting} onClick={() => setWizardOpen(true)}>Guided Requirement Wizard</Button><DialogDescription>Capture an initial customer need. This saves an enquiry only; review dispatch and project conversion stay separate.</DialogDescription></DialogHeader><form ref={enquiryForm} className="space-y-4" onSubmit={(event) => void submit(event)}><div className="flex flex-wrap items-end gap-3"><div className="min-w-0 flex-1"><FieldSelect label="Customer" value={customerId} onValueChange={(value) => { setCustomerId(value); setContactId(NONE); }} options={[{ value: NONE, label: "Unknown / not linked yet" }, ...customers.map((customer) => ({ value: customer.id, label: `${customer.customer_code} · ${customer.legal_name}` }))]} /></div><Button type="button" variant="outline" onClick={() => setCustomerOpen(true)}>Add new customer</Button></div><FieldSelect label="Contact" value={contactId} onValueChange={setContactId} options={[{ value: NONE, label: "Unknown / not linked yet" }, ...contactsForCustomer.map((contact) => ({ value: contact.id, label: contact.full_name }))]} /><div className="grid gap-3 sm:grid-cols-3"><FieldSelect label="Source" value={source} onValueChange={(value) => setSource(value as typeof source)} options={["manual", "website", "email", "gmail", "referral", "existing_customer", "marketing", "other"].map((value) => ({ value, label: value.replaceAll("_", " ") }))} /><FieldSelect label="Priority" value={priority} onValueChange={(value) => setPriority(value as typeof priority)} options={["low", "medium", "high", "urgent"].map((value) => ({ value, label: value }))} /><div><Label>Enquiry date</Label><Input name="enquiryDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required /></div></div><div><Label>Requirement summary</Label><Textarea name="requirementSummary" maxLength={4000} required placeholder="What is being requested? Use Unknown or To be confirmed where details are not available." /></div><div className="grid gap-3 sm:grid-cols-2"><div><Label>Industry / application</Label><Input name="application" maxLength={240} placeholder="Unknown / To be confirmed" /></div><div><Label>Product family</Label><Input name="productFamily" maxLength={240} placeholder="Distinct from delivery project type" /></div><div><Label>Estimated volume</Label><Input name="estimatedVolume" maxLength={240} placeholder="Unknown / To be confirmed" /></div><div><Label>Expected timeline</Label><Input name="expectedTimeline" maxLength={240} placeholder="Unknown / To be confirmed" /></div></div><div><Label>Next action</Label><Input name="nextAction" maxLength={1000} placeholder="Optional" /></div><div><Label>Next action date</Label><Input name="nextActionDate" type="date" /></div><div className="border p-3 text-sm text-muted-foreground">Department review can be prepared after this enquiry is saved. Sending for review is unavailable because no protected enquiry-routing or notification action is deployed.</div><DialogFooter><Button type="submit" disabled={isSubmitting}>{isSubmitting ? "Saving…" : "Save draft"}</Button><Button type="button" variant="outline" disabled title="No protected enquiry review-dispatch action is available">Save &amp; send for review</Button></DialogFooter></form></DialogContent></Dialog><CreateCustomerDialog open={customerOpen} onOpenChange={setCustomerOpen} employees={employees} onCreated={(customer) => { setCustomerId(customer.id); setContactId(NONE); }} /><GuidedRequirementWizardDialog open={open && wizardOpen} onOpenChange={setWizardOpen} readSelections={readEnquirySelections} onApplyDraft={applyEnquiryDraft} /></>;
 }
 
 function enquiryDraftFields(enquiry?: SalesEnquiry | null): Record<string, string> {

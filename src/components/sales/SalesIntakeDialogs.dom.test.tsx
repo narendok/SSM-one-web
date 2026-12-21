@@ -287,6 +287,26 @@ it("saves the guided New Enquiry as an enquiry only", async () => {
   const summary = screen.getByPlaceholderText(/What is being requested/) as HTMLTextAreaElement;
   expect(summary.value).toContain("Customer needs a pilot batch.");
   expect(summary.value).toContain("INT-0012: Example region");
+  fireEvent.change(summary, { target: { value: summary.value.replace("Example region", "Reviewed region") } });
+  fireEvent.click(screen.getByRole("button", { name: "Guided Requirement Wizard" }));
+  const retry = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+  const post = vi.spyOn(retry.contentWindow!, "postMessage");
+  fireEvent.load(retry);
+  expect(post).toHaveBeenCalledWith(expect.objectContaining({
+    rows: [{ id: "INT-0012", value: "Reviewed region", included: true }],
+  }), window.location.origin);
+  fireEvent(window, new MessageEvent("message", {
+    origin: window.location.origin, source: retry.contentWindow,
+    data: {
+      bridgeId: new URL(retry.src).searchParams.get("bridge"),
+      type: "SSM_GUIDED_REQUIREMENT_DRAFT",
+      wizardConfiguration: { masterRequirements: { "INT-0012": "Reviewed region", "INT-0047": "24 V" } },
+    },
+  }));
+  expect(summary.value.match(/Selected Master Parameters/g)).toHaveLength(1);
+  expect(summary.value).toContain("Customer needs a pilot batch.");
+  expect(summary.value).toContain("INT-0012: Reviewed region");
+  expect(summary.value).toContain("INT-0047: 24 V");
   fireEvent.submit(summary.form!);
   await waitFor(() => expect(close).toHaveBeenCalledWith(false));
   await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith("enquiry-1"));
