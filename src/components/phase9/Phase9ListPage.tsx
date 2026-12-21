@@ -614,6 +614,12 @@ function CreateDialog({
                         This dispatch is unavailable. Close the handoff or clear the selection to register an unlinked complaint.
                       </p>
                     )}
+                  {values.dispatch_id && (dispatches.isError || (dispatches.isSuccess && !selectedDispatch)) && (
+                    <Button type="button" variant="outline" size="sm"
+                      onClick={() => setValues((current) => ({ ...current, dispatch_id: "", production_unit_id: "" }))}>
+                      Clear dispatch and serial
+                    </Button>
+                  )}
                   {dispatches.isPending && (
                     <p className="text-sm text-muted-foreground">Loading completed dispatches…</p>
                   )}
