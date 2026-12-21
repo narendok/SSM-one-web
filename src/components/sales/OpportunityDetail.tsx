@@ -1,3 +1,4 @@
+import { GuidedRequirementWizardDialog } from "./GuidedRequirementWizardDialog";
 import {
   readSalesHandoverEnquiry,
   submitSalesFeasibilityHandover,
@@ -127,6 +128,18 @@ function SpecificationEditor({
     () => initialDraft(opportunity, version?.specification_data),
     [opportunity, version?.specification_data],
   );
+  const editor = useRef<HTMLFormElement>(null);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [parameters, setParameters] = useState(() => draft.guidedParameters ?? []);
+  function readSelections() {
+    if (!editor.current) return [];
+    const form = new FormData(editor.current);
+    return parameters.map(({ id }, index) => ({
+      id,
+      value: String(form.get("guided-value-" + index) ?? ""),
+      included: form.has("guided-include-" + index),
+    }));
+  }
   const [workstreams, setWorkstreams] = useState<string[]>(draft.workstreams);
   useEffect(() => setWorkstreams(draft.workstreams), [draft.workstreams]);
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -142,10 +155,10 @@ function SpecificationEditor({
         developmentScope: String(form.get("developmentScope") ?? "").trim(),
         workstreams,
         requirementSummary: String(form.get("requirementSummary") ?? "").trim(),
-        guidedParameters: draft.guidedParameters?.flatMap(({ id }, index) => {
+        guidedParameters: parameters.length ? parameters.flatMap(({ id }, index) => {
           const value = String(form.get("guided-value-" + index) ?? "").trim();
           return form.has("guided-include-" + index) && value ? [{ id, value }] : [];
-        }),
+        }) : undefined,
         powerAndUnits: String(form.get("powerAndUnits") ?? draft.powerAndUnits).trim(),
         interfaces: String(form.get("interfaces") ?? draft.interfaces).trim(),
         connectivityAndGnss: String(form.get("connectivityAndGnss") ?? draft.connectivityAndGnss).trim(),
@@ -178,7 +191,7 @@ function SpecificationEditor({
     }
   }
   return (
-    <form className="space-y-4" onSubmit={(event) => void submit(event)}>
+    <form ref={editor} className="space-y-4" onSubmit={(event) => void submit(event)}>
       <div className="grid gap-3 sm:grid-cols-2">
         <TextInput name="proposedName" label="Proposed name" defaultValue={draft.proposedName} />
         <TextInput
@@ -224,16 +237,34 @@ function SpecificationEditor({
         label="Requirement summary"
         defaultValue={draft.requirementSummary}
       />
-      {!!draft.guidedParameters?.length && (
+      <Button type="button" variant="outline" disabled={saving} onClick={() => setWizardOpen(true)}>
+        Add parameters from wizard
+      </Button>
+      <p className="text-xs text-muted-foreground">
+        The wizard adds new rows only. Edit values and exclusions below before saving this revision.
+      </p>
+      <GuidedRequirementWizardDialog
+        open={wizardOpen}
+        onOpenChange={setWizardOpen}
+        readSelections={readSelections}
+        onApplyDraft={({ selectedParameters }) => {
+          const existing = new Set(parameters.map(({ id }) => id));
+          const additions = selectedParameters.filter(({ id }) => !existing.has(id));
+          if (!additions.length) return "Select a new parameter. Edit existing rows in the revision form.";
+          setParameters([...parameters, ...additions]);
+          toast.success("New parameters added for review. Save the revision to keep them.");
+        }}
+      />
+      {!!parameters.length && (
         <details className="rounded border p-3 text-sm">
           <summary className="cursor-pointer font-medium">
-            Carried-forward guided parameters
+            Guided parameters ({parameters.length})
           </summary>
           <p className="mt-2 text-muted-foreground">
             Edit a value or uncheck a row to leave it out of the new revision.
           </p>
           <dl className="mt-2 divide-y">
-            {draft.guidedParameters.map(({ id, value }, index) => (
+            {parameters.map(({ id, value }, index) => (
               <div key={`${id}-${index}`} className="grid grid-cols-[auto_1fr] gap-3 py-2">
                 <dt className="font-medium">
                   <label className="flex items-center gap-2">

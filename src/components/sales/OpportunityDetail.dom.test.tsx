@@ -270,6 +270,19 @@ it.each([
       specificationId: "spec-id", versionId: "version-4", versionNumber: 4, specificationNumber: "MASTER-2026-0001",
     });
     fireEvent.change(screen.getByLabelText("Value for INT-0001"), { target: { value: "24 V nominal" } });
+    await user.click(screen.getByRole("button", { name: "Add parameters from wizard" }));
+    const frame = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+    fireEvent(window, new MessageEvent("message", {
+      source: frame.contentWindow, origin: window.location.origin,
+      data: {
+        type: "SSM_GUIDED_REQUIREMENT_DRAFT",
+        bridgeId: new URL(frame.src).searchParams.get("bridge"),
+        wizardConfiguration: { masterRequirements: { "INT-0001": "12 V nominal", "INT-0012": "India" } },
+      },
+    }));
+    expect(screen.getByLabelText("Value for INT-0001")).toHaveProperty("value", "24 V nominal");
+    expect(screen.getByLabelText("Value for INT-0012")).toHaveProperty("value", "India");
+    expect(saveRevision).not.toHaveBeenCalled();
     await user.click(screen.getByText("Specification details"));
     fireEvent.change(screen.getByLabelText("Power / units"), { target: { value: "24 V" } });
     fireEvent.change(screen.getByLabelText("What changed in this revision?"), { target: { value: "Updated supply" } });
@@ -279,16 +292,17 @@ it.each([
     const prior = client.getQueryData<{ specification_data: Record<string, unknown> }>(["opportunity-specification-version", "sales-user", "spec-id", 3]);
     client.setQueryData(["opportunity-specification-version", "sales-user", "spec-id", 4], {
       id: "version-4", version_number: 4,
-      specification_data: { ...prior?.specification_data, guidedParameters: [{ id: "INT-0001", value: "24 V nominal" }] },
+      specification_data: { ...prior?.specification_data, guidedParameters: [{ id: "INT-0001", value: "24 V nominal" }, { id: "INT-0012", value: "India" }] },
     });
     view.rerender(workspace(4));
     await user.click(screen.getByRole("button", { name: "Edit as new revision" }));
     expect(screen.getByLabelText("Value for INT-0001")).toHaveProperty("value", "24 V nominal");
+    expect(screen.getByLabelText("Value for INT-0012")).toHaveProperty("value", "India");
     expect(saveRevision).toHaveBeenCalledExactlyOnceWith({
       data: expect.objectContaining({ expectedVersion: 3, draft: expect.objectContaining({
         powerAndUnits: "24 V",
         interfaces: "CAN",
-        guidedParameters: [{ id: "INT-0001", value: "24 V nominal" }],
+        guidedParameters: [{ id: "INT-0001", value: "24 V nominal" }, { id: "INT-0012", value: "India" }],
       }) }),
     });
   },
