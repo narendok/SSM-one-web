@@ -93,7 +93,8 @@ function IncomingQualityPage({ grn }: { grn?: string }) {
                   <TableCell className="font-medium">{item.id.slice(0, 8)}</TableCell>
                   <TableCell>
                     {item.grn ? <PermissionGate permission="procurement.view" fallback={item.grn.grn_number}>
-                      <Link className="text-primary hover:underline" to="/procurement/inward" search={{ grn: item.grn.id }}>{item.grn.grn_number}</Link>
+                      <Link className="text-primary hover:underline" to="/procurement/inward" search={{ grn: item.grn.id, order: undefined }}>{item.grn.grn_number}</Link>
+                      <Link className="block text-xs text-primary hover:underline" to="/procurement/supplier-quality" search={{ grn: item.grn.id }}>Supplier NCRs</Link>
                     </PermissionGate> : "—"}
                   </TableCell>
                   <TableCell>
