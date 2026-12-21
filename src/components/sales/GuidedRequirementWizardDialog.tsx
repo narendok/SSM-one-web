@@ -19,6 +19,18 @@ export function GuidedRequirementWizardDialog({
   onApplyDraft,
 }: GuidedRequirementWizardDialogProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [restore, setRestore] = useState<"waiting" | "timeout" | "ready">("waiting");
+  const expectsRestore = Boolean(readSelections);
+  useEffect(() => {
+    if (!open || !expectsRestore) return;
+    setRestore("waiting");
+    const timer = window.setTimeout(() => {
+      setRestore(current => current === "waiting" ? "timeout" : current);
+    }, 12000);
+    return () => window.clearTimeout(timer);
+  }, [open, expectsRestore, attempt]);
+
   const [bridgeId] = useState(() => `ssm-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
   const [lastStatus, setLastStatus] = useState<string | null>(null);
 
@@ -39,6 +51,10 @@ export function GuidedRequirementWizardDialog({
     setLastStatus(null);
     function handleMessage(event: MessageEvent) {
       if (event.origin !== window.location.origin || event.source !== iframeRef.current?.contentWindow) return;
+      if (event.data?.type === "SSM_GUIDED_SELECTIONS_RESTORED" && event.data.bridgeId === bridgeId) {
+        setRestore("ready");
+        return;
+      }
       if (event.data?.type !== "SSM_GUIDED_REQUIREMENT_DRAFT") return;
       if (event.data?.bridgeId !== bridgeId) return;
 
@@ -103,7 +119,14 @@ export function GuidedRequirementWizardDialog({
           </div>
         </DialogHeader>
         {lastStatus ? <p role="status" className="text-xs text-muted-foreground">{lastStatus}</p> : null}
+        {expectsRestore && restore === "timeout" && (
+          <div role="alert" className="flex items-center justify-between gap-2 text-sm">
+            Wizard did not confirm loading your selections. Retry keeps the form draft but discards unsent wizard edits.
+            <Button type="button" variant="outline" onClick={() => setAttempt(value => value + 1)}>Retry wizard</Button>
+          </div>
+        )}
         <iframe
+          key={attempt}
           ref={iframeRef}
           src={iframeSrc}
           onLoad={(event) => {

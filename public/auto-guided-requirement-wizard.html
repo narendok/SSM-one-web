@@ -8658,6 +8658,9 @@
         }
         updateMasterSelectionSummary();
         renderMasterRequirements(masterCatalogue);
+        window.parent.postMessage({
+          type: 'SSM_GUIDED_SELECTIONS_RESTORED', bridgeId: restoreBridge,
+        }, window.location.origin);
       }
       window.addEventListener('message', restoreSelections);
     }

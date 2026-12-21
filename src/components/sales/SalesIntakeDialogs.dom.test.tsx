@@ -1,5 +1,7 @@
 /** @vitest-environment jsdom */
 
+import { GuidedRequirementWizardDialog } from "./GuidedRequirementWizardDialog";
+import { act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Toaster } from "sonner";
@@ -411,4 +413,31 @@ it("clears a mismatched enquiry and preserves manual proposal edits on customer 
   choose(customerSelect, /Northwind/);
   expect(enquirySelect.textContent).toContain("No linked enquiry");
   expect(summary.value).toBe("Manually reviewed requirements");
+});
+it("retries a stalled restore with the current draft and requires confirmation from the replacement wizard", () => {
+  vi.useFakeTimers();
+  try {
+    const rows = [{ id: "INT-0012", value: "Reviewed region", included: true }];
+    render(<GuidedRequirementWizardDialog open readSelections={() => rows} onApplyDraft={vi.fn()} onOpenChange={vi.fn()} />);
+    const frame = () => screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+    const previous = frame().contentWindow;
+    act(() => vi.advanceTimersByTime(12001));
+    fireEvent.click(screen.getByText("Retry wizard"));
+    const current = frame().contentWindow!;
+    expect(current).not.toBe(previous);
+    const post = vi.spyOn(current, "postMessage");
+    fireEvent.load(frame());
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ rows }), window.location.origin);
+    const bridgeId = new URL(frame().src).searchParams.get("bridge");
+    const confirm = (source: Window | null) => fireEvent(window, new MessageEvent("message", {
+      source, origin: window.location.origin, data: { type: "SSM_GUIDED_SELECTIONS_RESTORED", bridgeId },
+    }));
+    confirm(previous);
+    act(() => vi.advanceTimersByTime(12001));
+    expect(screen.getByText("Retry wizard")).toBeTruthy();
+    confirm(current);
+    expect(screen.queryByText("Retry wizard")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });
