@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -17,6 +18,9 @@ import {
 } from "@/components/ui/table";
 import { PermissionGate } from "@/components/PermissionGate";
 export const Route = createFileRoute("/_authenticated/stores/inventory")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    grn: z.string().uuid().optional().catch(undefined).parse(search.grn),
+  }),
   component: StoresInventoryPage,
 });
 function StoresInventoryPage() {
@@ -34,6 +38,7 @@ function StoresInventoryPage() {
   );
 }
 function StoresInventoryContent() {
+  const { grn } = Route.useSearch();
   const [bucket, setBucket] = useState("all");
   const [search, setSearch] = useState("");
   const {
@@ -56,6 +61,7 @@ function StoresInventoryContent() {
   });
   const term = search.trim().toLowerCase();
   const visibleLots = lots.filter((lot) =>
+    (!grn || lot.receipt_item?.receipt?.id === grn) &&
     (bucket === "all" || lotStockBucket(lot.quality_status) === bucket) &&
     (!term || [
       lot.component?.part_number,
@@ -73,6 +79,7 @@ function StoresInventoryContent() {
           Lot-level stock, status, and receiving traceability.
         </p>
       </div>
+      {grn && <Button asChild variant="link" className="px-0"><Link to="/stores/inventory" search={{ grn: undefined }}>Show all receipts</Link></Button>}
       <label className="block max-w-xs space-y-1 text-sm font-medium">
         <span>Stock status</span>
         <select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={bucket} onChange={(event) => setBucket(event.target.value)}>
@@ -120,7 +127,7 @@ function StoresInventoryContent() {
             ) : visibleLots.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
-                  {lots.length ? "No lots match your search and stock status." : "No lot records yet. Receive material through GRN to create traceable stock."}
+                  {grn && !lots.some((lot) => lot.receipt_item?.receipt?.id === grn) ? "No accessible lots for this receipt." : lots.length ? "No lots match your search and stock status." : "No lot records yet. Receive material through GRN to create traceable stock."}
                 </TableCell>
               </TableRow>
             ) : (
