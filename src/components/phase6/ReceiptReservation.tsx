@@ -1,3 +1,4 @@
+import { ReservationReview } from "./ReservationReview";
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -87,7 +88,10 @@ export function ReceiptReservation({actor,order,line,item,currency,received,orde
       {ledger.isError ? <p role="alert">Complete ledger unavailable.</p>
         : ledger.isPending ? <p>Loading reservations…</p> : <>
           <p>Reserved on this receipt: {total(local)} · PO line reserved: {total(rows)} · Remaining before other adjustments: {remaining}</p>
-          {local.map(r=><p key={r.id}>{r.invoice_ref} · {r.units} units · {r.hold_reason.replaceAll("_"," ")}</p>)}
+          {local.map(r=><div key={r.id}><p>{r.invoice_ref} · {r.units} units · {r.hold_reason.replaceAll("_"," ")}</p>
+            {import.meta.env.VITE_AP_LINE_REVIEW_ENABLED === "true" &&
+              <ReservationReview actor={actor} order={order} item={item} reservation={r.id}/>}
+          </div>)}
           {remaining>0 && <PermissionGate permission="finance.edit">
             <form className="grid gap-2 md:grid-cols-3" onSubmit={e=>{e.preventDefault();void submit(e.currentTarget);}}>
               <label>Supplier invoice reference<input className="block w-full rounded border bg-background p-2" name="invoice" maxLength={150} required /></label>
