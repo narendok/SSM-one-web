@@ -1,3 +1,4 @@
+import { ExceptionRequest } from "./ExceptionRequest";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -38,6 +39,11 @@ export function ReservationReview({actor, order, item, reservation}: {
       <><p>{outcomes[review.data.review_result]}</p>
         {review.data.policy_revision && <p className="break-all">Policy revision · {review.data.policy_revision}</p>}
         {review.data.document_revision && <p className="break-all">Invoice revision · {review.data.document_revision}</p>}</>}
+    {import.meta.env.VITE_AP_EXCEPTION_REQUESTS_ENABLED === "true" && review.isSuccess && !review.isFetching &&
+      review.data.document_revision && review.data.policy_revision &&
+      ["PRICE_REVIEW","TAX_REVIEW","PRICE_AND_TAX_REVIEW"].includes(review.data.review_result) &&
+      <ExceptionRequest actor={actor} reservation={reservation} document={review.data.document_revision}
+        policy={review.data.policy_revision} result={review.data.review_result} />}
     <Button variant="link" type="button" disabled={review.isFetching} onClick={()=>void review.refetch()}>Recheck line</Button>
   </div>;
 }
