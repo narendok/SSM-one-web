@@ -49,7 +49,10 @@ vi.mock("@/integrations/supabase/client", () => ({
               ], error: null };
             },
           };
-          return Promise.resolve({
+          const query = {
+            order: () => query, range: () => query, eq: () => query,
+            abortSignal: async () => ({
+            count: 1,
             data: [
               {
                 id: actor,
@@ -59,7 +62,8 @@ vi.mock("@/integrations/supabase/client", () => ({
               },
             ],
             error: null,
-          });
+          }) };
+          return query;
         },
       }),
     }),

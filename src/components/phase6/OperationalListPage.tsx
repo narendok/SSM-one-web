@@ -1,3 +1,4 @@
+import { readMilestones } from "./readMilestones";
 import { PaymentSummary, paymentBucket, usePaymentDay } from "./PaymentSummary";
 import { MilestoneEvidence } from "./MilestoneEvidence";
 import { SupplierResponse, supplierFollowUp } from "./SupplierResponse";
@@ -107,19 +108,10 @@ function OperationalRegister({
     refetch,
   } = useQuery({
     queryKey: [config.table, actorId, status, purchaseOrderId, receiptId],
-    queryFn: async () => {
+    queryFn: async ({signal}) => {
       if (config.table === "payment_milestones") {
-        let query = supabase
-          .from("payment_milestones")
-          .select(
-            "id,vendor_id,po_id,milestone_type,amount,currency,due_date,status,approved_by,approved_at,purchase_order:purchase_orders!payment_milestones_po_id_fkey(po_number),vendor:vendors!payment_milestones_vendor_id_fkey(name)",
-          )
-          .order("created_at", { ascending: false });
-        if (status) query = query.eq("status", status);
-        if (purchaseOrderId) query = query.eq("po_id", purchaseOrderId);
-        const { data, error } = await query;
-        if (error) throw error;
-        return (data ?? []).map((record): Record<string, unknown> => ({
+        const data = await readMilestones(status,purchaseOrderId,signal);
+        return data.map((record): Record<string, unknown> => ({
           ...record,
           purchase_order_number:
             record.purchase_order?.po_number ?? (record.po_id ? "Unavailable" : null),

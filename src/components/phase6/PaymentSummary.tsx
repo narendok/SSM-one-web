@@ -48,7 +48,7 @@ export function PaymentSummary({rows,today,selected,choose}:{
   rows:Milestone[];today:string;selected:string;choose:(key:string)=>void;
 }){
   return <section aria-label="Payment schedule" className="space-y-2">
-    <p className="text-sm text-muted-foreground">Loaded milestones in the current selection · {today} UTC · GST-exclusive amounts by currency. Approval does not confirm payment.</p>
+    <p className="text-sm text-muted-foreground">{rows.length} accessible milestones in the current selection · {today} UTC · GST-exclusive amounts by currency. Approval does not confirm payment.</p>
     <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
       {buckets.map(bucket=>{
         const matches=rows.filter(row=>paymentBucket(row,today)===bucket);
