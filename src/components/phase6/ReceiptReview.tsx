@@ -1,3 +1,4 @@
+import { InvoiceTaxReview } from "./InvoiceTaxReview";
 import { ReceiptReservation } from "./ReceiptReservation";
 import { acceptedUnits, InvoiceLineReview } from "./InvoiceLineReview";
 import { useState } from "react";
@@ -18,7 +19,7 @@ function Review({order,actor}: {order:string;actor:string}) {
     queryKey: ["finance-receipt-review",actor,order], enabled:open, retry:false, gcTime:0, staleTime:0,
     queryFn: async () => {
       const { data, error } = await supabase.from("purchase_orders").select(`
-        id,po_number,vendor_id,currency,status,approved_at,approved_by,
+        id,po_number,vendor_id,currency,tax_amount,total_amount,status,approved_at,approved_by,
         lines:purchase_order_items(id,component_id,mpn,quantity_ordered,unit_cost),
         receipts:goods_receipt_notes(id,grn_number,vendor_invoice_number,
           items:goods_receipt_items(id,component_id,po_item_id,lot_number,quantity_received,quantity_rejected,
@@ -41,6 +42,7 @@ function Review({order,actor}: {order:string;actor:string}) {
           <section className="space-y-2">
             <h3 className="font-medium">Partial invoice check</h3>
             <p className="text-sm text-muted-foreground">Draft zero-tolerance comparison before rounding. Inputs are temporary. Confirm the published policy and tax before approval.</p>
+            {Number.isFinite(po.tax_amount) && Number.isFinite(po.total_amount) && <InvoiceTaxReview order={po} />}
             {po.lines.map(line => <InvoiceLineReview key={line.id} line={line} currency={po.currency}
               units={acceptedUnits(line,po.receipts,po.vendor_id!)} />)}
           </section>
