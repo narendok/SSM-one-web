@@ -146,14 +146,14 @@ function SpecificationEditor({
           const value = String(form.get("guided-value-" + index) ?? "").trim();
           return form.has("guided-include-" + index) && value ? [{ id, value }] : [];
         }),
-        powerAndUnits: draft.powerAndUnits,
-        interfaces: draft.interfaces,
-        connectivityAndGnss: draft.connectivityAndGnss,
-        environmentAndIp: draft.environmentAndIp,
-        volumes: draft.volumes,
-        schedule: draft.schedule,
-        requestedStandards: draft.requestedStandards,
-        exclusions: draft.exclusions,
+        powerAndUnits: String(form.get("powerAndUnits") ?? draft.powerAndUnits).trim(),
+        interfaces: String(form.get("interfaces") ?? draft.interfaces).trim(),
+        connectivityAndGnss: String(form.get("connectivityAndGnss") ?? draft.connectivityAndGnss).trim(),
+        environmentAndIp: String(form.get("environmentAndIp") ?? draft.environmentAndIp).trim(),
+        volumes: String(form.get("volumes") ?? draft.volumes).trim(),
+        schedule: String(form.get("schedule") ?? draft.schedule).trim(),
+        requestedStandards: String(form.get("requestedStandards") ?? draft.requestedStandards).trim(),
+        exclusions: String(form.get("exclusions") ?? draft.exclusions).trim(),
       });
       const changeSummary = String(form.get("changeSummary") ?? "").trim();
       if (!changeSummary) return toast.error("Add a short description of this revision.");
@@ -249,6 +249,19 @@ function SpecificationEditor({
           </dl>
         </details>
       )}
+      <details className="rounded border p-3">
+        <summary className="cursor-pointer font-medium">Specification details</summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <TextInput name="powerAndUnits" label="Power / units" defaultValue={draft.powerAndUnits} />
+          <TextInput name="interfaces" label="Interfaces" defaultValue={draft.interfaces} />
+          <TextInput name="connectivityAndGnss" label="Connectivity / GNSS" defaultValue={draft.connectivityAndGnss} />
+          <TextInput name="environmentAndIp" label="Environment / IP" defaultValue={draft.environmentAndIp} />
+          <TextInput name="volumes" label="Volumes" defaultValue={draft.volumes} />
+          <TextInput name="schedule" label="Schedule" defaultValue={draft.schedule} />
+          <TextInput name="requestedStandards" label="Requested standards" defaultValue={draft.requestedStandards} />
+          <TextInput name="exclusions" label="Exclusions" defaultValue={draft.exclusions} />
+        </div>
+      </details>
       <TextAreaInput name="changeSummary" label="What changed in this revision?" defaultValue="" />
       <Button type="submit" disabled={saving || workstreams.length === 0}>
         {saving

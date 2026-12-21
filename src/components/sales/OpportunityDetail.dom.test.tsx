@@ -268,6 +268,8 @@ it.each([
       specificationId: "spec-id", versionId: "version-4", versionNumber: 4, specificationNumber: "MASTER-2026-0001",
     });
     fireEvent.change(screen.getByLabelText("Value for INT-0001"), { target: { value: "24 V nominal" } });
+    await user.click(screen.getByText("Specification details"));
+    fireEvent.change(screen.getByLabelText("Power / units"), { target: { value: "24 V" } });
     fireEvent.change(screen.getByLabelText("What changed in this revision?"), { target: { value: "Updated supply" } });
     await user.click(screen.getByRole("button", { name: "Save new revision" }));
     await screen.findByRole("button", { name: "Retry refresh" });
@@ -282,6 +284,8 @@ it.each([
     expect(screen.getByLabelText("Value for INT-0001")).toHaveProperty("value", "24 V nominal");
     expect(saveRevision).toHaveBeenCalledExactlyOnceWith({
       data: expect.objectContaining({ expectedVersion: 3, draft: expect.objectContaining({
+        powerAndUnits: "24 V",
+        interfaces: "CAN",
         guidedParameters: [{ id: "INT-0001", value: "24 V nominal" }],
       }) }),
     });
