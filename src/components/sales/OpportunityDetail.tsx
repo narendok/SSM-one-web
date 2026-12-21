@@ -108,6 +108,8 @@ function WorkspaceField({
   );
 }
 
+type SavedRevision = Awaited<ReturnType<typeof saveMasterSpecification>>;
+
 function SpecificationEditor({
   opportunity,
   specification,
@@ -117,7 +119,7 @@ function SpecificationEditor({
   opportunity: SalesOpportunity;
   specification: MasterSpecificationSummary | null;
   version: Version | null;
-  onSaved: () => void;
+  onSaved: (receipt: SavedRevision) => void;
 }) {
   const save = useServerFn(saveMasterSpecification);
   const [saving, setSaving] = useState(false);
@@ -166,7 +168,7 @@ function SpecificationEditor({
         },
       });
       toast.success(`${receipt.specificationNumber} revision ${receipt.versionNumber} saved`);
-      onSaved();
+      onSaved(receipt);
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Could not save the specification revision.",
@@ -521,7 +523,7 @@ export function OpportunityDetail({
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState("overview");
   const [editingSpecification, setEditingSpecification] = useState(false);
-  const [refreshState, setRefreshState] = useState<{ opportunityId: string; pending: boolean } | null>(null);
+  const [refreshState, setRefreshState] = useState<{ opportunityId: string; pending: boolean; receipt: SavedRevision } | null>(null);
   const [handoverOpen, setHandoverOpen] = useState(false);
   const version = useQuery({
     queryKey: [
@@ -562,17 +564,25 @@ export function OpportunityDetail({
     setHandoverOpen(Boolean(opportunity) && initialView === "handover");
     setEditingSpecification(false);
   }, [opportunity?.id, initialView]);
-  const specificationRefresh = refreshState?.opportunityId === opportunity?.id ? refreshState : null;
-  const saveComplete = async () => {
+  const saved = refreshState?.opportunityId === opportunity?.id ? refreshState : null;
+  const confirmed = saved && specification?.id === saved.receipt.specificationId && version.data &&
+    version.data.version_number === specification.current_version &&
+    (version.data.version_number > saved.receipt.versionNumber || version.data.id === saved.receipt.versionId);
+  const specificationRefresh = confirmed ? null : saved;
+  const saveComplete = async (receipt: SavedRevision) => {
     if (!opportunity) return;
     const opportunityId = opportunity.id;
     setEditingSpecification(false);
-    setRefreshState({ opportunityId, pending: true });
+    setRefreshState({ opportunityId, pending: true, receipt });
     try {
       await queryClient.invalidateQueries({ queryKey: ["sales_overview"] }, { throwOnError: true });
-      setRefreshState((current) => current?.opportunityId === opportunityId ? null : current);
+      await queryClient.invalidateQueries({
+        queryKey: ["opportunity-specification-version", actorId, receipt.specificationId],
+      }, { throwOnError: true });
     } catch {
-      setRefreshState((current) => current?.opportunityId === opportunityId ? { opportunityId, pending: false } : current);
+      // Keep the receipt available for readback retry.
+    } finally {
+      setRefreshState((current) => current?.receipt === receipt ? { ...current, pending: false } : current);
     }
   };
   return (
@@ -660,9 +670,9 @@ export function OpportunityDetail({
                   )}
                   {specificationRefresh && (
                     <div role={specificationRefresh.pending ? "status" : "alert"} className="mt-2 text-sm text-muted-foreground">
-                      {specificationRefresh.pending ? "Revision saved. Refreshing Sales records…" : "Revision saved, but Sales records could not be refreshed."}
+                      {specificationRefresh.pending ? "Revision saved. Refreshing Sales records…" : "Revision saved. Waiting for the saved revision to appear in Sales records."}
                       {!specificationRefresh.pending && (
-                        <Button type="button" size="sm" variant="link" onClick={() => void saveComplete()}>
+                        <Button type="button" size="sm" variant="link" onClick={() => void saveComplete(specificationRefresh.receipt)}>
                           Retry refresh
                         </Button>
                       )}
@@ -674,7 +684,7 @@ export function OpportunityDetail({
                       opportunity={opportunity}
                       specification={specification}
                       version={version.data ?? null}
-                      onSaved={() => void saveComplete()}
+                      onSaved={(receipt) => void saveComplete(receipt)}
                     />
                   ) : (
                     <Button
