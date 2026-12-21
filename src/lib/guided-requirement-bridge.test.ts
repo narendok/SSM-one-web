@@ -3,6 +3,7 @@ import {
   guidedConfigurationToDraft,
   guidedStateToMasterSpecFields,
   normalizeGuidedMasterSelections,
+  reviewedSummary,
   readEnquiryGuidedParameters,
 } from "./guided-requirement-bridge";
 import { masterSpecificationDraftSchema } from "./master-specification";
@@ -116,4 +117,12 @@ describe("guided-requirement-bridge", () => {
     expect(draft.parameterValues).toEqual({ "INT-0012": "EU (E-Mark)" });
     expect(draft.unassignedSuggestions).toEqual([]);
   });
+});
+
+it("keeps manual context while removing only the unmodified duplicate parameter block", () => {
+  const block = "Selected Master Parameters (1):\nINT-0047: 12 V";
+  expect(reviewedSummary("Pilot\n" + block + "\nManual note", block, true, 1)).toBe("Pilot\n\nManual note");
+  expect(() => reviewedSummary(block, block, true, 0)).toThrow("requirement summary");
+  expect(reviewedSummary(block, block, false, 0)).toBe(block);
+  expect(() => reviewedSummary(block.replace("12", "48"), block, true, 1)).toThrow("edited parameter list");
 });

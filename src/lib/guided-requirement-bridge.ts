@@ -382,3 +382,22 @@ export function guidedStateToMasterSpecFields(state: Record<string, unknown>): G
     selectedParameters: masterEntries,
   };
 }
+
+/** Only remove a generated list if it still matches its original source exactly. */
+export function reviewedSummary(summary: string, original: string, hasSelectionList: boolean, retainedRows: number) {
+  if (!hasSelectionList || !/^Selected Master Parameters/m.test(summary)) return summary;
+  const block = /^Selected Master Parameters \(\d+\):(?:\r?\nINT-\d{4}: .+)+/m;
+  const normalized = summary.replaceAll("\r\n", "\n");
+  const source = original.replaceAll("\r\n", "\n");
+  const generated = source.match(block)?.[0];
+  if (!generated || !readEnquiryGuidedParameters(source).length ||
+      normalized.match(block)?.[0] !== generated ||
+      (normalized.match(/^Selected Master Parameters/gm) ?? []).length !== 1) {
+    throw new Error("Review the edited parameter list in the summary. Keep manual notes and move selected values into the parameter rows.");
+  }
+  const remaining = normalized.replace(block, "").trim();
+  if (!remaining && !retainedRows) {
+    throw new Error("Enter a requirement summary or keep at least one parameter.");
+  }
+  return remaining || "See reviewed parameter rows.";
+}

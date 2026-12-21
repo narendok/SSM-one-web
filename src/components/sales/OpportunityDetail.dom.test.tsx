@@ -269,7 +269,15 @@ it.each([
     saveRevision.mockResolvedValueOnce({
       specificationId: "spec-id", versionId: "version-4", versionNumber: 4, specificationNumber: "MASTER-2026-0001",
     });
+    fireEvent.change(screen.getByLabelText("Value for INT-0001"), { target: { value: " " } });
+    expect(screen.getByText(/Enter a value for INT-0001/)).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save new revision" }).disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText("Include INT-0001"));
+    expect(screen.getByText("Removed · INT-0001")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Include INT-0001"));
     fireEvent.change(screen.getByLabelText("Value for INT-0001"), { target: { value: "24 V nominal" } });
+    expect(screen.getByText("Previous value · 12 V nominal")).toBeTruthy();
+    expect(screen.getByText("New value · 24 V nominal")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Add parameters from wizard" }));
     const frame = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
     fireEvent(window, new MessageEvent("message", {
@@ -281,6 +289,7 @@ it.each([
       },
     }));
     expect(screen.getByLabelText("Value for INT-0001")).toHaveProperty("value", "24 V nominal");
+    expect(screen.getByText("Added · INT-0012")).toBeTruthy();
     expect(screen.getByLabelText("Value for INT-0012")).toHaveProperty("value", "India");
     expect(saveRevision).not.toHaveBeenCalled();
     await user.click(screen.getByText("Specification details"));

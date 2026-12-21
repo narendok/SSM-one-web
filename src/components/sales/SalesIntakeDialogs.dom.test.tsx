@@ -202,6 +202,10 @@ it("saves linked enquiry parameters with proposal wizard overrides", async () =>
   expect(screen.getByText("Selected wizard parameters (2)")).toBeTruthy();
   expect(screen.getByText("INT-0012")).toBeTruthy();
   expect(screen.getByDisplayValue("Example region")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Value for INT-0012"), { target: { value: " " } });
+  fireEvent.submit(form);
+  expect(createOpportunity).not.toHaveBeenCalled();
+  expect(saveSpecification).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("Value for INT-0012"), { target: { value: "Reviewed region" } });
   fireEvent.click(screen.getByLabelText("Include INT-0047"));
   fireEvent.click(screen.getByRole("button", { name: "Guided Requirement Wizard" }));

@@ -1,3 +1,5 @@
+import { reviewedSummary } from "@/lib/guided-requirement-bridge";
+import { ParameterChanges, type EditableParameter } from "./ParameterChanges";
 import { ParameterLabel } from "./EnquiryRequirements";
 import { GuidedRequirementWizardDialog } from "./GuidedRequirementWizardDialog";
 import {
@@ -129,23 +131,20 @@ function SpecificationEditor({
     () => initialDraft(opportunity, version?.specification_data),
     [opportunity, version?.specification_data],
   );
-  const editor = useRef<HTMLFormElement>(null);
+
   const [wizardOpen, setWizardOpen] = useState(false);
-  const [parameters, setParameters] = useState(() => draft.guidedParameters ?? []);
-  function readSelections() {
-    if (!editor.current) return [];
-    const form = new FormData(editor.current);
-    return parameters.map(({ id }, index) => ({
-      id,
-      value: String(form.get("guided-value-" + index) ?? ""),
-      included: form.has("guided-include-" + index),
-    }));
+  const [parameters, setParameters] = useState<EditableParameter[]>(() =>
+    (draft.guidedParameters ?? []).map(({ id, value }) => ({ id, value, included: true })),
+  );
+  const missingValue = parameters.find((row) => row.included && !row.value.trim());
+  function patchRow(index: number, change: Partial<Pick<EditableParameter, "included" | "value">>) {
+    setParameters((rows) => rows.map((row, i) => i === index ? { ...row, ...change } : row));
   }
   const [workstreams, setWorkstreams] = useState<string[]>(draft.workstreams);
   useEffect(() => setWorkstreams(draft.workstreams), [draft.workstreams]);
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving) return;
+    if (saving || missingValue) return;
     const form = new FormData(event.currentTarget);
     try {
       const nextDraft = masterSpecificationDraftSchema.parse({
@@ -155,11 +154,15 @@ function SpecificationEditor({
         productFamily: String(form.get("productFamily") ?? "").trim(),
         developmentScope: String(form.get("developmentScope") ?? "").trim(),
         workstreams,
-        requirementSummary: String(form.get("requirementSummary") ?? "").trim(),
-        guidedParameters: parameters.length ? parameters.flatMap(({ id }, index) => {
-          const value = String(form.get("guided-value-" + index) ?? "").trim();
-          return form.has("guided-include-" + index) && value ? [{ id, value }] : [];
-        }) : undefined,
+        requirementSummary: reviewedSummary(
+          String(form.get("requirementSummary") ?? "").trim(),
+          draft.requirementSummary,
+          Boolean(draft.guidedParameters?.length),
+          parameters.filter((row) => row.included).length,
+        ),
+        guidedParameters: parameters.length
+          ? parameters.flatMap(({ id, value, included }) => included ? [{ id, value: value.trim() }] : [])
+          : undefined,
         powerAndUnits: String(form.get("powerAndUnits") ?? draft.powerAndUnits).trim(),
         interfaces: String(form.get("interfaces") ?? draft.interfaces).trim(),
         connectivityAndGnss: String(form.get("connectivityAndGnss") ?? draft.connectivityAndGnss).trim(),
@@ -192,7 +195,7 @@ function SpecificationEditor({
     }
   }
   return (
-    <form ref={editor} className="space-y-4" onSubmit={(event) => void submit(event)}>
+    <form className="space-y-4" onSubmit={(event) => void submit(event)}>
       <div className="grid gap-3 sm:grid-cols-2">
         <TextInput name="proposedName" label="Proposed name" defaultValue={draft.proposedName} />
         <TextInput
@@ -247,12 +250,12 @@ function SpecificationEditor({
       <GuidedRequirementWizardDialog
         open={wizardOpen}
         onOpenChange={setWizardOpen}
-        readSelections={readSelections}
+        readSelections={() => parameters}
         onApplyDraft={({ selectedParameters }) => {
           const existing = new Set(parameters.map(({ id }) => id));
           const additions = selectedParameters.filter(({ id }) => !existing.has(id));
           if (!additions.length) return "Select a new parameter. Edit existing rows in the revision form.";
-          setParameters([...parameters, ...additions]);
+          setParameters([...parameters, ...additions.map(row => ({ ...row, included: true }))]);
           toast.success("New parameters added for review. Save the revision to keep them.");
         }}
       />
@@ -262,19 +265,19 @@ function SpecificationEditor({
             Guided parameters ({parameters.length})
           </summary>
           <p className="mt-2 text-muted-foreground">
-            Edit a value or uncheck a row to leave it out of the new revision.
+            Edit a value or uncheck a row to leave it out of the new revision. The original wizard list is stored as reviewed rows instead of being repeated in the summary.
           </p>
           <dl className="mt-2 divide-y">
-            {parameters.map(({ id, value }, index) => (
+            {parameters.map(({ id, value, included }, index) => (
               <div key={`${id}-${index}`} className="grid grid-cols-2 gap-3 py-2">
                 <dt className="font-medium">
                   <label className="flex items-center gap-2">
-                    <input type="checkbox" name={"guided-include-" + index} defaultChecked aria-label={"Include " + id} />
+                    <input type="checkbox" name={"guided-include-" + index} checked={included} onChange={(e) => patchRow(index, { included: e.target.checked })} aria-label={"Include " + id} />
                     <ParameterLabel id={id} />
                   </label>
                 </dt>
                 <dd>
-                  <Textarea name={"guided-value-" + index} aria-label={"Value for " + id} defaultValue={value} maxLength={2000} />
+                  <Textarea name={"guided-value-" + index} aria-label={"Value for " + id} value={value} onChange={(e) => patchRow(index, { value: e.target.value })} maxLength={2000} />
                 </dd>
               </div>
             ))}
@@ -294,8 +297,12 @@ function SpecificationEditor({
           <TextInput name="exclusions" label="Exclusions" defaultValue={draft.exclusions} />
         </div>
       </details>
+      <ParameterChanges before={draft.guidedParameters ?? []} rows={parameters} />
+      {missingValue && (
+        <p role="alert">Enter a value for {missingValue.id} or uncheck it to exclude the requirement.</p>
+      )}
       <TextAreaInput name="changeSummary" label="What changed in this revision?" defaultValue="" />
-      <Button type="submit" disabled={saving || workstreams.length === 0}>
+      <Button type="submit" disabled={saving || Boolean(missingValue) || workstreams.length === 0}>
         {saving
           ? "Saving revision…"
           : specification
