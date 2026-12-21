@@ -85,14 +85,21 @@ type Phase6ReviewType = "purchase_request" | "quotation" | "delivery_revision" |
 
 export const reviewPhase6Record = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { recordType: Phase6ReviewType; recordId: string; decision: string; notes?: string | null }) => input)
+  .inputValidator((input: { recordType: Phase6ReviewType; recordId: string; decision: string; notes?: string | null; paymentReference?: string }) => input)
   .handler(async ({ data, context }) => {
     const permission = data.recordType === "expense" || data.recordType === "payment_milestone" ? "finance.edit" : data.recordType === "rtv" ? "quality.edit" : "procurement.edit";
     await requirePermission(context, permission);
+    let decisionNotes = data.notes ?? undefined;
+    if (data.recordType === "payment_milestone" && !["APPROVED","BLOCKED","PAID","CANCELLED"].includes(data.decision)) {
+      throw new Error("Unknown payment decision.");
+    }
     if (data.recordType === "payment_milestone" && data.decision === "PAID") {
+      const reference = z.string().trim().min(1).max(120).regex(/^[^\r\n]+$/).safeParse(data.paymentReference);
+      if (!reference.success) throw new Error("Enter the UTR or payment reference.");
+      decisionNotes = ["Payment reference: " + reference.data, data.notes?.trim()].filter(Boolean).join("\n");
       const { data: milestone, error: readError } = await context.supabase
-        .from("payment_milestones").select("status").eq("id", data.recordId).maybeSingle();
-      if (readError || milestone?.status !== "APPROVED") {
+        .from("payment_milestones").select("status,approved_by,approved_at").eq("id", data.recordId).maybeSingle();
+      if (readError || milestone?.status !== "APPROVED" || !milestone.approved_by || !milestone.approved_at || !Number.isFinite(Date.parse(milestone.approved_at))) {
         throw new Error("Only an approved payment milestone can be marked paid.");
       }
     }
@@ -100,14 +107,17 @@ export const reviewPhase6Record = createServerFn({ method: "POST" })
       _record_type: data.recordType,
       _record_id: data.recordId,
       _decision: data.decision,
-      _notes: data.notes ?? undefined,
+      _notes: decisionNotes,
     });
     if (error) throw new Error("Could not record this decision.");
     if (data.recordType === "payment_milestone") {
       const { data: saved, error: readError } = await context.supabase
-        .from("payment_milestones").select("status").eq("id", data.recordId).maybeSingle();
+        .from("payment_milestones").select("status,approval_notes").eq("id", data.recordId).maybeSingle();
       if (readError || saved?.status !== data.decision) {
         throw new Error("The milestone decision could not be confirmed. Refresh the milestone before retrying.");
+      }
+      if (data.decision === "PAID" && saved.approval_notes?.split(/\r?\n/)[0] !== decisionNotes?.split("\n")[0]) {
+        throw new Error("Milestone is marked paid, but the payment reference could not be confirmed. Reconcile the record before any further payment.");
       }
     }
   });

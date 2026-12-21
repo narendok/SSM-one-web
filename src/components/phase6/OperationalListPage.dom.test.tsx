@@ -53,7 +53,7 @@ vi.mock("@/integrations/supabase/client", () => ({
             data: [
               {
                 id: actor,
-                status: state.milestoneStatus,
+                status: state.milestoneStatus, approved_by:"manager", approved_at:"2026-09-26",
                 milestone_type:
                   actor === "finance-a" ? "First account milestone" : "Second account milestone",
               },
@@ -122,6 +122,8 @@ it.each([
   );
   fireEvent.click(await screen.findByRole("button", { name: "Decide" }));
   const markPaid = await screen.findByRole("button", { name: "Mark paid" });
+  expect((markPaid as HTMLButtonElement).disabled).toBe(true);
+  if (status === "APPROVED") fireEvent.change(screen.getByLabelText(/UTR or payment reference/),{target:{value:"UTR-1"}});
   expect((markPaid as HTMLButtonElement).disabled).toBe(disabled);
 });
 

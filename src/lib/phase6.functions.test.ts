@@ -85,18 +85,19 @@ it.each([true, false])("derives milestone currency and checks the selected PO ve
 
 it.each(["PAID", "APPROVED"])("checks the recorded status after marking a milestone paid (%s)", async (storedStatus) => {
   const maybeSingle = vi.fn()
-    .mockResolvedValueOnce({ data: { status: "APPROVED" }, error: null })
-    .mockResolvedValueOnce({ data: { status: storedStatus }, error: null });
+    .mockResolvedValueOnce({ data: { status: "APPROVED", approved_by:"manager", approved_at:"2026-09-26" }, error: null })
+    .mockResolvedValueOnce({ data: { status: storedStatus, approval_notes:"Payment reference: UTR-1" }, error: null });
   const rpc = vi.fn(async () => ({ data: true, error: null }));
   const eq = vi.fn((_column: string, _value: string) => ({ maybeSingle }));
   const handler = reviewPhase6Record as unknown as (input: unknown) => Promise<unknown>;
   const result = handler({
-    data: { recordType: "payment_milestone", recordId: "milestone-one", decision: "PAID" },
+    data: { recordType: "payment_milestone", recordId: "milestone-one", decision: "PAID", paymentReference:"UTR-1" },
     context: { userId: "finance-a", supabase: { rpc, from: () => ({ select: () => ({ eq }) }) } },
   });
 
   if (storedStatus === "PAID") await expect(result).resolves.toBeUndefined();
   else await expect(result).rejects.toThrow("The milestone decision could not be confirmed.");
+  expect(rpc).toHaveBeenCalledWith("review_phase6_record",expect.objectContaining({_notes:"Payment reference: UTR-1"}));
   expect(eq.mock.calls).toEqual([["id", "milestone-one"], ["id", "milestone-one"]]);
   expect(rpc).toHaveBeenCalledWith("review_phase6_record", expect.objectContaining({
     _record_id: "milestone-one", _decision: "PAID",
@@ -134,4 +135,22 @@ it("binds the signed-in author and lets the database assign the initial NCR stat
       from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: vendor_id } }) }) }) }) } },
   })).resolves.toEqual({ id: "n" });
   expect(insert).toHaveBeenLastCalledWith({ ...payload, created_by: "qa" });
+});
+
+it.each(["", "  ", "bad\nref", "ok"])("prevents incomplete payment evidence (%s)",async paymentReference=>{
+  const rpc=vi.fn().mockResolvedValue({data:true});
+  const handler=reviewPhase6Record as unknown as (input:unknown)=>Promise<unknown>;
+  await expect(handler({data:{recordType:"payment_milestone",recordId:"m",decision:"PAID",paymentReference},
+    context:{userId:"u",supabase:{rpc,from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{status:"APPROVED"}})})})})}}
+  })).rejects.toThrow(paymentReference==="ok" ? /approved payment/ : /payment reference/);
+  expect(rpc).toHaveBeenCalledTimes(1);
+});
+
+it("reports a paid record without its expected reference for reconciliation", async()=>{
+  const handler=reviewPhase6Record as unknown as (input:unknown)=>Promise<unknown>;
+  const maybeSingle=vi.fn().mockResolvedValueOnce({data:{status:"APPROVED",approved_by:"manager",approved_at:"2026-09-26"}})
+    .mockResolvedValueOnce({data:{status:"PAID",approval_notes:"Payment reference: UTR-10"}});
+  await expect(handler({data:{recordType:"payment_milestone",recordId:"m",decision:"PAID",paymentReference:"UTR-1"},
+    context:{userId:"u",supabase:{rpc:async()=>({data:true}),from:()=>({select:()=>({eq:()=>({maybeSingle})})})}}
+  })).rejects.toThrow(/Reconcile the record/);
 });

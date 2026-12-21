@@ -110,7 +110,7 @@ function OperationalRegister({
         let query = supabase
           .from("payment_milestones")
           .select(
-            "id,vendor_id,po_id,milestone_type,amount,currency,due_date,status,purchase_order:purchase_orders!payment_milestones_po_id_fkey(po_number),vendor:vendors!payment_milestones_vendor_id_fkey(name)",
+            "id,vendor_id,po_id,milestone_type,amount,currency,due_date,status,approved_by,approved_at,purchase_order:purchase_orders!payment_milestones_po_id_fkey(po_number),vendor:vendors!payment_milestones_vendor_id_fkey(name)",
           )
           .order("created_at", { ascending: false });
         if (status) query = query.eq("status", status);
@@ -526,6 +526,8 @@ function ReviewDialog({
   refreshing: boolean;
 }) {
   const [notes, setNotes] = useState("");
+  const [paymentReference, setPaymentReference] = useState("");
+  const approved = record?.status === "APPROVED" && !!record.approved_by && typeof record.approved_at === "string" && Number.isFinite(Date.parse(record.approved_at));
   const mutation = useMutation({
     mutationFn: (decision: string) =>
       reviewPhase6Record({
@@ -534,11 +536,13 @@ function ReviewDialog({
           recordId: String(record?.id),
           decision,
           notes: notes || null,
+          ...(decision === "PAID" ? {paymentReference: paymentReference.trim()} : {}),
         },
       }),
     onSuccess: () => {
       toast.success("Decision recorded");
       setNotes("");
+      setPaymentReference("");
       onSaved();
       onOpenChange(false);
     },
@@ -558,10 +562,16 @@ function ReviewDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-2">
+          {config.review.type === "payment_milestone" && approved && (
+            <label className="grid gap-1">UTR or payment reference (required to mark paid)
+              <input className="rounded-md border bg-background p-2" maxLength={120} value={paymentReference}
+                onChange={event => setPaymentReference(event.target.value)} disabled={mutation.isPending} />
+            </label>
+          )}
           <Label>Decision notes</Label>
-          {config.review.type === "payment_milestone" && record?.status !== "APPROVED" && (
+          {config.review.type === "payment_milestone" && !approved && (
             <p className="text-sm text-muted-foreground">
-              Approve this milestone before marking it paid.
+              Marking paid requires approval with a recorded approver and date.
             </p>
           )}
           <Textarea
@@ -582,7 +592,7 @@ function ReviewDialog({
                 mutation.isPending || refreshing ||
                 (config.review?.type === "payment_milestone" &&
                   decision.value === "PAID" &&
-                  record?.status !== "APPROVED")
+                  (!approved || !paymentReference.trim()))
               }
               onClick={() => mutation.mutate(decision.value)}
             >
