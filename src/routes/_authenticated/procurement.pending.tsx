@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import {
   fetchGrns,
   fetchPurchaseOrders,
-  inr,
+  formatMoney,
   pendingLines,
   rejectedLines,
 } from "@/lib/procurement";
@@ -65,10 +65,13 @@ function PendingDeliveriesPage() {
 
   const overdueCount = filtered.filter((l) => l.overdue).length;
   const pendingUnits = filtered.reduce((s, l) => s + l.pending, 0);
-  const pendingValue = filtered.reduce((s, l) => s + l.pending * l.item.unit_cost, 0);
+  const pendingValues = new Map<string, number>();
+  for (const { po, item, pending } of filtered) {
+    pendingValues.set(po.currency, (pendingValues.get(po.currency) ?? 0) + pending * item.unit_cost);
+  }
 
   function exportCsv() {
-    const header = ["PO", "Vendor", "MPN", "Description", "Ordered", "Received", "Rejected", "Pending", "Unit cost", "Pending value", "Expected", "Overdue"];
+    const header = ["PO", "Vendor", "MPN", "Description", "Ordered", "Received", "Rejected", "Pending", "Currency", "Unit cost", "Pending value", "Expected", "Overdue"];
     const rows = filtered.map((l) => [
       l.po.po_number,
       l.po.vendor?.name ?? "",
@@ -78,6 +81,7 @@ function PendingDeliveriesPage() {
       l.item.quantity_received,
       l.item.quantity_rejected,
       l.pending,
+      l.po.currency,
       l.item.unit_cost,
       l.pending * l.item.unit_cost,
       l.po.expected_delivery_date ?? "",
@@ -115,7 +119,7 @@ function PendingDeliveriesPage() {
         </Card>
         <Card className="p-4">
           <div className="text-xs text-muted-foreground">Value pending</div>
-          <div className="text-2xl font-semibold">{inr(pendingValue)}</div>
+          <div className="text-2xl font-semibold">{pendingValues.size ? [...pendingValues].map(([currency, value]) => formatMoney(value, currency)).join(" · ") : "—"}</div>
         </Card>
         <Card className="p-4">
           <div className="text-xs text-muted-foreground flex items-center gap-1"><AlarmClock className="h-3.5 w-3.5" /> Overdue lines</div>
