@@ -45,10 +45,22 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
     setUpdatingId(application.id);
     try {
       await updatePipeline({ data: { applicationId: application.id, stage, status } });
+    } catch (error: unknown) {
+      void queryClient.invalidateQueries({ queryKey: ["hr_recruitment_snapshot"] });
+      toast.error(error instanceof Error ? error.message : "Could not update the candidate stage.");
+      setUpdatingId(null);
+      return;
+    }
+    try {
+      await queryClient.invalidateQueries({ queryKey: ["hr_recruitment_snapshot"] }, { throwOnError: true });
       toast.success(`Moved ${application.candidate?.full_name ?? "candidate"} to ${displayLabel(stage)}`);
-      await queryClient.invalidateQueries({ queryKey: ["hr_recruitment_snapshot"] });
-    } catch (error: any) {
-      toast.error(error?.message ?? "Could not update the candidate stage.");
+    } catch {
+      toast.error("Candidate stage saved, but the pipeline could not be refreshed.", {
+        action: {
+          label: "Retry refresh",
+          onClick: () => void queryClient.invalidateQueries({ queryKey: ["hr_recruitment_snapshot"] }),
+        },
+      });
     } finally {
       setUpdatingId(null);
     }
