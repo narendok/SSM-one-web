@@ -24,7 +24,7 @@ function suggestedStatus(stage: string, currentStatus: string) {
   return TERMINAL_STATUSES.has(stage) ? stage : TERMINAL_STATUSES.has(currentStatus) ? "active" : currentStatus;
 }
 
-export function CandidatePipeline({ applications, interviews, offers, interviewers, onboardingPlans = [], onboardingPlansReady = true }: { applications: HrApplication[]; interviews: HrInterviewRound[]; offers: HrOffer[]; interviewers: Array<{ id: string; user_id?: string | null; display_name: string | null; official_email: string | null }>; onboardingPlans?: import("@/lib/hr").HrOnboardingPlan[]; onboardingPlansReady?: boolean }) {
+export function CandidatePipeline({ applications, interviews, offers, interviewers, selectedOpening, onboardingPlans = [], onboardingPlansReady = true }: { applications: HrApplication[]; interviews: HrInterviewRound[]; offers: HrOffer[]; selectedOpening?: { id: string; title: string }; interviewers: Array<{ id: string; user_id?: string | null; display_name: string | null; official_email: string | null }>; onboardingPlans?: import("@/lib/hr").HrOnboardingPlan[]; onboardingPlansReady?: boolean }) {
   const queryClient = useQueryClient();
   const updatePipeline = useServerFn(updateApplicationPipeline);
   const getResumeUrl = useServerFn(getCandidateResumeUrl);
@@ -33,8 +33,9 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
   const [journeyApplication, setJourneyApplication] = useState<HrApplication | null>(null);
   const [onboardingApplication, setOnboardingApplication] = useState<HrApplication | null>(null);
 
-  const [openingId, setOpeningId] = useState("all");
+  const [openingId, setOpeningId] = useState(selectedOpening?.id ?? "all");
   const openings = new Map(applications.flatMap(({ posting }) => posting ? [[posting.id, posting.title] as const] : []));
+  if (selectedOpening) openings.set(selectedOpening.id, selectedOpening.title);
   const activeOpening = openings.has(openingId) ? openingId : "all";
   const visibleApplications = activeOpening === "all"
     ? applications
@@ -132,7 +133,7 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
                   </TableRow>
                 );
               })}
-              {!visibleApplications.length && <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">No applications yet.</TableCell></TableRow>}
+              {!visibleApplications.length && <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">{activeOpening === "all" ? "No applications yet." : "No applications for this opening."}</TableCell></TableRow>}
             </TableBody>
           </Table>
         </div>

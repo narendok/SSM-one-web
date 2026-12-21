@@ -43,6 +43,7 @@ function RecruitmentWorkspace({ actorId }: { actorId: string }) {
   const { user } = useAuth();
   const [requisitionOpen, setRequisitionOpen] = useState(false);
   const [postingOpen, setPostingOpen] = useState(false);
+  const [pipelineOpening, setPipelineOpening] = useState<{ id: string; title: string }>();
   const [postingSource, setPostingSource] = useState<string | null>(null);
   const snapshot = useQuery({ queryKey: ["hr_recruitment_snapshot", actorId], queryFn: fetchRecruitmentSnapshot });
   const onboardingPlans = useQuery({ queryKey: ["hr_onboarding", actorId], queryFn: fetchOnboardingOverview });
@@ -186,6 +187,10 @@ function RecruitmentWorkspace({ actorId }: { actorId: string }) {
                     <TableCell>{posting.work_mode}</TableCell>
                     <TableCell>
                       <Badge variant={posting.is_published ? "default" : "secondary"}>{posting.is_published ? "Published" : "Draft"}</Badge>
+                      <Button type="button" size="sm" variant="link" onClick={() => {
+                        setPipelineOpening({ id: posting.id, title: posting.title });
+                        requestAnimationFrame(() => document.getElementById("candidate-pipeline")?.scrollIntoView());
+                      }}>View applications</Button>
                       {!posting.is_published && snapshot.data?.requisitions.some((requisition) =>
                         requisition.id === posting.requisition_id && requisition.department_id === posting.department_id &&
                         Boolean(posting.department_id) && ["approved", "open"].includes(requisition.status)
@@ -204,7 +209,7 @@ function RecruitmentWorkspace({ actorId }: { actorId: string }) {
       </div>
 
       {onboardingPlans.isError && <p role="alert" className="text-sm text-muted-foreground">Onboarding plans could not be loaded. <Button variant="link" disabled={onboardingPlans.isFetching} onClick={() => void onboardingPlans.refetch()}>Retry onboarding plans</Button></p>}
-      {snapshot.isSuccess && <CandidatePipeline applications={snapshot.data?.applications ?? []} interviews={snapshot.data?.interviews ?? []} offers={snapshot.data?.offers ?? []} interviewers={snapshot.data?.employees ?? []} onboardingPlans={onboardingPlans.data ?? []} onboardingPlansReady={onboardingPlans.isSuccess} />}
+      {snapshot.isSuccess && <CandidatePipeline key={pipelineOpening?.id ?? "all"} selectedOpening={pipelineOpening} applications={snapshot.data?.applications ?? []} interviews={snapshot.data?.interviews ?? []} offers={snapshot.data?.offers ?? []} interviewers={snapshot.data?.employees ?? []} onboardingPlans={onboardingPlans.data ?? []} onboardingPlansReady={onboardingPlans.isSuccess} />}
 
       <CreateRequisitionDialog
         open={requisitionOpen}
