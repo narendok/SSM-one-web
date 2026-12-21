@@ -61,6 +61,7 @@ async function completeRequiredFields() {
 
 afterEach(() => {
   cleanup();
+  createEnquiry.mockReset();
   createOpportunity.mockReset();
   saveSpecification.mockReset();
 });
@@ -465,4 +466,20 @@ it("only removes the last enquiry parameter on an explicit matching removal and 
   expect(summary.value).not.toContain("24 V");
   expect(summary.value).toContain("Pilot batch");
   expect(summary.value).toContain("Additional Guided Details:\n- Outdoor");
+});
+
+it("reopens the saved enquiry once and flags audit and readback issues instead of asking for a second save", async () => {
+  createEnquiry.mockResolvedValueOnce({ id: "saved-42", enquiryNumber: "ENQ-42", activityConfirmed: false, summaryConfirmed: false });
+  const onSaved = vi.fn();
+  render(<QueryClientProvider client={new QueryClient()}>
+    <EnquiryDialog open onOpenChange={vi.fn()} onSaved={onSaved} customers={[]} contacts={[]} employees={[]} />
+    <Toaster />
+  </QueryClientProvider>);
+  const summary = screen.getByPlaceholderText(/What is being requested/) as HTMLTextAreaElement;
+  fireEvent.change(summary, { target: { value: "Pilot run" } });
+  fireEvent.submit(summary.form!);
+  expect(await screen.findByText("Enquiry saved · ENQ-42")).toBeTruthy();
+  expect(screen.getByText(/original summary.*reconcile the activity log.*Do not submit again/)).toBeTruthy();
+  expect(onSaved).toHaveBeenCalledExactlyOnceWith("saved-42");
+  expect(createEnquiry).toHaveBeenCalledTimes(1);
 });

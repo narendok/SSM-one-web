@@ -121,7 +121,19 @@ export function EnquiryDialog({ open, onOpenChange, customers, contacts, employe
     if (requirementSummary.length < 3) return toast.error("Add a concise requirement summary.");
     submitLock.current = true; setIsSubmitting(true); try {
       const saved = await create({ data: { enquiryNumber: null, customerId: customerId === NONE ? null : customerId, contactId: contactId === NONE ? null : contactId, source, enquiryDate: String(form.get("enquiryDate")), requirementSummary, application: blank(form, "application"), productType: blank(form, "productFamily"), estimatedVolume: blank(form, "estimatedVolume"), expectedTimeline: blank(form, "expectedTimeline"), priority, salesOwnerUserId: null, nextAction: blank(form, "nextAction"), nextActionDate: blank(form, "nextActionDate") } });
-      toast.success("Enquiry created");
+      const issues = [
+        saved.summaryConfirmed === false && "Check the saved requirements against the original summary.",
+        saved.activityConfirmed === false && "Ask a Sales lead to reconcile the activity log.",
+      ].filter(Boolean);
+      if (issues.length) {
+        toast.warning("Enquiry saved · " + (saved.enquiryNumber || saved.id), {
+          description: issues.join(" ") + " Do not submit again.",
+          duration: Infinity,
+          closeButton: true,
+        });
+      } else {
+        toast.success("Enquiry created");
+      }
       onOpenChange(false);
       await reopenSavedEnquiry(saved.id);
     } catch (cause) { toast.error(cause instanceof Error ? cause.message : "Could not create enquiry."); } finally { submitLock.current = false; setIsSubmitting(false); }
