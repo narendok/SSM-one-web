@@ -172,33 +172,31 @@ export function CreatePostingDialog({
   onOpenChange,
   departments,
   requisitions,
+  initialRequisitionId,
   onSubmitted,
 }: {
   open: boolean;
   onOpenChange: (value: boolean) => void;
   departments: DepartmentOption[];
   requisitions: HrJobRequisition[];
+  initialRequisitionId?: string;
   onSubmitted: () => void;
 }) {
   const submit = useServerFn(createJobPosting);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({
-    requisitionId: NONE,
-    departmentId: NONE,
-    title: "",
-    slug: "",
+  const initialSource = requisitions.find((item) => item.id === initialRequisitionId);
+  const [form, setForm] = useState(() => ({
+    requisitionId: initialSource?.id ?? NONE,
+    departmentId: initialSource?.department_id ?? NONE,
+    title: initialSource?.title ?? "",
+    slug: slugify(initialSource?.title ?? ""),
     summary: "",
     description: "",
-    location: "",
-    employmentType: "Full-time",
-    workMode: "On-site",
+    location: initialSource?.location ?? "",
+    employmentType: initialSource?.employment_type ?? "Full-time",
+    workMode: initialSource?.work_mode ?? "On-site",
     isPublished: false,
-  });
-
-  useEffect(() => {
-    if (!open) return;
-    setForm({ requisitionId: NONE, departmentId: NONE, title: "", slug: "", summary: "", description: "", location: "", employmentType: "Full-time", workMode: "On-site", isPublished: false });
-  }, [open]);
+  }));
 
   const selectedRequisition = useMemo(
     () => requisitions.find((requisition) => requisition.id === form.requisitionId) ?? null,
@@ -208,11 +206,7 @@ export function CreatePostingDialog({
     ["approved", "open"].includes(selectedRequisition.status) &&
     (selectedRequisition.department_id ?? NONE) === form.departmentId);
 
-  const lastRequisitionDefaults = useRef<Partial<typeof form>>({});
-  useEffect(() => {
-    if (!open) lastRequisitionDefaults.current = {};
-  }, [open]);
-
+  const lastRequisitionDefaults = useRef<Partial<typeof form>>(initialSource ? form : {});
   function selectRequisition(id: string) {
     const source = requisitions.find((item) => item.id === id);
     const defaults = {

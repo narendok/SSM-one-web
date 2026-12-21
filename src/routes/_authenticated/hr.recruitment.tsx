@@ -216,7 +216,8 @@ function RecruitmentWorkspace({ actorId }: { actorId: string }) {
           void queryClient.invalidateQueries({ queryKey: ["hr_dashboard"] });
         }}
       />
-      <CreatePostingDialog
+      {postingOpen && <CreatePostingDialog
+        initialRequisitionId={postingSource ?? undefined}
         open={postingOpen}
         onOpenChange={setPostingOpen}
         departments={departments.data ?? []}
@@ -225,7 +226,7 @@ function RecruitmentWorkspace({ actorId }: { actorId: string }) {
           void queryClient.invalidateQueries({ queryKey: ["hr_recruitment_snapshot"] });
           void queryClient.invalidateQueries({ queryKey: ["hr_dashboard"] });
         }}
-      />
+      />}
     </div>
   );
 }
