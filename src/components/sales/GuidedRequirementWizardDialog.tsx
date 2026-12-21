@@ -6,7 +6,7 @@ import { guidedStateToMasterSpecFields, type GuidedMasterSpecFields } from "@/li
 interface GuidedRequirementWizardDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onApplyDraft: (fields: GuidedMasterSpecFields) => void;
+  onApplyDraft: (fields: GuidedMasterSpecFields) => void | string;
 }
 
 export function GuidedRequirementWizardDialog({
@@ -51,7 +51,15 @@ export function GuidedRequirementWizardDialog({
       if (noChanges) {
         setLastStatus("No parameters transferred. Select a requirement and send the draft again.");
       } else {
-        onApplyDraft(mapped);
+        const message = onApplyDraft(mapped);
+        if (message) {
+          setLastStatus(message);
+          iframeRef.current?.contentWindow?.postMessage(
+            { type: "SSM_GUIDED_REQUIREMENT_DRAFT_RECEIVED", bridgeId, error: true, message },
+            window.location.origin,
+          );
+          return;
+        }
       }
       iframeRef.current?.contentWindow?.postMessage(
         { type: "SSM_GUIDED_REQUIREMENT_DRAFT_RECEIVED", bridgeId, saved: false, noChanges },

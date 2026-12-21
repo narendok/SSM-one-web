@@ -240,6 +240,24 @@ it("saves the guided New Enquiry as an enquiry only", async () => {
   });
   fireEvent.click(screen.getByRole("button", { name: "Guided Requirement Wizard" }));
   const frame = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+  const original = screen.getByPlaceholderText(/What is being requested/) as HTMLTextAreaElement;
+  fireEvent(window, new MessageEvent("message", {
+    origin: window.location.origin,
+    source: frame.contentWindow,
+    data: {
+      bridgeId: new URL(frame.src).searchParams.get("bridge"),
+      type: "SSM_GUIDED_REQUIREMENT_DRAFT",
+      wizardConfiguration: {
+        masterRequirements: Object.fromEntries(
+          Array.from({ length: 100 }, (_, index) => ["INT-" + String(index + 1).padStart(4, "0"), "Detailed customer requirement for review"]),
+        ),
+      },
+    },
+  }));
+  expect(screen.getByText(/The enquiry summary is too long/)).toBeTruthy();
+  expect(original.value).toBe("Customer needs a pilot batch.");
+  expect(screen.getByTitle("Auto-Guided Requirement Wizard")).toBe(frame);
+  expect(createEnquiry).not.toHaveBeenCalled();
   fireEvent(window, new MessageEvent("message", {
     origin: window.location.origin,
     source: frame.contentWindow,

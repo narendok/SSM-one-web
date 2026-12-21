@@ -47,8 +47,7 @@ export function EnquiryDialog({ open, onOpenChange, customers, contacts, employe
         : summary.value.trim();
       const combined = [existing, guidedSummary].filter(Boolean).join("\n\n");
       if (combined.length > summary.maxLength) {
-        toast.error("The wizard summary does not fit. Shorten the existing requirements summary and apply the wizard again.");
-        return;
+        return "The enquiry summary is too long. Select fewer requirements and send again, or shorten the enquiry summary.";
       }
       summary.value = combined;
       appliedEnquiryDraft.current = { field: summary, text: guidedSummary };
