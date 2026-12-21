@@ -15,23 +15,25 @@ import { Textarea } from "@/components/ui/textarea";
 export const Route = createFileRoute("/_authenticated/quality/incoming")({
   validateSearch: (search: Record<string, unknown>) => ({
     grn: z.string().uuid().optional().catch(undefined).parse(search.grn),
+    inspection: z.string().uuid().optional().catch(undefined).parse(search.inspection),
   }),
   component: () => {
-    const { grn } = Route.useSearch();
-    return <PermissionGate permission="quality.view"><IncomingQualityPage key={grn ?? "all"} grn={grn} /></PermissionGate>;
+    const { grn, inspection } = Route.useSearch();
+    return <PermissionGate permission="quality.view"><IncomingQualityPage key={`${grn ?? "all"}:${inspection ?? "all"}`} grn={grn} inspection={inspection} /></PermissionGate>;
   },
   head: () => ({ meta: [{ title: "Incoming quality — SSM One" }, { name: "description", content: "Review received material and release, hold, or reject lots with traceable incoming-quality decisions." }, { property: "og:title", content: "Incoming quality — SSM One" }, { property: "og:description", content: "Control incoming material disposition and inventory availability." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }) });
 
-function IncomingQualityPage({ grn }: { grn?: string }) {
+function IncomingQualityPage({ grn, inspection }: { grn?: string; inspection?: string }) {
   const [findings, setFindings] = useState<Record<string, string>>({});
   const qc = useQueryClient();
   const { data: inspections = [], isPending, isError, refetch } = useQuery({
-    queryKey: ["incoming_inspections", grn ?? "all"],
+    queryKey: ["incoming_inspections", grn ?? "all", inspection ?? null],
     queryFn: async () => {
       let query = supabase.from("incoming_inspections")
         .select("id,status,findings,disposition_at,grn:goods_receipt_notes(id,grn_number),grn_item:goods_receipt_items(lot_number,component:components(part_number))")
         .order("created_at", { ascending: false });
       if (grn) query = query.eq("grn_id", grn);
+      if (inspection) query = query.eq("id", inspection);
       const { data, error } = await query;
       if (error) throw error;
       return data ?? [];
@@ -71,7 +73,7 @@ function IncomingQualityPage({ grn }: { grn?: string }) {
         <p className="text-sm text-muted-foreground">Received lots stay on quality hold until an inspection decision releases, holds, or rejects them.</p>
         {grn && <PermissionGate permission="inventory.view"><Button asChild variant="link" className="px-0"><Link to="/stores/inventory" search={{ grn }}>View receipt lots</Link></Button></PermissionGate>}
         {grn && <PermissionGate permission="procurement.view"><Button asChild variant="link" className="px-0"><Link to="/procurement/supplier-quality" search={{ grn }}>View supplier NCRs</Link></Button></PermissionGate>}
-        {grn && <Button asChild variant="link" className="px-0"><Link to="/quality/incoming" search={{ grn: undefined }}>Show all inspections</Link></Button>}
+        {(grn || inspection) && <Button asChild variant="link" className="px-0"><Link to="/quality/incoming" search={{ grn: undefined, inspection: undefined }}>Show all inspections</Link></Button>}
       </div>
       <Card className="overflow-x-auto">
         <Table>
@@ -83,7 +85,7 @@ function IncomingQualityPage({ grn }: { grn?: string }) {
               <TableRow>
                 <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
                   {isError ? <>Incoming inspections could not be loaded. <Button variant="link" onClick={() => void refetch()}>Retry</Button></>
-                    : isPending ? "Loading inspections…" : grn ? "No accessible inspection records for this GRN." : "No incoming inspections are awaiting review."}
+                    : isPending ? "Loading inspections…" : (grn || inspection) ? "No accessible inspections match this source." : "No incoming inspections are awaiting review."}
                 </TableCell>
               </TableRow>
             ) : inspections.map((item) => {

@@ -121,7 +121,7 @@ function OperationalRegister({
       }
       if (config.table === "supplier_ncrs") {
         const query = supabase.from("supplier_ncrs")
-          .select("id,ncr_number,vendor_id,grn_id,issue_summary,status,response_due_date,receipt:goods_receipt_notes!supplier_ncrs_grn_id_fkey(grn_number)")
+          .select("id,ncr_number,vendor_id,grn_id,inspection_id,issue_summary,status,response_due_date,receipt:goods_receipt_notes!supplier_ncrs_grn_id_fkey(grn_number)")
           .order("created_at", { ascending: false });
         const { data, error } = await (receiptId ? query.eq("grn_id", receiptId) : query);
         if (error) throw error;
@@ -236,7 +236,14 @@ function OperationalRegister({
                           ? <PermissionGate permission="procurement.view" fallback={record.grn_number}>
                             <Link className="text-primary hover:underline" to="/procurement/inward" search={{ grn: record.grn_id, order: undefined }}>{record.grn_number}</Link>
                           </PermissionGate>
-                          : String(record[column.key] ?? "—").replaceAll("_", " ")}
+                          : column.key === "inspection_id" && typeof record.inspection_id === "string"
+                            ? <PermissionGate permission="quality.view">
+                              <Link className="text-primary hover:underline" to="/quality/incoming" search={{
+                                grn: typeof record.grn_id === "string" ? record.grn_id : undefined,
+                                inspection: record.inspection_id,
+                              }}>View inspection</Link>
+                            </PermissionGate>
+                            : String(record[column.key] ?? "—").replaceAll("_", " ")}
                     </TableCell>
                   ))}
                   {config.review && (
