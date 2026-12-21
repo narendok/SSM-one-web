@@ -8389,7 +8389,7 @@
     const portalMode = new URLSearchParams(window.location.search).get('portal') === '1';
     let portalCanEdit = !portalMode;
     let portalMasterRequirementLabels = {};
-    let masterCatalogue = [];
+    const masterCatalogue = AUTOMOTIVE_MASTER_700;
     const graphicSuggestionIds = new Set();
     function graphicParameterSuggestions() {
       const suggestions = {};
@@ -8630,13 +8630,12 @@
         return card;
       }));
     }
-    fetch('/design-previews/master-700-parameters.html').then(async response => {
-      if (!response.ok) throw new Error('Catalogue unavailable');
-      const catalogue = JSON.parse((await response.text()).match(/const DATA = (\[[^\r\n]+\]);/)[1]);
-      masterCatalogue = catalogue;
-      renderMasterRequirements(catalogue);
+    // Use the wizard's reviewed questions, including project-specific limits.
+    // The standalone preview contains examples and need not be online.
+    queueMicrotask(() => {
+      renderMasterRequirements(masterCatalogue);
       syncGraphicParameterSuggestions();
-    }).catch(() => { masterStatus.textContent = 'Master catalogue unavailable. Reopen the wizard to retry.'; });
+    });
 
     const restoreBridge = new URLSearchParams(window.location.search).get('bridge');
     if (!portalMode && restoreBridge && window.parent !== window) {
