@@ -44,10 +44,17 @@ function InwardPage() {
   return (
     <div className="space-y-4 p-4 md:p-6">
       <div className="flex items-center gap-2">
-        <h1 className="text-xl font-semibold flex-1">Material inwarding</h1>
+        <h1 className="text-xl font-semibold flex-1">{order ? "Purchase order receipts" : grn ? "Goods receipt" : "Material inwarding"}</h1>
         <PermissionGate permission="inventory.manage"><Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" /> New goods receipt note</Button></PermissionGate>
       </div>
 
+      {order && (
+        <Button asChild variant="link" className="px-0 mr-4">
+          <Link to="/procurement/orders" search={{ order }}>
+            Back to {grns[0]?.po?.po_number ?? "purchase order"}
+          </Link>
+        </Button>
+      )}
       {(grn || order) && <Button asChild variant="link" className="px-0"><Link to="/procurement/inward" search={{ grn: undefined, order: undefined }}>Show all goods receipts</Link></Button>}
       {saved && (
         <p role="status" className="text-sm">
@@ -76,7 +83,7 @@ function InwardPage() {
             {isError && <TableRow><TableCell colSpan={9} className="py-8 text-center text-muted-foreground">Goods receipt notes could not be loaded. <Button variant="link" onClick={() => void refetch()}>Retry</Button></TableCell></TableRow>}
             {isLoading && <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">Loading…</TableCell></TableRow>}
             {!isLoading && !isError && grns.length === 0 && (
-              <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">{grn ? "This goods receipt is unavailable." : "No goods receipts yet."}</TableCell></TableRow>
+              <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">{grn ? "This goods receipt is unavailable." : order ? "No goods receipts for this purchase order yet." : "No goods receipts yet."}</TableCell></TableRow>
             )}
             {grns.map((g) => (
               <TableRow key={g.id}>
