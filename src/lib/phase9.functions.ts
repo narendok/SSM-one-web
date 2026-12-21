@@ -1,3 +1,4 @@
+import { activeComplaintStates, canAdvanceComplaint } from "./service-complaint";
 import { z } from "zod";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -328,11 +329,66 @@ export const takeServiceComplaint = createServerFn({ method: "POST" })
       .from("customer_complaints")
       .update({ owner_user_id: context.userId })
       .eq("id", data.complaintId)
-      .eq("status", "OPEN")
+      .in("status", [...activeComplaintStates])
       .is("owner_user_id", null)
       .select("id,owner_user_id")
       .maybeSingle();
     if (error || !ticket || ticket.owner_user_id !== context.userId)
       throw new Error("Assignment could not be confirmed. Check the refreshed ticket.");
+    return ticket;
+  });
+
+export const advanceServiceComplaint = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) =>
+    z.object({
+      complaintId: z.string().uuid(),
+      updatedAt: z.string().datetime({ offset: true }),
+      previous: z.enum(activeComplaintStates),
+      next: z.enum(["INVESTIGATING", "PENDING_CUSTOMER", "CLOSED"]),
+      customerUpdate: z.string().trim().max(2000),
+    }).strict().parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    if (!canAdvanceComplaint(data.previous, data.next))
+      throw new Error("Check the ticket stage before continuing.");
+    const note = data.customerUpdate.trim();
+    if (data.next !== "INVESTIGATING" && !note)
+      throw new Error("Enter a customer-visible question or resolution.");
+    const permissions = ["customer_service.edit"];
+    if (data.next === "CLOSED") permissions.push("customer_service.approve");
+    for (const permission of permissions) {
+      const { data: allowed, error } = await context.supabase.rpc("has_permission", {
+        _user_id: context.userId,
+        _permission_key: permission,
+      });
+      if (error || !allowed) throw new Error("Service permission is required for this action.");
+    }
+    if (data.next === "CLOSED") {
+      const [returns, claims] = await Promise.all([
+        context.supabase.from("customer_returns").select("id")
+          .eq("complaint_id", data.complaintId).neq("status", "CLOSED").limit(1),
+        context.supabase.from("customer_warranty_claims").select("id")
+          .eq("complaint_id", data.complaintId).eq("eligibility_status", "REVIEW_REQUIRED").limit(1),
+      ]);
+      if (returns.error || claims.error || !returns.data || !claims.data)
+        throw new Error("Could not verify linked service records.");
+      if (returns.data.length || claims.data.length)
+        throw new Error("Complete the linked return or warranty review before closure.");
+    }
+    const { data: ticket, error } = await context.supabase
+      .from("customer_complaints")
+      .update({
+        status: data.next,
+        ...(data.next === "INVESTIGATING" ? {} : { customer_visible_update: note }),
+      })
+      .eq("id", data.complaintId)
+      .eq("status", data.previous)
+      .eq("owner_user_id", context.userId)
+      .eq("updated_at", data.updatedAt)
+      .select("id,status,customer_visible_update")
+      .maybeSingle();
+    if (error || !ticket || ticket.status !== data.next)
+      throw new Error("Ticket changed or is no longer assigned to you. Refresh before retrying.");
     return ticket;
   });

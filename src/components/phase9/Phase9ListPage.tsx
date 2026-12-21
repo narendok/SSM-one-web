@@ -1,3 +1,4 @@
+import { activeComplaintStates, type ActiveComplaintState, type ComplaintAction } from "@/lib/service-complaint";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
@@ -9,6 +10,7 @@ import {
   recordWarrantyEligibility,
   savePhase9Record,
   takeServiceComplaint,
+  advanceServiceComplaint,
 } from "@/lib/phase9.functions";
 import { useAuth } from "@/hooks/useAuth";
 import { Link } from "@tanstack/react-router";
@@ -92,12 +94,12 @@ export function Phase9ListPage({
         let query = supabase
           .from("customer_complaints")
           .select(
-            "id,complaint_code,title,severity,status,owner_user_id,response_due_date,closure_due_date,dispatch_id,production_unit_id,unit:production_units!customer_complaints_production_unit_id_fkey(serial_number,firmware_reference),dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number)",
+            "id,complaint_code,title,severity,status,owner_user_id,updated_at,customer_visible_update,description,response_due_date,closure_due_date,dispatch_id,production_unit_id,unit:production_units!customer_complaints_production_unit_id_fkey(serial_number,firmware_reference),dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number)",
           )
           .order("created_at", { ascending: false });
         if (queue !== "all") {
           if (!user) return [];
-          query = query.eq("status", "OPEN");
+          query = query.in("status", [...activeComplaintStates]);
           query =
             queue === "mine"
               ? query.eq("owner_user_id", user.id)
@@ -245,7 +247,7 @@ export function Phase9ListPage({
                       ) : (
                         <>
                           <span>Unassigned</span>
-                          {record.status === "OPEN" && (
+                          {activeComplaintStates.some((state) => state === record.status) && (
                             <PermissionGate permission="customer_service.edit">
                               <PermissionGate permission="customer_service.approve">
                                 <TakeComplaint
@@ -256,6 +258,17 @@ export function Phase9ListPage({
                             </PermissionGate>
                           )}
                         </>
+                      )}
+                      {record.owner_user_id && record.owner_user_id === user?.id && (
+                        <PermissionGate permission="customer_service.edit">
+                          <ComplaintReview record={record} />
+                        </PermissionGate>
+                      )}
+                      {typeof record.customer_visible_update === "string" && (
+                        <details className="max-w-xs whitespace-pre-wrap break-words">
+                          <summary>Customer update</summary>
+                          {record.customer_visible_update}
+                        </details>
                       )}
                     </TableCell>
                   )}
@@ -1215,5 +1228,98 @@ function TakeComplaint({ id, code }: { id: string; code: string }) {
     >
       {take.isPending ? "Assigning…" : "Assign to me"}
     </Button>
+  );
+}
+
+function ComplaintReview({ record }: { record: Record<string, unknown> }) {
+  const client = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const [revision, setRevision] = useState("");
+  const previous = activeComplaintStates.find((state) => state === record.status);
+  const update = useMutation({
+    mutationFn: (step: { previous: ActiveComplaintState; next: ComplaintAction }) =>
+      advanceServiceComplaint({
+        data: {
+          ...step,
+          complaintId: String(record.id),
+          updatedAt: revision,
+          customerUpdate: step.next === "INVESTIGATING" ? "" : note.trim(),
+        },
+      }),
+    onSuccess: (ticket) => {
+      setOpen(false);
+      setNote("");
+      toast.success("Ticket updated · " + ticket.status.replaceAll("_", " "));
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: ["customer_complaints"] }),
+  });
+  if (!previous || typeof record.updated_at !== "string") return null;
+  const stale = revision !== record.updated_at;
+  const disabled = stale || update.isPending;
+  return (
+    <Dialog open={open} onOpenChange={(value) => !update.isPending && setOpen(value)}>
+      <Button
+        className="ml-2"
+        size="sm"
+        variant="outline"
+        onClick={() => {
+          setRevision(String(record.updated_at));
+          setNote("");
+          update.reset();
+          setOpen(true);
+        }}
+      >
+        Review ticket
+      </Button>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Review ticket · {String(record.complaint_code)}</DialogTitle>
+        </DialogHeader>
+        <p className="max-h-40 overflow-auto whitespace-pre-wrap break-words">
+          {String(record.description ?? record.title ?? "")}
+        </p>
+        {typeof record.customer_visible_update === "string" && (
+          <p className="break-words">Last customer update · {record.customer_visible_update}</p>
+        )}
+        {stale && <p role="alert">Ticket changed. Reopen it to review the latest record.</p>}
+        {update.isError && <p role="alert">{update.error.message}</p>}
+        {previous === "INVESTIGATING" ? (
+          <>
+            <label>
+              Customer-visible question or resolution
+              <Textarea
+                maxLength={2000}
+                value={note}
+                disabled={disabled}
+                onChange={(event) => setNote(event.target.value)}
+                placeholder="Keep internal analysis out of this update."
+              />
+            </label>
+            <DialogFooter>
+              <Button
+                disabled={disabled || !note.trim()}
+                variant="outline"
+                onClick={() => update.mutate({ previous, next: "PENDING_CUSTOMER" })}
+              >
+                Mark waiting for customer
+              </Button>
+              <PermissionGate permission="customer_service.approve">
+                <Button
+                  disabled={disabled || !note.trim()}
+                  onClick={() => update.mutate({ previous, next: "CLOSED" })}
+                >
+                  Approve closure
+                </Button>
+              </PermissionGate>
+            </DialogFooter>
+          </>
+        ) : (
+          <Button disabled={disabled} onClick={() => update.mutate({ previous, next: "INVESTIGATING" })}>
+            {previous === "OPEN" ? "Start investigation" : "Resume investigation"}
+          </Button>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

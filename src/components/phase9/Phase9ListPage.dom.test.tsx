@@ -6,6 +6,8 @@ import { Phase9ListPage, type Phase9Config } from "./Phase9ListPage";
 
 const returnFixture = vi.hoisted(() => ({ status: "", disposition: "" }));
 const mock = vi.hoisted(() => ({
+  stage: "OPEN",
+  advance: vi.fn(),
   queue: vi.fn(),
   take: vi.fn(),
   owner: null as string | null,
@@ -41,6 +43,7 @@ vi.mock("@/lib/phase9.functions", () => ({
   readCustomerReturnShipment: mock.readShipment,
   savePhase9Record: mock.save,
   takeServiceComplaint: mock.take,
+  advanceServiceComplaint: mock.advance,
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
@@ -81,7 +84,7 @@ vi.mock("@/integrations/supabase/client", () => ({
           order: () => ({ limit: async () => ({ data: [], error: null }) }),
         }),
         order: () => ({
-          eq: (field: string, status: string) => ({
+          in: (field: string, status: string[]) => ({
             eq: (key: string, value: string) => mock.queue(field, status, key, value),
             is: (key: string, value: null) => mock.queue(field, status, key, value),
           }),
@@ -89,7 +92,7 @@ vi.mock("@/integrations/supabase/client", () => ({
             table === "customer_complaints"
               ? [
                   ...(mock.complaintSaved ? [{
-                    id: "complaint", complaint_code: "CMP-123", status: "OPEN", owner_user_id: mock.owner, dispatch_id: "dispatch-1",
+                    id: "complaint", complaint_code: "CMP-123", status: mock.stage, updated_at: "2026-09-01T00:00:00Z", owner_user_id: mock.owner, dispatch_id: "dispatch-1",
                     dispatch: { dispatch_number: "DSP-1" }, production_unit_id: "unit-1",
                     unit: { serial_number: "SER-1", firmware_reference: "FW-R1" },
                   }] : []),
@@ -147,6 +150,8 @@ afterEach(() => {
   mock.serializedReturn = false;
   mock.eolScope.mockClear();
   mock.eolApproved = false;
+  mock.stage = "OPEN";
+  mock.advance.mockReset();
   mock.owner = null;
   mock.queue.mockReset();
   mock.take.mockReset();
@@ -514,11 +519,46 @@ it("filters open complaints by authenticated owner or an unassigned owner on the
   );
   fireEvent.click(screen.getByRole("button", { name: "My open" }));
   await waitFor(() =>
-    expect(mock.queue).toHaveBeenCalledWith("status", "OPEN", "owner_user_id", "service-reviewer"),
+    expect(mock.queue).toHaveBeenCalledWith("status", ["OPEN", "INVESTIGATING", "PENDING_CUSTOMER"], "owner_user_id", "service-reviewer"),
   );
   fireEvent.click(screen.getByRole("button", { name: "Unassigned open" }));
   await waitFor(() =>
-    expect(mock.queue).toHaveBeenCalledWith("status", "OPEN", "owner_user_id", null),
+    expect(mock.queue).toHaveBeenCalledWith("status", ["OPEN", "INVESTIGATING", "PENDING_CUSTOMER"], "owner_user_id", null),
   );
   await screen.findByText("No records yet.");
+});
+
+it("reviews an owned complaint through investigation, customer wait, resume and closure", async () => {
+  mock.owner = "service-reviewer";
+  mock.complaintSaved = true;
+  mock.advance.mockImplementation(async ({ data }) => {
+    mock.stage = data.next;
+    return { status: mock.stage };
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Phase9ListPage config={{ ...config, table: "customer_complaints", columns: [{ key: "status", label: "Status" }] }} />
+    </QueryClientProvider>,
+  );
+  for (const [name, stage, note] of [
+    ["Start investigation", "INVESTIGATING", ""],
+    ["Mark waiting for customer", "PENDING_CUSTOMER", "Confirm unit"],
+    ["Resume investigation", "INVESTIGATING", ""],
+    ["Approve closure", "CLOSED", "Repaired and delivered"],
+  ]) {
+    fireEvent.click(await screen.findByRole("button", { name: "Review ticket" }));
+    const action = await screen.findByRole("button", { name });
+    if (note) {
+      expect(action.hasAttribute("disabled")).toBe(true);
+      fireEvent.change(screen.getByLabelText("Customer-visible question or resolution"), {
+        target: { value: note },
+      });
+    }
+    fireEvent.click(action);
+    await screen.findByText(stage.replaceAll("_", " "));
+    expect(mock.advance).toHaveBeenLastCalledWith({
+      data: expect.objectContaining({ complaintId: "complaint", next: stage, customerUpdate: note }),
+    });
+  }
+  expect(screen.queryByRole("button", { name: "Review ticket" })).toBeNull();
 });

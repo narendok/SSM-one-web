@@ -17,7 +17,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: { from: adminFrom },
 }));
 
-import { advanceCustomerReturn, savePhase9Record, takeServiceComplaint } from "./phase9.functions";
+import { advanceCustomerReturn, savePhase9Record, takeServiceComplaint, advanceServiceComplaint } from "./phase9.functions";
 
 const complaintId = "00000000-0000-4000-8000-000000000001";
 const claimId = "00000000-0000-4000-8000-000000000002";
@@ -266,6 +266,7 @@ describe("service ticket ownership", () => {
     const query = {
       update: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
+      in: vi.fn().mockReturnThis(),
       is: vi.fn().mockReturnThis(),
       select: vi.fn().mockReturnThis(),
       maybeSingle: async () => ({
@@ -287,7 +288,7 @@ describe("service ticket ownership", () => {
     expect(from).toHaveBeenCalledWith("customer_complaints");
     expect(query.update).toHaveBeenCalledWith({ owner_user_id: "me" });
     expect(query.eq).toHaveBeenCalledWith("id", complaintId);
-    expect(query.eq).toHaveBeenCalledWith("status", "OPEN");
+    expect(query.in).toHaveBeenCalledWith("status", ["OPEN", "INVESTIGATING", "PENDING_CUSTOMER"]);
     expect(query.is).toHaveBeenCalledWith("owner_user_id", null);
   });
 
@@ -299,5 +300,58 @@ describe("service ticket ownership", () => {
 
   it("does not report success when another employee won the assignment", async () => {
     await expect(attempt("", true).result).rejects.toThrow("could not be confirmed");
+  });
+});
+
+describe("ticket closure", () => {
+  function review(block = "", changes = {}) {
+    const query = {
+      eq: vi.fn().mockReturnThis(),
+      neq: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      update: vi.fn((): unknown => query),
+      maybeSingle: async () => ({ data: block === "stale" ? null : { id: complaintId, status: "CLOSED" } }),
+    };
+    const from = (table: string) => ({
+      ...query,
+      select: () => ({
+        eq: () => {
+          const limit = async () => ({
+            data: block === table ? [{ id: "pending" }] : [],
+            error: block === "unavailable" ? {} : null,
+          });
+          return { eq: () => ({ limit }), neq: () => ({ limit }) };
+        },
+      }),
+    });
+    const rpc = vi.fn(async (_name, args) => ({ data: args._permission_key !== block }));
+    const run = advanceServiceComplaint as unknown as (input: unknown) => Promise<unknown>;
+    const result = run({
+      data: { complaintId, previous: "INVESTIGATING", next: "CLOSED", customerUpdate: " Resolved ", updatedAt: "stamp", ...changes },
+      context: { userId: "owner", supabase: { from, rpc } },
+    });
+    return { query, result };
+  }
+
+  it.each(["customer_service.edit", "customer_service.approve", "customer_returns", "customer_warranty_claims", "unavailable"])("blocks %s before writing", async (block) => {
+    const { query, result } = review(block);
+    await expect(result).rejects.toThrow();
+    expect(query.update).not.toHaveBeenCalled();
+  });
+
+  it("requires investigation and a visible resolution", async () => {
+    await expect(review("", { previous: "OPEN" }).result).rejects.toThrow("stage");
+    await expect(review("", { customerUpdate: " " }).result).rejects.toThrow("customer-visible");
+    await expect(review("stale").result).rejects.toThrow("changed");
+  });
+
+  it("updates only the current owner's unchanged ticket and keeps analysis separate", async () => {
+    const { query, result } = review();
+    await expect(result).resolves.toEqual({ id: complaintId, status: "CLOSED" });
+    expect(query.eq).toHaveBeenCalledWith("owner_user_id", "owner");
+    expect(query.eq).toHaveBeenCalledWith("updated_at", "stamp");
+    expect(query.eq).toHaveBeenCalledWith("status", "INVESTIGATING");
+    expect(query.eq).toHaveBeenCalledWith("id", complaintId);
+    expect(query.update).toHaveBeenCalledWith({ status: "CLOSED", customer_visible_update: "Resolved" });
   });
 });
