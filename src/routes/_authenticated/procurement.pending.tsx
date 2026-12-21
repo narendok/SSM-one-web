@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { AlarmClock, Download, PackageSearch, ShieldAlert } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -202,8 +202,14 @@ function PendingDeliveriesPage() {
                 {rejections.map(({ grn, item }) => (
                   <TableRow key={item.id}>
                     <TableCell className="font-medium">{item.component?.part_number ?? item.component?.name ?? "—"}</TableCell>
-                    <TableCell>{grn.grn_number}</TableCell>
-                    <TableCell>{grn.po?.po_number ?? "—"}</TableCell>
+                    <TableCell><Link className="text-primary hover:underline" to="/procurement/inward" search={{ grn: grn.id, order: undefined }}>{grn.grn_number}</Link></TableCell>
+                    <TableCell>
+                      {grn.po_id && grn.po?.po_number ? (
+                        <Link className="text-primary hover:underline" to="/procurement/orders" search={{ order: grn.po_id }}>
+                          {grn.po.po_number}
+                        </Link>
+                      ) : "—"}
+                    </TableCell>
                     <TableCell className="text-right text-destructive font-medium">{item.quantity_rejected}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-1"><ShieldAlert className="h-3.5 w-3.5 text-destructive" />{item.rejection_reason ?? "—"}</div>
