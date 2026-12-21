@@ -103,6 +103,20 @@ function InwardPage() {
                       </Badge>
                     ))}
                   </div>
+                  {(g.items ?? []).some((item) => item.quantity_rejected > 0) && (
+                    <details className="mt-2 text-sm">
+                      <summary className="cursor-pointer">Rejection details</summary>
+                      <ul className="mt-1 space-y-1">
+                        {(g.items ?? []).filter((item) => item.quantity_rejected > 0).map((item) => (
+                          <li key={item.id}>
+                            <span className="font-medium">{item.component?.part_number ?? "Part"} · {item.quantity_rejected} rejected</span>
+                            <span className="block text-muted-foreground">{item.rejection_reason || "Reason not recorded"}</span>
+                            {item.rejection_note && <span className="block whitespace-pre-wrap break-words">{item.rejection_note}</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
                   {g.storage_location_notes && (
                     <div className="text-xs text-muted-foreground mt-1">{g.storage_location_notes}</div>
                   )}
