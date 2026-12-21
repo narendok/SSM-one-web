@@ -47,21 +47,22 @@ function StoresInventoryContent() {
     isError,
     refetch,
   } = useQuery({
-    queryKey: ["inventory_lots"],
+    queryKey: ["inventory_lots", grn ?? "all"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("inventory_lots")
-        .select(
-          "id,reel_id,lot_number,quantity_available,quality_status,created_at,component:components(part_number,manufacturer),location:locations(label),receipt_item:goods_receipt_items(receipt:goods_receipt_notes(id,grn_number))",
-        )
-        .order("created_at", { ascending: false });
+      const query = supabase.from("inventory_lots");
+      const fields = "id,reel_id,lot_number,quantity_available,quality_status,created_at,component:components(part_number,manufacturer),location:locations(label)";
+      const lotsQuery = grn
+        ? query.select(`${fields},receipt_item:goods_receipt_items!inner(grn_id,receipt:goods_receipt_notes(id,grn_number))`)
+            .eq("receipt_item.grn_id", grn)
+        : query.select(`${fields},receipt_item:goods_receipt_items(grn_id,receipt:goods_receipt_notes(id,grn_number))`);
+      const { data, error } = await lotsQuery.order("created_at", { ascending: false });
       if (error) throw error;
       return data ?? [];
     },
   });
   const term = search.trim().toLowerCase();
   const visibleLots = lots.filter((lot) =>
-    (!grn || lot.receipt_item?.receipt?.id === grn) &&
+    (!grn || lot.receipt_item?.grn_id === grn) &&
     (bucket === "all" || lotStockBucket(lot.quality_status) === bucket) &&
     (!term || [
       lot.component?.part_number,
@@ -127,7 +128,7 @@ function StoresInventoryContent() {
             ) : visibleLots.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
-                  {grn && !lots.some((lot) => lot.receipt_item?.receipt?.id === grn) ? "No accessible lots for this receipt." : lots.length ? "No lots match your search and stock status." : "No lot records yet. Receive material through GRN to create traceable stock."}
+                  {grn && !lots.some((lot) => lot.receipt_item?.grn_id === grn) ? "No accessible lots for this receipt." : lots.length ? "No lots match your search and stock status." : "No lot records yet. Receive material through GRN to create traceable stock."}
                 </TableCell>
               </TableRow>
             ) : (
