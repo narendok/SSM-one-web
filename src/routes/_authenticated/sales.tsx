@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link, Outlet, useLocation } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, CircleAlert, Eye, FileText, FolderOpen, Plus } from "lucide-react";
-import { PermissionGate } from "@/components/PermissionGate";
+import { PermissionGate, usePermission } from "@/components/PermissionGate";
 import { StructuredTemplatePreview } from "@/components/lifecycle/StructuredTemplatePreview";
-import { EnquiryDialog } from "@/components/sales/SalesIntakeDialogs";
+import { EnquiryDialog, OpportunityDialog } from "@/components/sales/SalesIntakeDialogs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -74,12 +74,15 @@ function SalesRoute() {
 
 function SalesDashboardPage() {
   const [dialog, setDialog] = useState<"enquiry" | null>(null);
+  const canManageSales = usePermission("sales.manage");
+  const [proposalSourceId, setProposalSourceId] = useState<string | null>(null);
   const [selectedEnquiryId, setSelectedEnquiryId] = useState<string | null>(null);
   const [showExistingRecords, setShowExistingRecords] = useState(false);
   const [detail, setDetail] = useState<SalesDetail | null>(null);
   const [documentDetail, setDocumentDetail] = useState<SalesDetail | null>(null);
   const { loading: authLoading, user } = useAuth();
   const sales = useQuery(salesOverviewQueryOptions(user?.id ?? null));
+  const proposalSource = sales.data?.enquiries.find((item) => item.id === proposalSourceId);
   const salesTasks = useQuery({ queryKey: ["project_tasks", "sales-overview"], queryFn: () => fetchTasks(), enabled: Boolean(user?.id), retry: false });
   const directDocumentDetail = documentDetail;
   return (
@@ -118,7 +121,26 @@ function SalesDashboardPage() {
           contacts={sales.data?.contacts ?? []}
           employees={sales.data?.employees ?? []}
         />
-        <EnquiryDetail enquiry={sales.data?.enquiries.find((item) => item.id === selectedEnquiryId) ?? null} linkedOpportunities={sales.data?.opportunities.filter((item) => item.enquiry_id === selectedEnquiryId) ?? []} onOpenChange={(open) => !open && setSelectedEnquiryId(null)} />
+        <EnquiryDetail
+          enquiry={sales.data?.enquiries.find((item) => item.id === selectedEnquiryId) ?? null}
+          linkedOpportunities={sales.data?.opportunities.filter((item) => item.enquiry_id === selectedEnquiryId) ?? []}
+          onStartProposal={canManageSales ? (enquiry) => {
+            setSelectedEnquiryId(null);
+            setProposalSourceId(enquiry.id);
+          } : undefined}
+          onOpenChange={(open) => !open && setSelectedEnquiryId(null)}
+        />
+        {canManageSales && proposalSource && sales.data && (
+          <OpportunityDialog
+            key={JSON.stringify([user?.id, proposalSource.id])}
+            open
+            sourceEnquiry={proposalSource}
+            onOpenChange={(open) => !open && setProposalSourceId(null)}
+            customers={sales.data.customers}
+            contacts={sales.data.contacts}
+            enquiries={sales.data.enquiries}
+          />
+        )}
         <ProposalDetail
           detail={detail}
           requirements={sales.data?.requirements ?? []}
