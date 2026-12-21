@@ -1,0 +1,3497 @@
+{
+  "INT-0001": {
+    "cat": "Customer and project",
+    "name": "What is the customer company name?",
+    "unit": "Text / Choice"
+  },
+  "INT-0002": {
+    "cat": "Customer and project",
+    "name": "What is the customer contact name?",
+    "unit": "Text / Choice"
+  },
+  "INT-0003": {
+    "cat": "Customer and project",
+    "name": "What is the customer contact role?",
+    "unit": "Text / Choice"
+  },
+  "INT-0004": {
+    "cat": "Customer and project",
+    "name": "What is the customer contact email?",
+    "unit": "Text / Choice"
+  },
+  "INT-0005": {
+    "cat": "Customer and project",
+    "name": "What is the optional contact telephone?",
+    "unit": "Text / Choice"
+  },
+  "INT-0006": {
+    "cat": "Customer and project",
+    "name": "What is the device/project name?",
+    "unit": "Text / Choice"
+  },
+  "INT-0007": {
+    "cat": "Customer and project",
+    "name": "What is the intended application?",
+    "unit": "Text / Choice"
+  },
+  "INT-0008": {
+    "cat": "Customer and project",
+    "name": "What is the user group?",
+    "unit": "Text / Choice"
+  },
+  "INT-0009": {
+    "cat": "Customer and project",
+    "name": "What is the installation context?",
+    "unit": "Text / Choice"
+  },
+  "INT-0010": {
+    "cat": "Customer and project",
+    "name": "What is the mandatory function?",
+    "unit": "Text / Choice"
+  },
+  "INT-0011": {
+    "cat": "Customer and project",
+    "name": "What is the optional function?",
+    "unit": "Text / Choice"
+  },
+  "INT-0012": {
+    "cat": "Customer and project",
+    "name": "What is the target country/market?",
+    "unit": "Text / Choice"
+  },
+  "INT-0013": {
+    "cat": "Customer and project",
+    "name": "What is the product variant?",
+    "unit": "Text / Choice"
+  },
+  "INT-0014": {
+    "cat": "Customer and project",
+    "name": "What is the customer acceptance authority?",
+    "unit": "Text / Choice"
+  },
+  "INT-0015": {
+    "cat": "Customer and project",
+    "name": "What is the sor file?",
+    "unit": "Text / Choice"
+  },
+  "INT-0016": {
+    "cat": "Customer and project",
+    "name": "What is the sor revision?",
+    "unit": "Text / Choice"
+  },
+  "INT-0017": {
+    "cat": "Capability selection",
+    "name": "Is electrical/electronic functionality required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0018": {
+    "cat": "Capability selection",
+    "name": "Is mechanical/enclosure scope required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0019": {
+    "cat": "Capability selection",
+    "name": "Is embedded firmware required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0020": {
+    "cat": "Capability selection",
+    "name": "Is cloud/app integration required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0021": {
+    "cat": "Capability selection",
+    "name": "Is radio connectivity required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0022": {
+    "cat": "Capability selection",
+    "name": "Is gnss/location function required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0023": {
+    "cat": "Capability selection",
+    "name": "Is sensor measurement required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0024": {
+    "cat": "Capability selection",
+    "name": "Is load control/actuation required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0025": {
+    "cat": "Capability selection",
+    "name": "Is battery/backup required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0026": {
+    "cat": "Capability selection",
+    "name": "Is vehicle/asset monitoring required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0027": {
+    "cat": "Commercial and schedule",
+    "name": "What is the prototype quantity?",
+    "unit": "units"
+  },
+  "INT-0028": {
+    "cat": "Commercial and schedule",
+    "name": "What is the monthly quantity?",
+    "unit": "units/month"
+  },
+  "INT-0029": {
+    "cat": "Commercial and schedule",
+    "name": "What is the annual quantity?",
+    "unit": "units/year"
+  },
+  "INT-0030": {
+    "cat": "Commercial and schedule",
+    "name": "What is the prototype due date?",
+    "unit": "Date (YYYY-MM-DD)"
+  },
+  "INT-0031": {
+    "cat": "Commercial and schedule",
+    "name": "What is the production due date?",
+    "unit": "Date (YYYY-MM-DD)"
+  },
+  "INT-0032": {
+    "cat": "Commercial and schedule",
+    "name": "What is the target unit price?",
+    "unit": "currency/unit"
+  },
+  "INT-0033": {
+    "cat": "Commercial and schedule",
+    "name": "What is the development budget?",
+    "unit": "currency"
+  },
+  "INT-0034": {
+    "cat": "Commercial and schedule",
+    "name": "What is the currency?",
+    "unit": "Text / Choice"
+  },
+  "INT-0035": {
+    "cat": "Commercial and schedule",
+    "name": "What is the confidentiality requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0036": {
+    "cat": "Commercial and schedule",
+    "name": "What is the ip ownership requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0037": {
+    "cat": "System behavior",
+    "name": "What is the function description?",
+    "unit": "Text / Choice"
+  },
+  "INT-0038": {
+    "cat": "System behavior",
+    "name": "What is the operating mode?",
+    "unit": "Text / Choice"
+  },
+  "INT-0039": {
+    "cat": "System behavior",
+    "name": "What is the maximum response time?",
+    "unit": "ms"
+  },
+  "INT-0040": {
+    "cat": "System behavior",
+    "name": "What is the startup behavior?",
+    "unit": "Text / Choice"
+  },
+  "INT-0041": {
+    "cat": "System behavior",
+    "name": "What is the shutdown behavior?",
+    "unit": "Text / Choice"
+  },
+  "INT-0042": {
+    "cat": "System behavior",
+    "name": "What is the fault condition?",
+    "unit": "Text / Choice"
+  },
+  "INT-0043": {
+    "cat": "System behavior",
+    "name": "What is the required fault response?",
+    "unit": "Text / Choice"
+  },
+  "INT-0044": {
+    "cat": "System behavior",
+    "name": "What is the required recovery behavior?",
+    "unit": "Text / Choice"
+  },
+  "INT-0045": {
+    "cat": "System behavior",
+    "name": "What is the functional acceptance criterion?",
+    "unit": "Text / Choice"
+  },
+  "INT-0046": {
+    "cat": "Electrical supply",
+    "name": "What is the supply type?",
+    "unit": "Text / Choice"
+  },
+  "INT-0047": {
+    "cat": "Electrical supply",
+    "name": "What is the nominal voltage?",
+    "unit": "V"
+  },
+  "INT-0048": {
+    "cat": "Electrical supply",
+    "name": "What is the minimum normal operating voltage?",
+    "unit": "V"
+  },
+  "INT-0049": {
+    "cat": "Electrical supply",
+    "name": "What is the maximum normal operating voltage?",
+    "unit": "V"
+  },
+  "INT-0050": {
+    "cat": "Electrical supply",
+    "name": "What is the mode name?",
+    "unit": "Text / Choice"
+  },
+  "INT-0051": {
+    "cat": "Electrical supply",
+    "name": "What is the maximum average current?",
+    "unit": "mA"
+  },
+  "INT-0052": {
+    "cat": "Electrical supply",
+    "name": "What is the maximum peak current?",
+    "unit": "A"
+  },
+  "INT-0053": {
+    "cat": "Electrical supply",
+    "name": "What is the peak duration?",
+    "unit": "ms"
+  },
+  "INT-0054": {
+    "cat": "Electrical supply",
+    "name": "What is the current-test supply voltage?",
+    "unit": "V"
+  },
+  "INT-0055": {
+    "cat": "Electrical supply",
+    "name": "What is the current-test temperature?",
+    "unit": "°C"
+  },
+  "INT-0056": {
+    "cat": "Electrical supply",
+    "name": "What is the functions active during current test?",
+    "unit": "mA / A"
+  },
+  "INT-0057": {
+    "cat": "Electrical supply",
+    "name": "What is the wake source?",
+    "unit": "Text / Choice"
+  },
+  "INT-0058": {
+    "cat": "Electrical supply",
+    "name": "What is the maximum wake latency?",
+    "unit": "ms"
+  },
+  "INT-0059": {
+    "cat": "Battery and backup",
+    "name": "What is the battery chemistry preference?",
+    "unit": "Text / Spec (Power)"
+  },
+  "INT-0060": {
+    "cat": "Battery and backup",
+    "name": "What is the battery nominal voltage?",
+    "unit": "V"
+  },
+  "INT-0061": {
+    "cat": "Battery and backup",
+    "name": "What is the minimum capacity?",
+    "unit": "mAh"
+  },
+  "INT-0062": {
+    "cat": "Battery and backup",
+    "name": "What is the required backup duration?",
+    "unit": "hours"
+  },
+  "INT-0063": {
+    "cat": "Battery and backup",
+    "name": "What is the functions active during backup?",
+    "unit": "Text / Spec (Power)"
+  },
+  "INT-0064": {
+    "cat": "Battery and backup",
+    "name": "What is the backup duty cycle?",
+    "unit": "Text / Spec (Power)"
+  },
+  "INT-0065": {
+    "cat": "Battery and backup",
+    "name": "What is the charging method?",
+    "unit": "Text / Spec (Power)"
+  },
+  "INT-0066": {
+    "cat": "Battery and backup",
+    "name": "What is the maximum charging time?",
+    "unit": "hours"
+  },
+  "INT-0067": {
+    "cat": "Battery and backup",
+    "name": "What is the minimum charging temperature?",
+    "unit": "°C"
+  },
+  "INT-0068": {
+    "cat": "Battery and backup",
+    "name": "What is the maximum charging temperature?",
+    "unit": "°C"
+  },
+  "INT-0069": {
+    "cat": "Battery and backup",
+    "name": "What is the battery replacement arrangement?",
+    "unit": "Text / Spec (Power)"
+  },
+  "INT-0070": {
+    "cat": "Battery and backup",
+    "name": "What is the battery protection requirement?",
+    "unit": "Text / Spec (Power)"
+  },
+  "INT-0071": {
+    "cat": "Battery and backup",
+    "name": "What is the battery transport/certification requirement?",
+    "unit": "Text / Spec (Power)"
+  },
+  "INT-0072": {
+    "cat": "Digital inputs",
+    "name": "What is the digital input count?",
+    "unit": "count"
+  },
+  "INT-0073": {
+    "cat": "Digital inputs",
+    "name": "What is the input signal name?",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0074": {
+    "cat": "Digital inputs",
+    "name": "What is the active polarity?",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0075": {
+    "cat": "Digital inputs",
+    "name": "What is the minimum input voltage?",
+    "unit": "V"
+  },
+  "INT-0076": {
+    "cat": "Digital inputs",
+    "name": "What is the maximum input voltage?",
+    "unit": "V"
+  },
+  "INT-0077": {
+    "cat": "Digital inputs",
+    "name": "What is the high-state threshold?",
+    "unit": "V"
+  },
+  "INT-0078": {
+    "cat": "Digital inputs",
+    "name": "What is the low-state threshold?",
+    "unit": "V"
+  },
+  "INT-0079": {
+    "cat": "Digital inputs",
+    "name": "What is the pull-up/pull-down preference?",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0080": {
+    "cat": "Digital inputs",
+    "name": "What is the debounce time?",
+    "unit": "ms"
+  },
+  "INT-0081": {
+    "cat": "Digital inputs",
+    "name": "What is the disconnected-input response?",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0082": {
+    "cat": "Digital inputs",
+    "name": "What is the shorted-input response?",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0083": {
+    "cat": "Analog inputs",
+    "name": "What is the analog input count?",
+    "unit": "count"
+  },
+  "INT-0084": {
+    "cat": "Analog inputs",
+    "name": "What is the measured quantity?",
+    "unit": "Text / Spec (AI)"
+  },
+  "INT-0085": {
+    "cat": "Analog inputs",
+    "name": "What is the analog sensing type?",
+    "unit": "Text / Spec (AI)"
+  },
+  "INT-0086": {
+    "cat": "Analog inputs",
+    "name": "What is the minimum sensing value?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0087": {
+    "cat": "Analog inputs",
+    "name": "What is the maximum sensing value?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0088": {
+    "cat": "Analog inputs",
+    "name": "What is the measurement unit?",
+    "unit": "Text / Spec (AI)"
+  },
+  "INT-0089": {
+    "cat": "Analog inputs",
+    "name": "What is the required accuracy?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0090": {
+    "cat": "Analog inputs",
+    "name": "What is the required resolution?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0091": {
+    "cat": "Analog inputs",
+    "name": "What is the sampling rate?",
+    "unit": "Hz"
+  },
+  "INT-0092": {
+    "cat": "Analog inputs",
+    "name": "What is the sensor excitation requirement?",
+    "unit": "Text / Spec (AI)"
+  },
+  "INT-0093": {
+    "cat": "Analog inputs",
+    "name": "What is the open/short/out-of-range response?",
+    "unit": "Text / Spec (AI)"
+  },
+  "INT-0094": {
+    "cat": "Pulse and frequency",
+    "name": "What is the pulse input count?",
+    "unit": "count"
+  },
+  "INT-0095": {
+    "cat": "Pulse and frequency",
+    "name": "What is the pulse source?",
+    "unit": "Text / Choice"
+  },
+  "INT-0096": {
+    "cat": "Pulse and frequency",
+    "name": "What is the pulse amplitude?",
+    "unit": "V"
+  },
+  "INT-0097": {
+    "cat": "Pulse and frequency",
+    "name": "What is the minimum frequency?",
+    "unit": "Hz"
+  },
+  "INT-0098": {
+    "cat": "Pulse and frequency",
+    "name": "What is the maximum frequency?",
+    "unit": "Hz"
+  },
+  "INT-0099": {
+    "cat": "Pulse and frequency",
+    "name": "What is the minimum duty cycle?",
+    "unit": "%"
+  },
+  "INT-0100": {
+    "cat": "Pulse and frequency",
+    "name": "What is the maximum duty cycle?",
+    "unit": "%"
+  },
+  "INT-0101": {
+    "cat": "Pulse and frequency",
+    "name": "What is the pulses per revolution?",
+    "unit": "count/revolution"
+  },
+  "INT-0102": {
+    "cat": "Pulse and frequency",
+    "name": "What is the counting accuracy?",
+    "unit": "Text / Choice"
+  },
+  "INT-0103": {
+    "cat": "Pulse and frequency",
+    "name": "What is the missing-pulse response?",
+    "unit": "Text / Choice"
+  },
+  "INT-0104": {
+    "cat": "Outputs and loads",
+    "name": "What is the output count?",
+    "unit": "count"
+  },
+  "INT-0105": {
+    "cat": "Outputs and loads",
+    "name": "What is the load/function name?",
+    "unit": "Text / Choice"
+  },
+  "INT-0106": {
+    "cat": "Outputs and loads",
+    "name": "What is the switching type?",
+    "unit": "Text / Choice"
+  },
+  "INT-0107": {
+    "cat": "Outputs and loads",
+    "name": "What is the load voltage?",
+    "unit": "V"
+  },
+  "INT-0108": {
+    "cat": "Outputs and loads",
+    "name": "What is the continuous load current?",
+    "unit": "A"
+  },
+  "INT-0109": {
+    "cat": "Outputs and loads",
+    "name": "What is the peak/inrush load current?",
+    "unit": "A"
+  },
+  "INT-0110": {
+    "cat": "Outputs and loads",
+    "name": "What is the inrush duration?",
+    "unit": "ms"
+  },
+  "INT-0111": {
+    "cat": "Outputs and loads",
+    "name": "What is the output duty cycle?",
+    "unit": "%"
+  },
+  "INT-0112": {
+    "cat": "Outputs and loads",
+    "name": "What is the load type?",
+    "unit": "Text / Choice"
+  },
+  "INT-0113": {
+    "cat": "Outputs and loads",
+    "name": "What is the required reset safe state?",
+    "unit": "Text / Choice"
+  },
+  "INT-0114": {
+    "cat": "Outputs and loads",
+    "name": "What is the required brownout safe state?",
+    "unit": "Text / Choice"
+  },
+  "INT-0115": {
+    "cat": "Outputs and loads",
+    "name": "What is the short-circuit response?",
+    "unit": "Text / Choice"
+  },
+  "INT-0116": {
+    "cat": "Wired interfaces",
+    "name": "What is the interface type?",
+    "unit": "Text / Choice"
+  },
+  "INT-0117": {
+    "cat": "Wired interfaces",
+    "name": "What is the channel count?",
+    "unit": "count"
+  },
+  "INT-0118": {
+    "cat": "Wired interfaces",
+    "name": "What is the can frame type?",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0119": {
+    "cat": "Wired interfaces",
+    "name": "What is the application protocol?",
+    "unit": "Text / Choice"
+  },
+  "INT-0120": {
+    "cat": "Wired interfaces",
+    "name": "What protocol version is required for the selected wired interface?",
+    "unit": "Text / Choice"
+  },
+  "INT-0121": {
+    "cat": "Wired interfaces",
+    "name": "What is the required data rate?",
+    "unit": "Text / Choice"
+  },
+  "INT-0122": {
+    "cat": "Wired interfaces",
+    "name": "What is the message/dbc specification?",
+    "unit": "Text / Choice"
+  },
+  "INT-0123": {
+    "cat": "Wired interfaces",
+    "name": "What is the can termination preference?",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0124": {
+    "cat": "Wired interfaces",
+    "name": "What is the isolation requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0125": {
+    "cat": "Wired interfaces",
+    "name": "What is the service/flashing requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0126": {
+    "cat": "Connector preferences",
+    "name": "What is the mandatory mating interface?",
+    "unit": "Text / Choice"
+  },
+  "INT-0127": {
+    "cat": "Connector preferences",
+    "name": "What is the preferred connector brand/family?",
+    "unit": "Text / Choice"
+  },
+  "INT-0128": {
+    "cat": "Connector preferences",
+    "name": "What is your optional preferred cavity count, if any?",
+    "unit": "count"
+  },
+  "INT-0129": {
+    "cat": "Connector preferences",
+    "name": "What is the mated connector sealing/ip target?",
+    "unit": "Text / Choice"
+  },
+  "INT-0130": {
+    "cat": "Connector preferences",
+    "name": "What is the connector mounting preference?",
+    "unit": "Text / Choice"
+  },
+  "INT-0131": {
+    "cat": "Connector preferences",
+    "name": "What is the connector space constraint?",
+    "unit": "Text / Choice"
+  },
+  "INT-0132": {
+    "cat": "Connector preferences",
+    "name": "What is the locking/keying preference?",
+    "unit": "Text / Choice"
+  },
+  "INT-0133": {
+    "cat": "Connector preferences",
+    "name": "What is the cable length?",
+    "unit": "m"
+  },
+  "INT-0134": {
+    "cat": "Connector preferences",
+    "name": "What is the cable environment?",
+    "unit": "Text / Choice"
+  },
+  "INT-0135": {
+    "cat": "Connector preferences",
+    "name": "What is the mandated wire gauge?",
+    "unit": "AWG / mm²"
+  },
+  "INT-0136": {
+    "cat": "Connector preferences",
+    "name": "What is the mandated wire color?",
+    "unit": "Text / Choice"
+  },
+  "INT-0137": {
+    "cat": "Connector preferences",
+    "name": "What is the shielding requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0138": {
+    "cat": "Connector preferences",
+    "name": "What is the existing mating drawing?",
+    "unit": "Text / Choice"
+  },
+  "INT-0139": {
+    "cat": "Wireless and SIM",
+    "name": "What is the wireless technology?",
+    "unit": "Text / Choice"
+  },
+  "INT-0140": {
+    "cat": "Wireless and SIM",
+    "name": "What is the cellular generation/fallback requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0141": {
+    "cat": "Wireless and SIM",
+    "name": "What is the country/region?",
+    "unit": "Text / Choice"
+  },
+  "INT-0142": {
+    "cat": "Wireless and SIM",
+    "name": "What is the required operator?",
+    "unit": "Text / Choice"
+  },
+  "INT-0143": {
+    "cat": "Wireless and SIM",
+    "name": "What is the mandatory frequency band?",
+    "unit": "Hz / kHz"
+  },
+  "INT-0144": {
+    "cat": "Wireless and SIM",
+    "name": "What is the sim physical format?",
+    "unit": "Text / Choice"
+  },
+  "INT-0145": {
+    "cat": "Wireless and SIM",
+    "name": "What is the esim/euicc provisioning requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0146": {
+    "cat": "Wireless and SIM",
+    "name": "What is the dual-sim/fallback requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0147": {
+    "cat": "Wireless and SIM",
+    "name": "What is the bluetooth/ble version?",
+    "unit": "Text / Choice"
+  },
+  "INT-0148": {
+    "cat": "Wireless and SIM",
+    "name": "What is the wi-fi band?",
+    "unit": "Text / Choice"
+  },
+  "INT-0149": {
+    "cat": "Wireless and SIM",
+    "name": "What is the wi-fi mode?",
+    "unit": "Text / Choice"
+  },
+  "INT-0150": {
+    "cat": "Wireless and SIM",
+    "name": "What is the radio range?",
+    "unit": "m / km"
+  },
+  "INT-0151": {
+    "cat": "Wireless and SIM",
+    "name": "What is the expected data volume?",
+    "unit": "MB / GB"
+  },
+  "INT-0152": {
+    "cat": "GNSS and antenna",
+    "name": "What is the required constellation?",
+    "unit": "Text / Choice"
+  },
+  "INT-0153": {
+    "cat": "GNSS and antenna",
+    "name": "What is the required gnss band?",
+    "unit": "Text / Choice"
+  },
+  "INT-0154": {
+    "cat": "GNSS and antenna",
+    "name": "What is the maximum cold-start ttff?",
+    "unit": "s"
+  },
+  "INT-0155": {
+    "cat": "GNSS and antenna",
+    "name": "What is the maximum warm-start ttff?",
+    "unit": "s"
+  },
+  "INT-0156": {
+    "cat": "GNSS and antenna",
+    "name": "What is the maximum hot-start ttff?",
+    "unit": "s"
+  },
+  "INT-0157": {
+    "cat": "GNSS and antenna",
+    "name": "What is the maximum reacquisition time?",
+    "unit": "s"
+  },
+  "INT-0158": {
+    "cat": "GNSS and antenna",
+    "name": "What is the horizontal accuracy?",
+    "unit": "m"
+  },
+  "INT-0159": {
+    "cat": "GNSS and antenna",
+    "name": "What is the vertical accuracy?",
+    "unit": "m"
+  },
+  "INT-0160": {
+    "cat": "GNSS and antenna",
+    "name": "What is the accuracy probability/percentile?",
+    "unit": "Text / Choice"
+  },
+  "INT-0161": {
+    "cat": "GNSS and antenna",
+    "name": "What is the position update rate?",
+    "unit": "Hz"
+  },
+  "INT-0162": {
+    "cat": "GNSS and antenna",
+    "name": "What is the acquisition sensitivity?",
+    "unit": "dBm"
+  },
+  "INT-0163": {
+    "cat": "GNSS and antenna",
+    "name": "What is the tracking sensitivity?",
+    "unit": "dBm"
+  },
+  "INT-0164": {
+    "cat": "GNSS and antenna",
+    "name": "What is the assistance/augmentation requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0165": {
+    "cat": "GNSS and antenna",
+    "name": "What is the antenna location?",
+    "unit": "Text / Choice"
+  },
+  "INT-0166": {
+    "cat": "GNSS and antenna",
+    "name": "What is the active/passive antenna preference?",
+    "unit": "Text / Choice"
+  },
+  "INT-0167": {
+    "cat": "GNSS and antenna",
+    "name": "What is the antenna connector preference?",
+    "unit": "Text / Choice"
+  },
+  "INT-0168": {
+    "cat": "GNSS and antenna",
+    "name": "What is the gnss signal/test conditions?",
+    "unit": "Text / Choice"
+  },
+  "INT-0169": {
+    "cat": "GNSS and antenna",
+    "name": "What is the cold/warm/hot-start definition?",
+    "unit": "Text / Choice"
+  },
+  "INT-0170": {
+    "cat": "Sensors and memory",
+    "name": "What is the motion sensor type?",
+    "unit": "Text / Choice"
+  },
+  "INT-0171": {
+    "cat": "Sensors and memory",
+    "name": "What is the sensor axis count?",
+    "unit": "count"
+  },
+  "INT-0172": {
+    "cat": "Sensors and memory",
+    "name": "What is the sensor full-scale range?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0173": {
+    "cat": "Sensors and memory",
+    "name": "What is the sensor precision?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0174": {
+    "cat": "Sensors and memory",
+    "name": "What is the sensor output rate?",
+    "unit": "Hz"
+  },
+  "INT-0175": {
+    "cat": "Sensors and memory",
+    "name": "What is the sensor orientation constraint?",
+    "unit": "Text / Choice"
+  },
+  "INT-0176": {
+    "cat": "Sensors and memory",
+    "name": "What is the calibration requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0177": {
+    "cat": "Sensors and memory",
+    "name": "What is the minimum ram?",
+    "unit": "Text / Choice"
+  },
+  "INT-0178": {
+    "cat": "Sensors and memory",
+    "name": "What is the minimum internal storage?",
+    "unit": "MB"
+  },
+  "INT-0179": {
+    "cat": "Sensors and memory",
+    "name": "What is the minimum external/removable storage?",
+    "unit": "MB"
+  },
+  "INT-0180": {
+    "cat": "Sensors and memory",
+    "name": "What is the storage medium preference?",
+    "unit": "Text / Choice"
+  },
+  "INT-0181": {
+    "cat": "Sensors and memory",
+    "name": "What is the record content?",
+    "unit": "Text / Choice"
+  },
+  "INT-0182": {
+    "cat": "Sensors and memory",
+    "name": "What is the local logging interval?",
+    "unit": "s"
+  },
+  "INT-0183": {
+    "cat": "Sensors and memory",
+    "name": "What is the local retention duration?",
+    "unit": "days"
+  },
+  "INT-0184": {
+    "cat": "Sensors and memory",
+    "name": "What is the storage-full response?",
+    "unit": "Text / Choice"
+  },
+  "INT-0185": {
+    "cat": "Sensors and memory",
+    "name": "What is the power-loss recovery requirement?",
+    "unit": "Text / Spec (Power)"
+  },
+  "INT-0186": {
+    "cat": "Indicators and markings",
+    "name": "What is the led count?",
+    "unit": "count"
+  },
+  "INT-0187": {
+    "cat": "Indicators and markings",
+    "name": "What is the led function name?",
+    "unit": "Text / Choice"
+  },
+  "INT-0188": {
+    "cat": "Indicators and markings",
+    "name": "What is the led color?",
+    "unit": "Text / Choice"
+  },
+  "INT-0189": {
+    "cat": "Indicators and markings",
+    "name": "What is the led behavior?",
+    "unit": "Text / Choice"
+  },
+  "INT-0190": {
+    "cat": "Indicators and markings",
+    "name": "What is the led blink interval?",
+    "unit": "s"
+  },
+  "INT-0191": {
+    "cat": "Indicators and markings",
+    "name": "What is the led blink duty cycle?",
+    "unit": "%"
+  },
+  "INT-0192": {
+    "cat": "Indicators and markings",
+    "name": "What is the led visibility/brightness?",
+    "unit": "Text / Choice"
+  },
+  "INT-0193": {
+    "cat": "Indicators and markings",
+    "name": "What is the alarm type?",
+    "unit": "Text / Choice"
+  },
+  "INT-0194": {
+    "cat": "Indicators and markings",
+    "name": "What is the alarm trigger condition?",
+    "unit": "Text / Choice"
+  },
+  "INT-0195": {
+    "cat": "Indicators and markings",
+    "name": "What is the alarm clear condition?",
+    "unit": "Text / Choice"
+  },
+  "INT-0196": {
+    "cat": "Indicators and markings",
+    "name": "What is the alarm pattern?",
+    "unit": "Text / Choice"
+  },
+  "INT-0197": {
+    "cat": "Indicators and markings",
+    "name": "What is the sound level?",
+    "unit": "dB"
+  },
+  "INT-0198": {
+    "cat": "Indicators and markings",
+    "name": "What is the sound-level measurement distance?",
+    "unit": "m"
+  },
+  "INT-0199": {
+    "cat": "Indicators and markings",
+    "name": "What is the required serial/imei/barcode/qr content?",
+    "unit": "Text / Choice"
+  },
+  "INT-0200": {
+    "cat": "Indicators and markings",
+    "name": "What is the label placement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0201": {
+    "cat": "Indicators and markings",
+    "name": "What is the marking durability?",
+    "unit": "Text / Choice"
+  },
+  "INT-0202": {
+    "cat": "Firmware and service",
+    "name": "What is the local control sequence?",
+    "unit": "Text / Choice"
+  },
+  "INT-0203": {
+    "cat": "Firmware and service",
+    "name": "What is the configurable setting?",
+    "unit": "Text / Choice"
+  },
+  "INT-0204": {
+    "cat": "Firmware and service",
+    "name": "What is the configuration range?",
+    "unit": "Text / Choice"
+  },
+  "INT-0205": {
+    "cat": "Firmware and service",
+    "name": "What is the authorized configuration role?",
+    "unit": "Text / Choice"
+  },
+  "INT-0206": {
+    "cat": "Firmware and service",
+    "name": "What is the device firmware update method?",
+    "unit": "Text / Choice"
+  },
+  "INT-0207": {
+    "cat": "Firmware and service",
+    "name": "What is the connected-controller update requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0208": {
+    "cat": "Firmware and service",
+    "name": "What is the update rollback requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0209": {
+    "cat": "Firmware and service",
+    "name": "What is the diagnostic function?",
+    "unit": "Text / Choice"
+  },
+  "INT-0210": {
+    "cat": "Firmware and service",
+    "name": "What is the watchdog/restart requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0211": {
+    "cat": "Firmware and service",
+    "name": "What is the service/programming tool requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0212": {
+    "cat": "Cloud and applications",
+    "name": "What is the application platform?",
+    "unit": "Text / Choice"
+  },
+  "INT-0213": {
+    "cat": "Cloud and applications",
+    "name": "What is the supported operating system?",
+    "unit": "Text / Choice"
+  },
+  "INT-0214": {
+    "cat": "Cloud and applications",
+    "name": "What is the application language?",
+    "unit": "Text / Choice"
+  },
+  "INT-0215": {
+    "cat": "Cloud and applications",
+    "name": "What is the customer user group?",
+    "unit": "Text / Choice"
+  },
+  "INT-0216": {
+    "cat": "Cloud and applications",
+    "name": "What is the user count?",
+    "unit": "count"
+  },
+  "INT-0217": {
+    "cat": "Cloud and applications",
+    "name": "What is the concurrent user count?",
+    "unit": "count"
+  },
+  "INT-0218": {
+    "cat": "Cloud and applications",
+    "name": "What is the user permission?",
+    "unit": "Text / Choice"
+  },
+  "INT-0219": {
+    "cat": "Cloud and applications",
+    "name": "What is the api integration?",
+    "unit": "Text / Choice"
+  },
+  "INT-0220": {
+    "cat": "Cloud and applications",
+    "name": "What is the communication protocol?",
+    "unit": "Text / Choice"
+  },
+  "INT-0221": {
+    "cat": "Cloud and applications",
+    "name": "What protocol version is required for the selected application or server interface?",
+    "unit": "Text / Choice"
+  },
+  "INT-0222": {
+    "cat": "Cloud and applications",
+    "name": "What is the authentication requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0223": {
+    "cat": "Cloud and applications",
+    "name": "What is the encryption requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0224": {
+    "cat": "Cloud and applications",
+    "name": "What is the server ownership?",
+    "unit": "Text / Choice"
+  },
+  "INT-0225": {
+    "cat": "Cloud and applications",
+    "name": "What is the hosting/data residency?",
+    "unit": "Text / Choice"
+  },
+  "INT-0226": {
+    "cat": "Cloud and applications",
+    "name": "What is the server retention duration?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0227": {
+    "cat": "Cloud and applications",
+    "name": "What is the map provider preference?",
+    "unit": "Text / Choice"
+  },
+  "INT-0228": {
+    "cat": "Cloud and applications",
+    "name": "What is the graph/dashboard requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0229": {
+    "cat": "Cloud and applications",
+    "name": "What is the document-upload requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0230": {
+    "cat": "Cloud and applications",
+    "name": "What is the offline behavior?",
+    "unit": "Text / Choice"
+  },
+  "INT-0231": {
+    "cat": "Cloud and applications",
+    "name": "What is the reconnection behavior?",
+    "unit": "Text / Choice"
+  },
+  "INT-0232": {
+    "cat": "Events and alerts",
+    "name": "What is the event name?",
+    "unit": "Text / Choice"
+  },
+  "INT-0233": {
+    "cat": "Events and alerts",
+    "name": "What is the event source?",
+    "unit": "Text / Choice"
+  },
+  "INT-0234": {
+    "cat": "Events and alerts",
+    "name": "What is the event trigger threshold?",
+    "unit": "Text / Choice"
+  },
+  "INT-0235": {
+    "cat": "Events and alerts",
+    "name": "What is the trigger persistence/debounce?",
+    "unit": "s"
+  },
+  "INT-0236": {
+    "cat": "Events and alerts",
+    "name": "What is the event clear condition?",
+    "unit": "Text / Choice"
+  },
+  "INT-0237": {
+    "cat": "Events and alerts",
+    "name": "What is the sampling interval?",
+    "unit": "s"
+  },
+  "INT-0238": {
+    "cat": "Events and alerts",
+    "name": "What is the reporting interval?",
+    "unit": "s"
+  },
+  "INT-0239": {
+    "cat": "Events and alerts",
+    "name": "What is the operating/power state?",
+    "unit": "Text / Spec (Power)"
+  },
+  "INT-0240": {
+    "cat": "Events and alerts",
+    "name": "What is the maximum alert delay?",
+    "unit": "s"
+  },
+  "INT-0241": {
+    "cat": "Events and alerts",
+    "name": "What is the delivery channel?",
+    "unit": "Text / Choice"
+  },
+  "INT-0242": {
+    "cat": "Events and alerts",
+    "name": "What is the recipient group?",
+    "unit": "Text / Choice"
+  },
+  "INT-0243": {
+    "cat": "Events and alerts",
+    "name": "What is the escalation condition?",
+    "unit": "Text / Choice"
+  },
+  "INT-0244": {
+    "cat": "Events and alerts",
+    "name": "What is the rate limit?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0245": {
+    "cat": "Events and alerts",
+    "name": "What is the offline alert behavior?",
+    "unit": "Text / Choice"
+  },
+  "INT-0246": {
+    "cat": "Reports and analytics",
+    "name": "What is the report name?",
+    "unit": "Text / Choice"
+  },
+  "INT-0247": {
+    "cat": "Reports and analytics",
+    "name": "What is the report field?",
+    "unit": "Text / Choice"
+  },
+  "INT-0248": {
+    "cat": "Reports and analytics",
+    "name": "What is the calculation definition?",
+    "unit": "Text / Choice"
+  },
+  "INT-0249": {
+    "cat": "Reports and analytics",
+    "name": "What is the report filter/grouping?",
+    "unit": "Text / Choice"
+  },
+  "INT-0250": {
+    "cat": "Reports and analytics",
+    "name": "What is the report refresh interval?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0251": {
+    "cat": "Reports and analytics",
+    "name": "What is the export format?",
+    "unit": "Text / Choice"
+  },
+  "INT-0252": {
+    "cat": "Reports and analytics",
+    "name": "What is the historical playback requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0253": {
+    "cat": "Reports and analytics",
+    "name": "What is the logbook requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0254": {
+    "cat": "Reports and analytics",
+    "name": "What is the reset/calibration permission?",
+    "unit": "Text / Choice"
+  },
+  "INT-0255": {
+    "cat": "Reports and analytics",
+    "name": "What is the historical retention duration?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0256": {
+    "cat": "Geofencing",
+    "name": "What is the geofence count?",
+    "unit": "count"
+  },
+  "INT-0257": {
+    "cat": "Geofencing",
+    "name": "What is the geofence shape?",
+    "unit": "Text / Choice"
+  },
+  "INT-0258": {
+    "cat": "Geofencing",
+    "name": "What is the entry/exit behavior?",
+    "unit": "Text / Choice"
+  },
+  "INT-0259": {
+    "cat": "Geofencing",
+    "name": "What is the boundary hysteresis?",
+    "unit": "m"
+  },
+  "INT-0260": {
+    "cat": "Geofencing",
+    "name": "What is the geofence edit permissions?",
+    "unit": "Text / Choice"
+  },
+  "INT-0261": {
+    "cat": "Mechanical design",
+    "name": "What is the maximum length?",
+    "unit": "mm"
+  },
+  "INT-0262": {
+    "cat": "Mechanical design",
+    "name": "What is the maximum width?",
+    "unit": "mm"
+  },
+  "INT-0263": {
+    "cat": "Mechanical design",
+    "name": "What is the maximum height?",
+    "unit": "mm"
+  },
+  "INT-0264": {
+    "cat": "Mechanical design",
+    "name": "What is the maximum weight?",
+    "unit": "g"
+  },
+  "INT-0265": {
+    "cat": "Mechanical design",
+    "name": "What is the material preference?",
+    "unit": "Text / Choice"
+  },
+  "INT-0266": {
+    "cat": "Mechanical design",
+    "name": "What is the color preference?",
+    "unit": "Text / Choice"
+  },
+  "INT-0267": {
+    "cat": "Mechanical design",
+    "name": "What is the transparency requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0268": {
+    "cat": "Mechanical design",
+    "name": "What is the surface finish?",
+    "unit": "Text / Choice"
+  },
+  "INT-0269": {
+    "cat": "Mechanical design",
+    "name": "What is the mounting method?",
+    "unit": "Text / Choice"
+  },
+  "INT-0270": {
+    "cat": "Mechanical design",
+    "name": "What is the mounting space?",
+    "unit": "Text / Choice"
+  },
+  "INT-0271": {
+    "cat": "Mechanical design",
+    "name": "What is the mechanical load/force?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0272": {
+    "cat": "Mechanical design",
+    "name": "What is the critical tolerance?",
+    "unit": "Text / Choice"
+  },
+  "INT-0273": {
+    "cat": "Mechanical design",
+    "name": "What is the cleaning/service access?",
+    "unit": "Text / Choice"
+  },
+  "INT-0274": {
+    "cat": "Mechanical design",
+    "name": "What is the reference drawing?",
+    "unit": "Text / Choice"
+  },
+  "INT-0275": {
+    "cat": "Environment and compliance",
+    "name": "What is the minimum operating temperature?",
+    "unit": "°C"
+  },
+  "INT-0276": {
+    "cat": "Environment and compliance",
+    "name": "What is the maximum operating temperature?",
+    "unit": "°C"
+  },
+  "INT-0277": {
+    "cat": "Environment and compliance",
+    "name": "What is the minimum storage temperature?",
+    "unit": "°C"
+  },
+  "INT-0278": {
+    "cat": "Environment and compliance",
+    "name": "What is the maximum storage temperature?",
+    "unit": "°C"
+  },
+  "INT-0279": {
+    "cat": "Environment and compliance",
+    "name": "What is the minimum humidity?",
+    "unit": "%RH"
+  },
+  "INT-0280": {
+    "cat": "Environment and compliance",
+    "name": "What is the maximum humidity?",
+    "unit": "%RH"
+  },
+  "INT-0281": {
+    "cat": "Environment and compliance",
+    "name": "What is the condensation tolerance?",
+    "unit": "Text / Choice"
+  },
+  "INT-0282": {
+    "cat": "Environment and compliance",
+    "name": "What is the altitude limit?",
+    "unit": "Text / Choice"
+  },
+  "INT-0283": {
+    "cat": "Environment and compliance",
+    "name": "What is the required Dust & Water Ingress Protection (IP Rating)?",
+    "unit": "IP Code (IPXX)"
+  },
+  "INT-0284": {
+    "cat": "Environment and compliance",
+    "name": "What is the target market/product category?",
+    "unit": "Text / Choice"
+  },
+  "INT-0285": {
+    "cat": "Environment and compliance",
+    "name": "What is the required standard name?",
+    "unit": "Text / Choice"
+  },
+  "INT-0286": {
+    "cat": "Environment and compliance",
+    "name": "What is the required standard edition/amendment?",
+    "unit": "Text / Choice"
+  },
+  "INT-0287": {
+    "cat": "Environment and compliance",
+    "name": "What is the required clause/profile?",
+    "unit": "Text / Choice"
+  },
+  "INT-0288": {
+    "cat": "Environment and compliance",
+    "name": "What is the compliance deliverable type?",
+    "unit": "Text / Choice"
+  },
+  "INT-0289": {
+    "cat": "Environment and compliance",
+    "name": "What is the approval authority/lab preference?",
+    "unit": "Text / Choice"
+  },
+  "INT-0290": {
+    "cat": "Environment and compliance",
+    "name": "What is the certification responsibility?",
+    "unit": "Text / Choice"
+  },
+  "INT-0291": {
+    "cat": "Environment and compliance",
+    "name": "What is the customer compliance specification?",
+    "unit": "Text / Choice"
+  },
+  "INT-0292": {
+    "cat": "DVP planning",
+    "name": "What is the requirement identifier?",
+    "unit": "Text / Choice"
+  },
+  "INT-0293": {
+    "cat": "DVP planning",
+    "name": "What is the test objective?",
+    "unit": "Text / Choice"
+  },
+  "INT-0294": {
+    "cat": "DVP planning",
+    "name": "What is the test standard/specification?",
+    "unit": "Text / Choice"
+  },
+  "INT-0295": {
+    "cat": "DVP planning",
+    "name": "What is the test-method edition?",
+    "unit": "Text / Choice"
+  },
+  "INT-0296": {
+    "cat": "DVP planning",
+    "name": "What is the test clause?",
+    "unit": "Text / Choice"
+  },
+  "INT-0297": {
+    "cat": "DVP planning",
+    "name": "What is the stress/stimulus type?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0298": {
+    "cat": "DVP planning",
+    "name": "What is the minimum stress?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0299": {
+    "cat": "DVP planning",
+    "name": "What is the maximum stress?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0300": {
+    "cat": "DVP planning",
+    "name": "What is the stress unit?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0301": {
+    "cat": "DVP planning",
+    "name": "What is the test duration?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0302": {
+    "cat": "DVP planning",
+    "name": "What is the cycle/repetition count?",
+    "unit": "count"
+  },
+  "INT-0303": {
+    "cat": "DVP planning",
+    "name": "What is the test operating mode?",
+    "unit": "Text / Choice"
+  },
+  "INT-0304": {
+    "cat": "DVP planning",
+    "name": "What is the mounting/harness/antenna setup?",
+    "unit": "Text / Choice"
+  },
+  "INT-0305": {
+    "cat": "DVP planning",
+    "name": "What is the preconditioning?",
+    "unit": "Text / Choice"
+  },
+  "INT-0306": {
+    "cat": "DVP planning",
+    "name": "What is the acceptance comparator?",
+    "unit": "Text / Choice"
+  },
+  "INT-0307": {
+    "cat": "DVP planning",
+    "name": "What is the acceptance limit/value?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0308": {
+    "cat": "DVP planning",
+    "name": "What is the acceptance unit?",
+    "unit": "Text / Choice"
+  },
+  "INT-0309": {
+    "cat": "DVP planning",
+    "name": "What is the acceptance tolerance?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0310": {
+    "cat": "DVP planning",
+    "name": "What is the allowed functional degradation?",
+    "unit": "Text / Choice"
+  },
+  "INT-0311": {
+    "cat": "DVP planning",
+    "name": "What is the required recovery?",
+    "unit": "Text / Choice"
+  },
+  "INT-0312": {
+    "cat": "DVP planning",
+    "name": "What is the sample count?",
+    "unit": "count"
+  },
+  "INT-0313": {
+    "cat": "DVP planning",
+    "name": "What is the test variant coverage?",
+    "unit": "Text / Choice"
+  },
+  "INT-0314": {
+    "cat": "DVP planning",
+    "name": "What is the test lab?",
+    "unit": "Text / Choice"
+  },
+  "INT-0315": {
+    "cat": "DVP planning",
+    "name": "What is the witness requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0316": {
+    "cat": "DVP planning",
+    "name": "What is the required report/certificate?",
+    "unit": "Text / Choice"
+  },
+  "INT-0317": {
+    "cat": "Test-specific details",
+    "name": "What is the esd discharge method?",
+    "unit": "Text / Choice"
+  },
+  "INT-0318": {
+    "cat": "Test-specific details",
+    "name": "What is the esd voltage level?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0319": {
+    "cat": "Test-specific details",
+    "name": "What is the esd discharge points?",
+    "unit": "Text / Choice"
+  },
+  "INT-0320": {
+    "cat": "Test-specific details",
+    "name": "What is the esd polarity?",
+    "unit": "Text / Choice"
+  },
+  "INT-0321": {
+    "cat": "Test-specific details",
+    "name": "What is the esd discharge count?",
+    "unit": "count"
+  },
+  "INT-0322": {
+    "cat": "Test-specific details",
+    "name": "What is the vibration waveform/spectrum?",
+    "unit": "Text / Choice"
+  },
+  "INT-0323": {
+    "cat": "Test-specific details",
+    "name": "What is the vibration acceleration?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0324": {
+    "cat": "Test-specific details",
+    "name": "What is the vibration axes?",
+    "unit": "Text / Choice"
+  },
+  "INT-0325": {
+    "cat": "Test-specific details",
+    "name": "What is the shock waveform?",
+    "unit": "Text / Choice"
+  },
+  "INT-0326": {
+    "cat": "Test-specific details",
+    "name": "What is the shock acceleration?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0327": {
+    "cat": "Test-specific details",
+    "name": "What is the drop height?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0328": {
+    "cat": "Test-specific details",
+    "name": "What is the drop surface?",
+    "unit": "Text / Choice"
+  },
+  "INT-0329": {
+    "cat": "Test-specific details",
+    "name": "What is the drop orientation?",
+    "unit": "Text / Choice"
+  },
+  "INT-0330": {
+    "cat": "Test-specific details",
+    "name": "What is the ingress mating/cap configuration?",
+    "unit": "Text / Choice"
+  },
+  "INT-0331": {
+    "cat": "Test-specific details",
+    "name": "What is the ingress exposure?",
+    "unit": "Text / Choice"
+  },
+  "INT-0332": {
+    "cat": "Test-specific details",
+    "name": "What is the thermal endpoints?",
+    "unit": "Text / Choice"
+  },
+  "INT-0333": {
+    "cat": "Test-specific details",
+    "name": "What is the thermal dwell?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0334": {
+    "cat": "Test-specific details",
+    "name": "What is the thermal transfer/ramp?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0335": {
+    "cat": "Test-specific details",
+    "name": "What is the transient waveform?",
+    "unit": "Text / Choice"
+  },
+  "INT-0336": {
+    "cat": "Test-specific details",
+    "name": "What is the transient source impedance?",
+    "unit": "Text / Choice"
+  },
+  "INT-0337": {
+    "cat": "Test-specific details",
+    "name": "What is the reverse voltage?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0338": {
+    "cat": "Test-specific details",
+    "name": "What is the reverse duration?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0339": {
+    "cat": "Test-specific details",
+    "name": "What is the emc frequency band?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0340": {
+    "cat": "Test-specific details",
+    "name": "What is the emc emissions limit?",
+    "unit": "Text / Choice"
+  },
+  "INT-0341": {
+    "cat": "Test-specific details",
+    "name": "What is the emc immunity level?",
+    "unit": "Text / Choice"
+  },
+  "INT-0342": {
+    "cat": "Test-specific details",
+    "name": "What is the chemical exposure substance?",
+    "unit": "Text / Choice"
+  },
+  "INT-0343": {
+    "cat": "Test-specific details",
+    "name": "What is the chemical concentration?",
+    "unit": "Text / Choice"
+  },
+  "INT-0344": {
+    "cat": "Test-specific details",
+    "name": "What is the chemical exposure duration?",
+    "unit": "ms / s"
+  },
+  "INT-0345": {
+    "cat": "Test-specific details",
+    "name": "What is the reliability metric?",
+    "unit": "Text / Choice"
+  },
+  "INT-0346": {
+    "cat": "Test-specific details",
+    "name": "What is the reliability target?",
+    "unit": "Conditional (by signal)"
+  },
+  "INT-0347": {
+    "cat": "Test-specific details",
+    "name": "What is the reliability duty cycle?",
+    "unit": "Text / Choice"
+  },
+  "INT-0348": {
+    "cat": "Supply and manufacturing",
+    "name": "What is the customer-mandated part/manufacturer?",
+    "unit": "Text / Choice"
+  },
+  "INT-0349": {
+    "cat": "Supply and manufacturing",
+    "name": "What is the prohibited part/material/vendor?",
+    "unit": "Text / Choice"
+  },
+  "INT-0350": {
+    "cat": "Supply and manufacturing",
+    "name": "What is the alternate approval policy?",
+    "unit": "Text / Choice"
+  },
+  "INT-0351": {
+    "cat": "Supply and manufacturing",
+    "name": "What is the customer-supplied item?",
+    "unit": "Text / Choice"
+  },
+  "INT-0352": {
+    "cat": "Supply and manufacturing",
+    "name": "What is the build/assembly scope?",
+    "unit": "Text / Choice"
+  },
+  "INT-0353": {
+    "cat": "Supply and manufacturing",
+    "name": "What is the fabrication/process restriction?",
+    "unit": "Text / Choice"
+  },
+  "INT-0354": {
+    "cat": "Supply and manufacturing",
+    "name": "What is the tooling requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0355": {
+    "cat": "Supply and manufacturing",
+    "name": "What is the first-article approval requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0356": {
+    "cat": "Supply and manufacturing",
+    "name": "What is the production-test requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0357": {
+    "cat": "Supply and manufacturing",
+    "name": "What is the traceability requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0358": {
+    "cat": "Supply and manufacturing",
+    "name": "What is the packaging requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0359": {
+    "cat": "Supply and manufacturing",
+    "name": "What is the shipping/handling requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0360": {
+    "cat": "Service finance and coordination",
+    "name": "What is the installation responsibility?",
+    "unit": "Text / Choice"
+  },
+  "INT-0361": {
+    "cat": "Service finance and coordination",
+    "name": "What is the commissioning responsibility?",
+    "unit": "Text / Choice"
+  },
+  "INT-0362": {
+    "cat": "Service finance and coordination",
+    "name": "What is the training requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0363": {
+    "cat": "Service finance and coordination",
+    "name": "What is the manual requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0364": {
+    "cat": "Service finance and coordination",
+    "name": "What is the warranty duration?",
+    "unit": "ms / s"
+  },
+  "INT-0365": {
+    "cat": "Service finance and coordination",
+    "name": "What is the repair/spares arrangement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0366": {
+    "cat": "Service finance and coordination",
+    "name": "What is the support response target?",
+    "unit": "Text / Choice"
+  },
+  "INT-0367": {
+    "cat": "Service finance and coordination",
+    "name": "What is the customer cybersecurity/privacy policy?",
+    "unit": "Text / Choice"
+  },
+  "INT-0368": {
+    "cat": "Service finance and coordination",
+    "name": "What is the credential provisioning?",
+    "unit": "Text / Choice"
+  },
+  "INT-0369": {
+    "cat": "Service finance and coordination",
+    "name": "What is the billing entity?",
+    "unit": "Text / Choice"
+  },
+  "INT-0370": {
+    "cat": "Service finance and coordination",
+    "name": "What is the payment/milestone terms?",
+    "unit": "Text / Choice"
+  },
+  "INT-0371": {
+    "cat": "Service finance and coordination",
+    "name": "What is the recurring sim/hosting/map/license responsibility?",
+    "unit": "Text / Choice"
+  },
+  "INT-0372": {
+    "cat": "Service finance and coordination",
+    "name": "What is the subscription duration?",
+    "unit": "ms / s"
+  },
+  "INT-0373": {
+    "cat": "Service finance and coordination",
+    "name": "What is the one-time development/tooling scope?",
+    "unit": "Text / Choice"
+  },
+  "INT-0374": {
+    "cat": "Service finance and coordination",
+    "name": "What is the review coordinator?",
+    "unit": "Text / Choice"
+  },
+  "INT-0375": {
+    "cat": "Service finance and coordination",
+    "name": "What is the requirement-change acceptance process?",
+    "unit": "Text / Choice"
+  },
+  "INT-0376": {
+    "cat": "Service finance and coordination",
+    "name": "What is the site-access/competency requirement?",
+    "unit": "Text / Choice"
+  },
+  "INT-0377": {
+    "cat": "Test applicability",
+    "name": "Is emi emissions required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0378": {
+    "cat": "Test applicability",
+    "name": "Is emc immunity required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0379": {
+    "cat": "Test applicability",
+    "name": "Is esd required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0380": {
+    "cat": "Test applicability",
+    "name": "Is supply transients/load dump required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0381": {
+    "cat": "Test applicability",
+    "name": "Is reverse polarity required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0382": {
+    "cat": "Test applicability",
+    "name": "Is thermal shock/cycling required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0383": {
+    "cat": "Test applicability",
+    "name": "Is vibration required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0384": {
+    "cat": "Test applicability",
+    "name": "Is mechanical shock required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0385": {
+    "cat": "Test applicability",
+    "name": "Is free fall/drop required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0387": {
+    "cat": "Test applicability",
+    "name": "Is chemical/corrosion required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0388": {
+    "cat": "Test applicability",
+    "name": "Is welding disturbances required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0389": {
+    "cat": "Test applicability",
+    "name": "Is electrical safety/insulation required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0390": {
+    "cat": "Test applicability",
+    "name": "Is reliability/durability required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0391": {
+    "cat": "Vehicle or asset function",
+    "name": "Is ignition/power state required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0392": {
+    "cat": "Vehicle or asset function",
+    "name": "Is rpm/rotation required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0393": {
+    "cat": "Vehicle or asset function",
+    "name": "Is fuel level/consumption required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0394": {
+    "cat": "Vehicle or asset function",
+    "name": "Is coolant temperature required?",
+    "unit": "°C"
+  },
+  "INT-0395": {
+    "cat": "Vehicle or asset function",
+    "name": "Is oil pressure required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0396": {
+    "cat": "Vehicle or asset function",
+    "name": "Is air clog/filter required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0397": {
+    "cat": "Vehicle or asset function",
+    "name": "Is reverse state required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0398": {
+    "cat": "Vehicle or asset function",
+    "name": "Is neutral/gear state required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0399": {
+    "cat": "Vehicle or asset function",
+    "name": "Is water in fuel required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0400": {
+    "cat": "Vehicle or asset function",
+    "name": "Is throttle position required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0401": {
+    "cat": "Vehicle or asset function",
+    "name": "Is adblue/consumable level required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0402": {
+    "cat": "Vehicle or asset function",
+    "name": "Is regeneration warning required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0403": {
+    "cat": "Vehicle or asset function",
+    "name": "Is handbrake required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0404": {
+    "cat": "Vehicle or asset function",
+    "name": "Is speed required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0405": {
+    "cat": "Vehicle or asset function",
+    "name": "Is running hours required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0406": {
+    "cat": "Vehicle or asset function",
+    "name": "Is odometer required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0407": {
+    "cat": "Vehicle or asset function",
+    "name": "Is location tracking required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0408": {
+    "cat": "Vehicle or asset function",
+    "name": "Is navigation required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0409": {
+    "cat": "Vehicle or asset function",
+    "name": "Is geofencing required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0410": {
+    "cat": "Vehicle or asset function",
+    "name": "Is immobilization required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0411": {
+    "cat": "Vehicle or asset function",
+    "name": "Is enclosure tamper required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0412": {
+    "cat": "Vehicle or asset function",
+    "name": "Is unplug/disconnect required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0413": {
+    "cat": "Vehicle or asset function",
+    "name": "Is towing required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0414": {
+    "cat": "Vehicle or asset function",
+    "name": "Is crash/impact required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0415": {
+    "cat": "Vehicle or asset function",
+    "name": "Is harsh/emergency braking required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0416": {
+    "cat": "Vehicle or asset function",
+    "name": "Is idle time required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0417": {
+    "cat": "Vehicle or asset function",
+    "name": "Is lifting/tilt required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0418": {
+    "cat": "Vehicle or asset function",
+    "name": "Is fuel theft required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0419": {
+    "cat": "Vehicle or asset function",
+    "name": "Is unauthorized use/theft required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0420": {
+    "cat": "Vehicle or asset function",
+    "name": "Is fault codes/dtc required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0421": {
+    "cat": "Vehicle or asset function",
+    "name": "Is service reminders required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0422": {
+    "cat": "Vehicle or asset function",
+    "name": "Is trip playback required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0423": {
+    "cat": "Vehicle or asset function",
+    "name": "Is area/acreage calculation required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0424": {
+    "cat": "Vehicle or asset function",
+    "name": "Is predictive diagnostics required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0425": {
+    "cat": "Vehicle or asset function",
+    "name": "Is usage heatmap required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0426": {
+    "cat": "Vehicle or asset function",
+    "name": "Is location-based service campaign required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0427": {
+    "cat": "Vehicle electrical architecture",
+    "name": "What is the target vehicle application class?",
+    "unit": "Text / Choice"
+  },
+  "INT-0428": {
+    "cat": "Vehicle electrical architecture",
+    "name": "What is the vehicle nominal system voltage and operating range?",
+    "unit": "V"
+  },
+  "INT-0429": {
+    "cat": "Vehicle electrical architecture",
+    "name": "What is the required overvoltage and load-dump transient survival specification?",
+    "unit": "V"
+  },
+  "INT-0430": {
+    "cat": "Vehicle electrical architecture",
+    "name": "What is the maximum permissible vehicle key-OFF quiescent (sleep) current?",
+    "unit": "mA"
+  },
+  "INT-0431": {
+    "cat": "Vehicle electrical architecture",
+    "name": "Which vehicle signals are required to wake the system from low-power sleep?",
+    "unit": "Text / Spec (Power)"
+  },
+  "INT-0432": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "What is the control and diagnostic requirement for Headlamp Low and High beams?",
+    "unit": "A"
+  },
+  "INT-0433": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "How should Left/Right Turn Indicators and Hazard Lamp signaling be handled?",
+    "unit": "Text / Choice"
+  },
+  "INT-0434": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "What are the drive and protection specifications for Parking, Tail, and Stop lamps?",
+    "unit": "A"
+  },
+  "INT-0435": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "Are Front and/or Rear Fog Lamp driver outputs required?",
+    "unit": "A"
+  },
+  "INT-0436": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "What is the configuration for Reverse Lamp and Reverse Parking Assist (RPAS) Buzzer output?",
+    "unit": "A"
+  },
+  "INT-0437": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "Is Daytime Running Lamp (DRL) control required with automatic dimming on headlamp activation?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0438": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "What windshield wiper operating modes and motor driver stages are needed?",
+    "unit": "A"
+  },
+  "INT-0439": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "How is wiper park position sensed and handled?",
+    "unit": "Text / Choice"
+  },
+  "INT-0440": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "What is the washer pump motor output requirement and wash-wipe coordination?",
+    "unit": "A"
+  },
+  "INT-0441": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "How should the vehicle horn actuation be driven?",
+    "unit": "A"
+  },
+  "INT-0442": {
+    "cat": "Driveline and chassis actuation",
+    "name": "Is Inter-Axle Differential (IAD) lock solenoid control required?",
+    "unit": "A"
+  },
+  "INT-0443": {
+    "cat": "Driveline and chassis actuation",
+    "name": "Is Inter-Wheel Differential (IWD) lock solenoid control required?",
+    "unit": "A"
+  },
+  "INT-0444": {
+    "cat": "Driveline and chassis actuation",
+    "name": "What type of parking brake status sensing interface is required?",
+    "unit": "Text / Choice"
+  },
+  "INT-0445": {
+    "cat": "Driveline and chassis actuation",
+    "name": "What is the configuration of the service brake pedal switch interface?",
+    "unit": "Text / Choice"
+  },
+  "INT-0446": {
+    "cat": "Driveline and chassis actuation",
+    "name": "How are transmission Neutral and Reverse gear states detected?",
+    "unit": "Text / Choice"
+  },
+  "INT-0447": {
+    "cat": "Agricultural implement and PTO controls",
+    "name": "What three-point hitch / Electronic Quick Lift (EQL) control outputs are needed?",
+    "unit": "A"
+  },
+  "INT-0448": {
+    "cat": "Agricultural implement and PTO controls",
+    "name": "Is automated implement lift on headland steering turn required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0449": {
+    "cat": "Agricultural implement and PTO controls",
+    "name": "Is automated implement lift on selecting Reverse gear required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0450": {
+    "cat": "Agricultural implement and PTO controls",
+    "name": "What Power Take-Off (PTO) automated disengagement features are required?",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0451": {
+    "cat": "Agricultural implement and PTO controls",
+    "name": "What sensor feedback is used for implement position and draft sensing?",
+    "unit": "V"
+  },
+  "INT-0452": {
+    "cat": "Agricultural implement and PTO controls",
+    "name": "What is the interface for steering wheel / front axle angle measurement?",
+    "unit": "°"
+  },
+  "INT-0453": {
+    "cat": "Smart power distribution and drivers",
+    "name": "What is the required protection and recovery strategy for High-Side Driver (HSD) channels?",
+    "unit": "Text / Spec (Power)"
+  },
+  "INT-0454": {
+    "cat": "Smart power distribution and drivers",
+    "name": "Which output load channels require analog current sense (ISENSE) feedback to the microcontroller?",
+    "unit": "mA / A"
+  },
+  "INT-0455": {
+    "cat": "Smart power distribution and drivers",
+    "name": "How is inductive demagnetization energy clamped for relays, solenoids, and clutches?",
+    "unit": "mJ"
+  },
+  "INT-0456": {
+    "cat": "Vehicle switches and operator inputs",
+    "name": "How do dashboard / steering column switches interface with the system?",
+    "unit": "Text / Choice"
+  },
+  "INT-0457": {
+    "cat": "Vehicle switches and operator inputs",
+    "name": "Is accelerator pedal position sensing required for drive-by-wire coordination?",
+    "unit": "V"
+  },
+  "INT-0458": {
+    "cat": "Vehicle switches and operator inputs",
+    "name": "Is an operator presence (seat switch) safety interlock required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0459": {
+    "cat": "Vehicle switches and operator inputs",
+    "name": "How many spare configurable inputs and outputs are required for platform variants?",
+    "unit": "channels"
+  },
+  "INT-0460": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "How many isolated or physical vehicle CAN channels are required?",
+    "unit": "channels"
+  },
+  "INT-0461": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "What are the required baud rates and CAN-FD requirements across the CAN channels?",
+    "unit": "kbps / Mbps"
+  },
+  "INT-0462": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "Is a Local Interconnect Network (LIN) bus master channel required?",
+    "unit": "Boolean (Yes/No)"
+  },
+  "INT-0463": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "Low Beam Headlamp Relay Output (Left & Right independent driver)",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0464": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "High Beam Headlamp Relay & Flash Stalk Sense",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0465": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "Daytime Running Lights (DRL) LED PWM Dimming Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0466": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "Front Fog Lamp Relay Output with Dashboard Status Telltale",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0467": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "Rear Fog Lamp Output with Auto-Off on Ignition Cycle",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0468": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "Reversing Light Switch Sense & Reverse Gear Solenoid",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0469": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "Left Turn Signal Output with Bulb-Outage Fast-Flash Detection (<15W)",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0470": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "Right Turn Signal Output with Bulb-Outage Fast-Flash Detection (<15W)",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0471": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "Hazard Warning Switch Input & Synchronous Flasher Relay",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0472": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "Brake Light Dual-Pole Redundant Switch Sense (Active High/Low)",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0473": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "Center High-Mounted Stop Lamp (CHMSL) Output Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0474": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "Park / Position Lamps Output (Front, Rear, License Plate)",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0475": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "Follow-Me-Home Headlamp Delay Timer (15s, 30s, 60s configurable)",
+    "unit": "Text / Choice"
+  },
+  "INT-0476": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "Auto-Light Ambient Light Sensor (ALS) Input via LIN / Analog",
+    "unit": "Text / Spec (AI)"
+  },
+  "INT-0477": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "Headlamp Manual / Automatic Vertical Leveling Motor Actuator",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0478": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "Cornering Light Assist Activation on Steering Angle > 35°",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0479": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "Welcome & Puddle Light Output Driver on Keyfob Unlock",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0480": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "Emergency Stop Signal (ESS) Rapid Hazard Flash on Decel > 6.5 m/s²",
+    "unit": "Text / Choice"
+  },
+  "INT-0481": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "Interior Dome Lamp Theater Dimming PWM Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0482": {
+    "cat": "Vehicle lighting and signaling",
+    "name": "Footwell & Ambient Cabin Mood Lighting Lin Module Interface",
+    "unit": "Text / Spec (LIN)"
+  },
+  "INT-0483": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "Front Wiper Low-Speed Relay Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0484": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "Front Wiper High-Speed Relay Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0485": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "Wiper Auto-Park Return Cam Microswitch Input",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0486": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "Wiper Intermittent Delay Speed Potentiometer Sense",
+    "unit": "Text / Spec (AI)"
+  },
+  "INT-0487": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "Vehicle Speed Dependent Wiper Frequency Compensation",
+    "unit": "Hz / kHz"
+  },
+  "INT-0488": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "Optical Rain / Sunlight Sensor LIN Bus Interface",
+    "unit": "Text / Spec (LIN)"
+  },
+  "INT-0489": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "Windshield Washer Fluid Pump Motor Relay Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0490": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "Headlamp High-Pressure Telescopic Jet Washer Pump Relay",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0491": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "Rear Window Wiper Motor Relay Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0492": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "Rear Window Washer Fluid Solenoid Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0493": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "Wiper Blade Service Maintenance Position Hold",
+    "unit": "Text / Choice"
+  },
+  "INT-0494": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "Washer Fluid Level Low Sensor Ground-Detect Input",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0495": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "Heated Windshield Washer Nozzle Driver (-20°C ambient gate)",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0496": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "Front Windshield High-Current Defrost Heating Grid Relay (40A)",
+    "unit": "mA / A"
+  },
+  "INT-0497": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "Wiper Motor Stall Current Cut-Off Protection (>25A trip)",
+    "unit": "mA / A"
+  },
+  "INT-0498": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "Wiper Motor Thermal Overload Sensor Feedback",
+    "unit": "Text / Spec (AI)"
+  },
+  "INT-0499": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "Snow-Load Wiper Motor Anti-Blockage Retry Algorithm",
+    "unit": "Text / Choice"
+  },
+  "INT-0500": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "Rear Wiper Auto-Sweep on Reverse Gear Engagement",
+    "unit": "Text / Choice"
+  },
+  "INT-0501": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "Intelligent Tear-Drop Final Wipe Delay Cycle (3 seconds)",
+    "unit": "Text / Choice"
+  },
+  "INT-0502": {
+    "cat": "Vehicle motor and wiper actuation",
+    "name": "Wiper Cycle Duty Life Counter & Replacement Alert",
+    "unit": "Text / Choice"
+  },
+  "INT-0503": {
+    "cat": "Driveline and chassis actuation",
+    "name": "Front Left Door Lock / Unlock H-Bridge Reversible Motor Pulse (0.8s)",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0504": {
+    "cat": "Driveline and chassis actuation",
+    "name": "Front Right Door Lock / Unlock Reversible Motor Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0505": {
+    "cat": "Driveline and chassis actuation",
+    "name": "Rear Left Door Lock Actuator Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0506": {
+    "cat": "Driveline and chassis actuation",
+    "name": "Rear Right Door Lock Actuator Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0507": {
+    "cat": "Driveline and chassis actuation",
+    "name": "Deadlocking / Superlocking Double-Pulse Security Mechanism",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0508": {
+    "cat": "Vehicle switches and operator inputs",
+    "name": "Driver Key Cylinder Lock / Unlock Sense Microswitch",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0509": {
+    "cat": "Vehicle switches and operator inputs",
+    "name": "Front Left Door Ajar Switch Input (Ground Detect)",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0510": {
+    "cat": "Vehicle switches and operator inputs",
+    "name": "Front Right Door Ajar Switch Input",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0511": {
+    "cat": "Vehicle switches and operator inputs",
+    "name": "Rear Left Door Ajar Switch Input",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0512": {
+    "cat": "Vehicle switches and operator inputs",
+    "name": "Rear Right Door Ajar Switch Input",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0513": {
+    "cat": "Vehicle switches and operator inputs",
+    "name": "Bonnet / Engine Hood Tamper Switch Input",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0514": {
+    "cat": "Driveline and chassis actuation",
+    "name": "Boot / Tailgate Release Electric Solenoid Output",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0515": {
+    "cat": "Driveline and chassis actuation",
+    "name": "Fuel Filler Flap Lock / Unlock Solenoid Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0516": {
+    "cat": "Wireless and SIM",
+    "name": "RF Remote Keyless Entry (RKE) 433.92 MHz Rolling-Code Receiver",
+    "unit": "Text / Choice"
+  },
+  "INT-0517": {
+    "cat": "Wireless and SIM",
+    "name": "Passive Keyless Entry (PKE) LF 125 kHz Cabin Antenna Coil Driver",
+    "unit": "Text / Choice"
+  },
+  "INT-0518": {
+    "cat": "Wireless and SIM",
+    "name": "Passive Keyless Entry (PKE) Trunk LF Antenna Coil Driver",
+    "unit": "Text / Choice"
+  },
+  "INT-0519": {
+    "cat": "Wireless and SIM",
+    "name": "Immobilizer Transponder RF Handshake Handshake Coil (ISO 11784)",
+    "unit": "Text / Choice"
+  },
+  "INT-0520": {
+    "cat": "Outputs and loads",
+    "name": "Vehicle Anti-Theft Siren Output (Self-Powered / Multi-Tone)",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0521": {
+    "cat": "Sensors and memory",
+    "name": "Ultrasonic Cabin Intruder Detection Sensor Interface",
+    "unit": "Text / Spec (AI)"
+  },
+  "INT-0522": {
+    "cat": "Sensors and memory",
+    "name": "Digital 3D Tilt / Tow-Away Sensor Accelerometer Threshold (2°/s)",
+    "unit": "Text / Choice"
+  },
+  "INT-0523": {
+    "cat": "Vehicle or asset function",
+    "name": "Automatic Door Unlock on Crash Signal Deployment Trigger",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0524": {
+    "cat": "Vehicle or asset function",
+    "name": "Speed-Sensitive Automatic Door Lock on Speed > 15 km/h",
+    "unit": "Text / Choice"
+  },
+  "INT-0525": {
+    "cat": "Vehicle switches and operator inputs",
+    "name": "Child-Safety Rear Door Lock Status Microswitch Sense",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0526": {
+    "cat": "Driveline and chassis actuation",
+    "name": "Driver Power Window Motor Express Up / Down H-Bridge Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0527": {
+    "cat": "Driveline and chassis actuation",
+    "name": "Front Passenger Power Window Motor Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0528": {
+    "cat": "Driveline and chassis actuation",
+    "name": "Rear Left Power Window Motor Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0529": {
+    "cat": "Driveline and chassis actuation",
+    "name": "Rear Right Power Window Motor Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0530": {
+    "cat": "Sensors and memory",
+    "name": "Power Window Anti-Pinch Safety Force Sensing (Hall Ripple <100N)",
+    "unit": "Text / Spec (AI)"
+  },
+  "INT-0531": {
+    "cat": "Vehicle switches and operator inputs",
+    "name": "Rear Window Child Lockout Master Switch Sense",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0532": {
+    "cat": "Vehicle or asset function",
+    "name": "Global Window Express Close on Keyfob Long-Press",
+    "unit": "Text / Choice"
+  },
+  "INT-0533": {
+    "cat": "Driveline and chassis actuation",
+    "name": "Electric Sunroof Tilt / Slide Motor Driver with Anti-Pinch",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0534": {
+    "cat": "Driveline and chassis actuation",
+    "name": "Side Mirror Left/Right Horizontal Adjustment Motor Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0535": {
+    "cat": "Driveline and chassis actuation",
+    "name": "Side Mirror Left/Right Vertical Adjustment Motor Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0536": {
+    "cat": "Driveline and chassis actuation",
+    "name": "Side Mirror Power Folding H-Bridge Motor Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0537": {
+    "cat": "Outputs and loads",
+    "name": "Side Mirror Heating Defrost Glass Element Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0538": {
+    "cat": "Sensors and memory",
+    "name": "Auto-Dimming Electrochromic Rear-View Mirror Photocell Input",
+    "unit": "Text / Spec (AI)"
+  },
+  "INT-0539": {
+    "cat": "Outputs and loads",
+    "name": "Side Mirror Blind-Spot Warning LED Output in Mirror Glass",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0540": {
+    "cat": "Vehicle switches and operator inputs",
+    "name": "Driver Seat Memory Position Recall Button Sense (1, 2, Set)",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0541": {
+    "cat": "Driveline and chassis actuation",
+    "name": "Steering Column Electric Tilt / Telescopic Motor Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0542": {
+    "cat": "Driveline and chassis actuation",
+    "name": "Electric Power Tailgate (PTG) Motorized Spindle Actuator",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0543": {
+    "cat": "Sensors and memory",
+    "name": "Tailgate Anti-Pinch Optical / Resistive Edge Strip Input",
+    "unit": "Text / Spec (AI)"
+  },
+  "INT-0544": {
+    "cat": "Sensors and memory",
+    "name": "Hands-Free Kick-to-Open Capacitive Bumper Sensor Interface",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0545": {
+    "cat": "Vehicle or asset function",
+    "name": "Window Express Drop (10mm) on Frameless Coupe Door Open",
+    "unit": "Text / Choice"
+  },
+  "INT-0546": {
+    "cat": "Outputs and loads",
+    "name": "Dual-Tone Automotive Horn High-Current Relay Driver (20A)",
+    "unit": "mA / A"
+  },
+  "INT-0547": {
+    "cat": "Vehicle switches and operator inputs",
+    "name": "Steering Wheel Horn Switch Ground-Detect Input",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0548": {
+    "cat": "Outputs and loads",
+    "name": "HVAC Cabin Blower Motor Speed Relay (Speeds 1-4)",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0549": {
+    "cat": "Outputs and loads",
+    "name": "HVAC Linear PWM Speed Controller Driver (0-100%)",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0550": {
+    "cat": "Outputs and loads",
+    "name": "AC Compressor Magnetic Clutch Relay Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0551": {
+    "cat": "Driveline and chassis actuation",
+    "name": "HVAC Fresh Air / Recirculation Damper Flap Stepper Motor",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0552": {
+    "cat": "Analog inputs",
+    "name": "Cabin Ambient Temperature Sensor NTC Thermistor Input",
+    "unit": "°C"
+  },
+  "INT-0553": {
+    "cat": "Analog inputs",
+    "name": "Outside Ambient Air Temperature (OAT) Thermistor Input",
+    "unit": "°C"
+  },
+  "INT-0554": {
+    "cat": "Analog inputs",
+    "name": "Solar Radiation & Sunlight Angle Photodiode Sensor Input",
+    "unit": "Text / Spec (AI)"
+  },
+  "INT-0555": {
+    "cat": "Outputs and loads",
+    "name": "Rear Windshield Demister / Defogger Timer Relay Driver (15 min)",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0556": {
+    "cat": "Outputs and loads",
+    "name": "Driver Heated Seat Cushion PWM Regulated Heating Pad Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0557": {
+    "cat": "Outputs and loads",
+    "name": "Front Passenger Heated Seat Cushion Heating Pad Driver",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0558": {
+    "cat": "Analog inputs",
+    "name": "Seat Occupancy Weight Sensor Mat Input for Airbag Warning",
+    "unit": "Text / Spec (AI)"
+  },
+  "INT-0559": {
+    "cat": "Digital inputs",
+    "name": "Driver Seatbelt Buckle Switch Sense (Active Ground)",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0560": {
+    "cat": "Digital inputs",
+    "name": "Front Passenger Seatbelt Buckle Switch Sense",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0561": {
+    "cat": "Vehicle switches and operator inputs",
+    "name": "Ignition Key-In-Lock Cylinder Sense Switch",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0562": {
+    "cat": "Analog inputs",
+    "name": "Steering Column Multi-Function Stalk Switch MUX Resistor Ladder",
+    "unit": "Text / Spec (AI)"
+  },
+  "INT-0563": {
+    "cat": "Analog inputs",
+    "name": "Brake Pedal Position Continuous Potentiometer Sensor (0-5V)",
+    "unit": "Text / Spec (AI)"
+  },
+  "INT-0564": {
+    "cat": "Analog inputs",
+    "name": "Accelerator Pedal Sensor Dual Redundant Analog Inputs (APS1 & APS2)",
+    "unit": "Text / Spec (AI)"
+  },
+  "INT-0565": {
+    "cat": "Driveline and chassis actuation",
+    "name": "Electronic Parking Brake (EPB) Status Switch & Solenoid Handshake",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0566": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "CAN-FD High-Speed Data Bus 1 (ISO 11898-2:2016 5 Mbps)",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0567": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "CAN 2 Body / Chassis Isolated Bus Transceiver (500 kbps)",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0568": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "Private Telematics Auxiliary CAN Bus for Smart Add-Ons",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0569": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "J1939 Engine Speed SPN 190 RPM Live Broadcast & Decimation",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0570": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "J1939 Engine Actual Torque SPN 513 Percentage Extraction",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0571": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "J1939 Fuel Delivery Rate SPN 183 L/h Instantaneous Measurement",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0572": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "J1939 Total Vehicle Fuel Used SPN 250 Cumulative Counter",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0573": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "J1939 Diesel Particulate Filter (DPF) Soot Load SPN 3719 Monitor",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0574": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "J1939 Selective Catalytic Reduction (SCR) AdBlue Level SPN 1761",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0575": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "J1939 Transmission Selected Gear SPN 523 Live Tracking",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0576": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "J1939 Hydraulic Retarder Torque Percentage SPN 520 Decoded",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0577": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "J1939 Axle Weight / Gross Vehicle Weight SPN 926 Decode",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0578": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "FMS Standard Interface v4.0 Commercial Fleet Data Protocol",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0579": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "LIN 2.2 Master Bus Channel for Smart Alternator Voltage Control",
+    "unit": "V"
+  },
+  "INT-0580": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "LIN 2.2 Slave Bus Node for Roof Console / Overhead Switch Unit",
+    "unit": "Text / Spec (LIN)"
+  },
+  "INT-0581": {
+    "cat": "Wired interfaces",
+    "name": "RS485 Modbus RTU Ultrasonic Liquid Level Sensor Daisy-Chain (4x)",
+    "unit": "Text / Spec (RS485)"
+  },
+  "INT-0582": {
+    "cat": "Wired interfaces",
+    "name": "RS485 Axle Load Strain-Gauge Telemetry Scale Receiver",
+    "unit": "Text / Spec (RS485)"
+  },
+  "INT-0583": {
+    "cat": "Wired interfaces",
+    "name": "RS232 Full-Duplex MDVR Video Dashcam AI Event Handshake",
+    "unit": "Text / Spec (RS232)"
+  },
+  "INT-0584": {
+    "cat": "Wired interfaces",
+    "name": "RS232 RFID Passenger Smart-Card Ticketing Reader Interface",
+    "unit": "Text / Spec (RS232)"
+  },
+  "INT-0585": {
+    "cat": "Wired interfaces",
+    "name": "1-Wire Dallas DS18B20 Reefer Multi-Probe Temperature Chain (8x)",
+    "unit": "°C"
+  },
+  "INT-0586": {
+    "cat": "Wired interfaces",
+    "name": "1-Wire iButton DS1990A Driver Key Fob Authorization Fob",
+    "unit": "Text / Spec (1-Wire)"
+  },
+  "INT-0587": {
+    "cat": "Wired interfaces",
+    "name": "100BASE-T1 BroadR-Reach Automotive Single-Pair Ethernet Port",
+    "unit": "Text / Spec (Ethernet)"
+  },
+  "INT-0588": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "K-Line ISO 9141-2 / ISO 14230-4 Diagnostic Interface Transceiver",
+    "unit": "Text / Choice"
+  },
+  "INT-0589": {
+    "cat": "Electrical supply",
+    "name": "CAN Bus Sleep / Wake-on-CAN Low-Power Tranceiver Standby Mode",
+    "unit": "Text / Spec (Power)"
+  },
+  "INT-0590": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "CAN Bus Error Passive & Bus-Off Automatic Recovery Logic",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0591": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "UDS on CAN (ISO 14229) Service $10 Diagnostic Session Control",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0592": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "UDS Service $22 Read Data by Identifier (DID) Live Streaming",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0593": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "UDS Service $2E Write Data by Identifier for End-of-Line Coding",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0594": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "UDS Service $19 Read DTC Information & Subfunction Masks ($01-$08)",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0595": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "UDS Service $14 Clear Diagnostic Trouble Codes Command",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0596": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "UDS Service $27 Security Access Seed-and-Key Handshake",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0597": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "UDS Service $31 Routine Control for Actuator Self-Test Sizing",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0598": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "OBD-II Mode $01 Standard Powertrain Live PID Streaming",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0599": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "OBD-II Mode $02 Freeze Frame Engine Parameter Snapshot on DTC",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0600": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "OBD-II Mode $03 Confirmed Diagnostic Trouble Codes Retrieval",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0601": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "OBD-II Mode $07 Pending Fault Codes for Intermittent Glitches",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0602": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "OBD-II Mode $09 Vehicle Information (VIN & Calibration ID)",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0603": {
+    "cat": "Sensors and memory",
+    "name": "Permanent DTC Storage in Emulated EEPROM with Trip Debounce",
+    "unit": "Text / Choice"
+  },
+  "INT-0604": {
+    "cat": "Smart power distribution and drivers",
+    "name": "High-Side Driver Open-Load Diagnostic Detection Flag",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0605": {
+    "cat": "Smart power distribution and drivers",
+    "name": "High-Side Driver Short-to-GND Diagnostic Detection Flag",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0606": {
+    "cat": "Smart power distribution and drivers",
+    "name": "High-Side Driver Short-to-Battery Diagnostic Detection Flag",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0607": {
+    "cat": "Smart power distribution and drivers",
+    "name": "Low-Side Driver Thermal Shutdown & Auto-Recovery Sense",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0608": {
+    "cat": "GNSS and antenna",
+    "name": "Cellular & GNSS RF Antenna Coaxial Open / Short Diagnostic Sense",
+    "unit": "Text / Spec (AI)"
+  },
+  "INT-0609": {
+    "cat": "Electrical supply",
+    "name": "ECU Internal Supply Rail Power-Good Diagnostic Supervisor",
+    "unit": "Text / Spec (Power)"
+  },
+  "INT-0610": {
+    "cat": "Sensors and memory",
+    "name": "Watchdog Timer Independent External Window Hardware Supervisor",
+    "unit": "Text / Choice"
+  },
+  "INT-0611": {
+    "cat": "Electrical supply",
+    "name": "Brownout Reset Circuit Voltage Threshold (V_BOR = 2.85V)",
+    "unit": "V"
+  },
+  "INT-0612": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "CAN Bus Line Termination Resistor Fault Auto-Detection (120Ω)",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0613": {
+    "cat": "Sensors and memory",
+    "name": "Microcontroller Core Memory ECC (Error Correcting Code) Monitor",
+    "unit": "Text / Choice"
+  },
+  "INT-0614": {
+    "cat": "Firmware and service",
+    "name": "Flash CRC Integrity Checksum Self-Test on Power-Up",
+    "unit": "Text / Choice"
+  },
+  "INT-0615": {
+    "cat": "Firmware and service",
+    "name": "RAM Stack Overflow & Array Boundary Trap Exception Handler",
+    "unit": "Text / Choice"
+  },
+  "INT-0616": {
+    "cat": "Events and alerts",
+    "name": "Harsh Braking Event Algorithm (Deceleration > 0.35G for 400ms)",
+    "unit": "Text / Choice"
+  },
+  "INT-0617": {
+    "cat": "Events and alerts",
+    "name": "Harsh Acceleration Detection Algorithm (Acceleration > 0.30G)",
+    "unit": "Text / Choice"
+  },
+  "INT-0618": {
+    "cat": "Events and alerts",
+    "name": "Harsh Cornering & Swerve Detection (Lateral G > 0.38G + Yaw Rate)",
+    "unit": "Text / Choice"
+  },
+  "INT-0619": {
+    "cat": "Reports and analytics",
+    "name": "Rash Lane Changing & Dynamic Swerving Risk Score Engine",
+    "unit": "Text / Choice"
+  },
+  "INT-0620": {
+    "cat": "Events and alerts",
+    "name": "Rollover & Pitch-Over Alert Trigger (Roll > 45° or Pitch > 50°)",
+    "unit": "Text / Choice"
+  },
+  "INT-0621": {
+    "cat": "Events and alerts",
+    "name": "Severe Crash Impact Accelerometer Threshold (> 4.5G XYZ Vector)",
+    "unit": "Text / Choice"
+  },
+  "INT-0622": {
+    "cat": "Events and alerts",
+    "name": "Tow-Away & Unauthorized Motion Alert (Doppler Speed > 5 km/h)",
+    "unit": "Text / Choice"
+  },
+  "INT-0623": {
+    "cat": "Events and alerts",
+    "name": "Prolonged Engine Idling Alert (> 10 min with RPM > 500 & Speed = 0)",
+    "unit": "Text / Choice"
+  },
+  "INT-0624": {
+    "cat": "Events and alerts",
+    "name": "Fuel Theft & Rapid Drainage Algorithm (> 5% drop in 120s with Ign OFF)",
+    "unit": "Text / Choice"
+  },
+  "INT-0625": {
+    "cat": "Geofencing",
+    "name": "Geofence Polygonal Memory: 64 On-Device High-Precision Polygons",
+    "unit": "Text / Choice"
+  },
+  "INT-0626": {
+    "cat": "Geofencing",
+    "name": "Corridor Geofence: Buffer Width Deviation Alert (100m to 1000m)",
+    "unit": "Text / Choice"
+  },
+  "INT-0627": {
+    "cat": "Events and alerts",
+    "name": "AIS-140 Emergency SOS Panic Button Debounced Burst Transmission",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0628": {
+    "cat": "Cloud and applications",
+    "name": "Dual-Server Simultaneous IP Packet Streaming (Police + Commercial)",
+    "unit": "Text / Choice"
+  },
+  "INT-0629": {
+    "cat": "Sensors and memory",
+    "name": "Store-and-Forward Offline Flash Buffer (60,000 Position Packets)",
+    "unit": "Text / Choice"
+  },
+  "INT-0630": {
+    "cat": "Cloud and applications",
+    "name": "MQTT v5.0 Binary Telemetry Protocol with QoS Level 1 Delivery",
+    "unit": "Text / Choice"
+  },
+  "INT-0631": {
+    "cat": "Cloud and applications",
+    "name": "HTTPS / JSON REST API Secure Telemetry Ingestion Endpoint",
+    "unit": "Text / Choice"
+  },
+  "INT-0632": {
+    "cat": "Sensors and memory",
+    "name": "Dead Reckoning (UDR / ADR) IMU 6-Axis Wheel Speed Tick Sensor Input",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0633": {
+    "cat": "GNSS and antenna",
+    "name": "NavIC L5 / GPS Dual-Frequency Phase-Lock Multipath Suppression",
+    "unit": "Hz / kHz"
+  },
+  "INT-0634": {
+    "cat": "GNSS and antenna",
+    "name": "Assisted-GNSS (A-GNSS) Ephemeris Injection for Sub-2s TTFF",
+    "unit": "Text / Choice"
+  },
+  "INT-0635": {
+    "cat": "Outputs and loads",
+    "name": "Overspeed Audible Warning Buzzer Driver (Sounder > 85 dBA)",
+    "unit": "Text / Spec (DO)"
+  },
+  "INT-0636": {
+    "cat": "Wired interfaces",
+    "name": "Driver Fatigue & Drowsiness AI Dashcam Serial Alert Handshake",
+    "unit": "Text / Spec (RS232)"
+  },
+  "INT-0637": {
+    "cat": "Wireless and SIM",
+    "name": "Tire Pressure Monitoring System (TPMS) BLE 5.2 Sensor Hub",
+    "unit": "Text / Spec (BLE)"
+  },
+  "INT-0638": {
+    "cat": "Wireless and SIM",
+    "name": "Wireless Cargo Door & Reefer Temperature BLE Beacon Hub",
+    "unit": "°C"
+  },
+  "INT-0639": {
+    "cat": "Wireless and SIM",
+    "name": "Driver Keyless Smartphone BLE Proximity Immobilizer Unlock",
+    "unit": "Text / Spec (BLE)"
+  },
+  "INT-0640": {
+    "cat": "Wireless and SIM",
+    "name": "Local Wi-Fi 802.11b/g/n Service Access Point for Field Diagnostic",
+    "unit": "Text / Spec (WiFi)"
+  },
+  "INT-0641": {
+    "cat": "Sensors and memory",
+    "name": "Hardware Security Module (HSM) / Secure Element (ATECC608)",
+    "unit": "Text / Choice"
+  },
+  "INT-0642": {
+    "cat": "Firmware and service",
+    "name": "ECDSA P-256 Asymmetric Hardware Signature Verification for FOTA",
+    "unit": "Text / Choice"
+  },
+  "INT-0643": {
+    "cat": "Firmware and service",
+    "name": "AES-128 / AES-256 GCM Hardware Cryptographic Decryption Engine",
+    "unit": "Text / Choice"
+  },
+  "INT-0644": {
+    "cat": "Sensors and memory",
+    "name": "Dual-Bank Flash Memory Partitioning for Zero-Downtime FOTA",
+    "unit": "Text / Choice"
+  },
+  "INT-0645": {
+    "cat": "Firmware and service",
+    "name": "Cryptographic Automatic Rollback to Golden Partition on Boot Fault",
+    "unit": "Text / Choice"
+  },
+  "INT-0646": {
+    "cat": "Cloud and applications",
+    "name": "Mutual TLS (mTLS) X.509 Client Certificate Cloud Authentication",
+    "unit": "Text / Choice"
+  },
+  "INT-0647": {
+    "cat": "Firmware and service",
+    "name": "Hardware JTAG / SWD Debug Port Permanent Fuse Lock Protection",
+    "unit": "Text / Choice"
+  },
+  "INT-0648": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "Encrypted CAN Bus Message Authentication (SecOC ISO 21434)",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0649": {
+    "cat": "Events and alerts",
+    "name": "Anti-Replay Counter & Timestamp Synchronization for Remote Cut",
+    "unit": "Text / Choice"
+  },
+  "INT-0650": {
+    "cat": "Firmware and service",
+    "name": "Secure Bootloader Stage 1 Immutable ROM Hardware Root of Trust",
+    "unit": "Text / Choice"
+  },
+  "INT-0651": {
+    "cat": "Firmware and service",
+    "name": "Over-the-Air Cellular Baseband Modem Firmware Delta Patching",
+    "unit": "Text / Choice"
+  },
+  "INT-0652": {
+    "cat": "Wireless and SIM",
+    "name": "Industrial Soldered MFF2 eSIM Profile Remote Provisioning (RSP)",
+    "unit": "Text / Choice"
+  },
+  "INT-0653": {
+    "cat": "Supply and manufacturing",
+    "name": "End-of-Line (EOL) Automated Production Test Bed Cryptographic Key",
+    "unit": "Text / Choice"
+  },
+  "INT-0654": {
+    "cat": "Firmware and service",
+    "name": "Factory Zeroization Command for Secure Fleet Asset Decommissioning",
+    "unit": "Text / Choice"
+  },
+  "INT-0655": {
+    "cat": "Sensors and memory",
+    "name": "Firmware Debug Trace Logger Ring Buffer in Battery-Backed SRAM",
+    "unit": "Text / Choice"
+  },
+  "INT-0656": {
+    "cat": "System behavior",
+    "name": "Battery Deep Sleep Wakeup Source Configuration Matrix",
+    "unit": "Text / Spec (Power)"
+  },
+  "INT-0657": {
+    "cat": "Cloud and applications",
+    "name": "Periodic Heartbeat Transmission Interval in Deep Sleep (60 min)",
+    "unit": "ms / s"
+  },
+  "INT-0658": {
+    "cat": "Cloud and applications",
+    "name": "Accelerated Position Reporting Interval under Ignition ON (10s)",
+    "unit": "ms / s"
+  },
+  "INT-0659": {
+    "cat": "Events and alerts",
+    "name": "Adaptive Cornering-Based Angle Change Telemetry Trigger (15°)",
+    "unit": "Text / Choice"
+  },
+  "INT-0660": {
+    "cat": "Vehicle networks and diagnostics",
+    "name": "CAN Bus Baud Rate Auto-Detection & Self-Synchronization Logic",
+    "unit": "kbps / Mbps"
+  },
+  "INT-0661": {
+    "cat": "Digital inputs",
+    "name": "Vehicle Ignition Debounce Filter Window (150ms Low-Pass Filter)",
+    "unit": "Text / Spec (DI)"
+  },
+  "INT-0662": {
+    "cat": "Pulse and frequency",
+    "name": "Pulse Frequency Counter Accumulator Window for Speed Ticks",
+    "unit": "Hz / kHz"
+  },
+  "INT-0663": {
+    "cat": "Analog inputs",
+    "name": "Analog Channel Oversampling & Moving Average ADC Filtering (64x)",
+    "unit": "Text / Spec (AI)"
+  },
+  "INT-0664": {
+    "cat": "Smart power distribution and drivers",
+    "name": "Low-Power High-Side Smart Switch Sleep Quiescent Current (<5µA)",
+    "unit": "mA / A"
+  },
+  "INT-0665": {
+    "cat": "Vehicle electrical architecture",
+    "name": "Automotive Ground Offset Voltage Immunity (Up to +/- 2.0V GND)",
+    "unit": "V"
+  },
+  "INT-0666": {
+    "cat": "DVP planning",
+    "name": "ISO 16750-2 Electrical Load Dump Test A (87V, 400ms unsuppressed)",
+    "unit": "Text / Spec (Test)"
+  },
+  "INT-0667": {
+    "cat": "DVP planning",
+    "name": "ISO 16750-2 Electrical Load Dump Test B (40V clamped surge)",
+    "unit": "Text / Spec (Test)"
+  },
+  "INT-0668": {
+    "cat": "DVP planning",
+    "name": "ISO 16750-2 Cold Crank Simulation (Level II: 3.2V for 15ms)",
+    "unit": "Text / Spec (Test)"
+  },
+  "INT-0669": {
+    "cat": "DVP planning",
+    "name": "ISO 16750-2 Reverse Battery Polarity Withstand (-28V for 60s)",
+    "unit": "Text / Spec (Test)"
+  },
+  "INT-0670": {
+    "cat": "DVP planning",
+    "name": "ISO 16750-2 Jump Start Overvoltage Test (+36V for 60 minutes)",
+    "unit": "V"
+  },
+  "INT-0671": {
+    "cat": "DVP planning",
+    "name": "ISO 7637-2 Fast Transient Pulse 1 (-100V Inductive Disconnect)",
+    "unit": "Text / Spec (Test)"
+  },
+  "INT-0672": {
+    "cat": "DVP planning",
+    "name": "ISO 7637-2 Transient Pulse 2a (+37V) & 2b (+10V DC Motor Switched)",
+    "unit": "Text / Spec (Test)"
+  },
+  "INT-0673": {
+    "cat": "DVP planning",
+    "name": "ISO 7637-2 Fast Transient Pulse 3a (-150V) & 3b (+100V Switching)",
+    "unit": "Text / Spec (Test)"
+  },
+  "INT-0674": {
+    "cat": "DVP planning",
+    "name": "ISO 10605 Electrostatic Discharge (ESD): +/- 8 kV Contact Discharge",
+    "unit": "Text / Spec (Test)"
+  },
+  "INT-0675": {
+    "cat": "DVP planning",
+    "name": "ISO 10605 Electrostatic Discharge (ESD): +/- 15 kV Air Discharge",
+    "unit": "Text / Spec (Test)"
+  },
+  "INT-0676": {
+    "cat": "DVP planning",
+    "name": "ISO 11452-2 Radiated RF Immunity (100 V/m from 200 MHz to 2 GHz)",
+    "unit": "Text / Spec (Test)"
+  },
+  "INT-0677": {
+    "cat": "DVP planning",
+    "name": "ISO 11452-4 Bulk Current Injection (BCI) Immunity (100 mA RF)",
+    "unit": "mA / A"
+  },
+  "INT-0678": {
+    "cat": "DVP planning",
+    "name": "CISPR 25 Radiated RF Emissions Class 5 (Strict Receiver Limits)",
+    "unit": "Text / Spec (Test)"
+  },
+  "INT-0679": {
+    "cat": "DVP planning",
+    "name": "CISPR 25 Conducted RF Emissions Class 5 on DC Power Leads",
+    "unit": "Text / Spec (Test)"
+  },
+  "INT-0680": {
+    "cat": "DVP planning",
+    "name": "ISO 16750-4 High Temperature Operating Endurance (+85°C for 500h)",
+    "unit": "°C"
+  },
+  "INT-0681": {
+    "cat": "DVP planning",
+    "name": "ISO 16750-4 Low Temperature Cold Storage (-40°C for 24h soak)",
+    "unit": "°C"
+  },
+  "INT-0682": {
+    "cat": "DVP planning",
+    "name": "ISO 16750-4 Thermal Shock Cycling (Chassis duty · limits to confirm, 30s transition)",
+    "unit": "Text / Spec (Test)"
+  },
+  "INT-0683": {
+    "cat": "DVP planning",
+    "name": "ISO 16750-4 Damp Heat Cyclic Testing (+55°C at 95% RH for 21 days)",
+    "unit": "Text / Spec (Test)"
+  },
+  "INT-0684": {
+    "cat": "DVP planning",
+    "name": "ISO 16750-3 Random Vibration Test (Commercial Vehicle Profile 5.8g RMS)",
+    "unit": "Text / Spec (Test)"
+  },
+  "INT-0685": {
+    "cat": "DVP planning",
+    "name": "ISO 16750-3 Mechanical Shock Withstand (50G half-sine 6ms 18 shocks)",
+    "unit": "Text / Spec (Test)"
+  },
+  "INT-0688": {
+    "cat": "DVP planning",
+    "name": "ASTM B117 Neutral Salt Spray Corrosion Resistance (96 hours)",
+    "unit": "Text / Spec (Test)"
+  },
+  "INT-0689": {
+    "cat": "DVP planning",
+    "name": "Chemical Resistance to Automotive Fluids (Diesel, Oil, Battery Acid)",
+    "unit": "Text / Spec (Test)"
+  },
+  "INT-0690": {
+    "cat": "Mechanical design",
+    "name": "Flame Retardancy & Glow-Wire Rating UL 94 V-0 for Enclosure Resin",
+    "unit": "Text / Choice"
+  },
+  "INT-0691": {
+    "cat": "Connector preferences",
+    "name": "Automotive Connector Terminal Retention Force (> 60N pull-out)",
+    "unit": "Text / Choice"
+  },
+  "INT-0692": {
+    "cat": "Connector preferences",
+    "name": "Connector Sealing Waterproof Integrity under 50 kPa Vacuum Leak",
+    "unit": "Text / Choice"
+  },
+  "INT-0693": {
+    "cat": "Connector preferences",
+    "name": "Wiring Harness Splicing & Ultrasonic Welding Pull-Strength Test",
+    "unit": "Text / Choice"
+  },
+  "INT-0694": {
+    "cat": "Battery and backup",
+    "name": "Internal LiFePO4 Battery UN 38.3 Transport Safety Certification",
+    "unit": "Text / Spec (Test)"
+  },
+  "INT-0695": {
+    "cat": "Battery and backup",
+    "name": "Internal Battery IEC 62133-2 Secondary Lithium Cell Safety Standard",
+    "unit": "Text / Spec (Test)"
+  },
+  "INT-0696": {
+    "cat": "Supply and manufacturing",
+    "name": "Automotive Production Part Approval Process (PPAP Level 3 Dossier)",
+    "unit": "Text / Choice"
+  },
+  "INT-0697": {
+    "cat": "Customer and project",
+    "name": "Failure Mode and Effects Analysis (DFMEA & PFMEA ASIL Matrix)",
+    "unit": "Text / Choice"
+  },
+  "INT-0698": {
+    "cat": "DVP planning",
+    "name": "Design Verification Plan and Report (DVP&R Sign-Off Gate)",
+    "unit": "Text / Spec (Test)"
+  },
+  "INT-0699": {
+    "cat": "Customer and project",
+    "name": "Automotive Safety Integrity Level (ISO 26262 ASIL-B Traceability)",
+    "unit": "Text / Choice"
+  },
+  "INT-0700": {
+    "cat": "Customer and project",
+    "name": "Cybersecurity Management System (ISO/SAE 21434 Audit Compliance)",
+    "unit": "Text / Choice"
+  },
+  "INT-0701": {
+    "cat": "Agricultural implement and PTO controls",
+    "name": "What is the ISOBUS (ISO 11783) tractor-implement communication requirement?",
+    "unit": "Text / Spec (CAN)"
+  },
+  "INT-0702": {
+    "cat": "Sensors and memory",
+    "name": "What is the minimum offline blackbox packet buffer capacity (no cellular)?",
+    "unit": "MB / records"
+  }
+}

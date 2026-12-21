@@ -1,3 +1,4 @@
+import { ParameterLabel } from "./EnquiryRequirements";
 import { useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -46,6 +47,12 @@ export function EnquiryDialog({ open, onOpenChange, customers, contacts, employe
     const summary = form.elements.namedItem("requirementSummary");
     const application = form.elements.namedItem("application");
     const guidedSummary = fields.requirementSummary.trim();
+    const parsed = readEnquiryGuidedParameters(guidedSummary);
+    if (fields.selectedParameters.some(({ id, value }, i) =>
+      parsed[i]?.id !== id || parsed[i]?.value !== value
+    )) {
+      return "The enquiry summary is too long or contains unsupported rows. Shorten the selection before applying it.";
+    }
     if (summary instanceof HTMLTextAreaElement && guidedSummary && summary.value.trim() !== guidedSummary) {
       const previous = appliedEnquiryDraft.current;
       const current = summary.value;
@@ -265,7 +272,7 @@ export function OpportunityDialog({ open, onOpenChange, customers, contacts, enq
   <th scope="row" className="py-1 pr-3 font-medium">
     <label className="flex items-center gap-2">
       <input type="checkbox" name={"include-" + id} defaultChecked aria-label={"Include " + id} />
-      {id}
+      <ParameterLabel id={id} />
     </label>
   </th>
   <td className="py-1">

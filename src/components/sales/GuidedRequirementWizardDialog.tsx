@@ -56,7 +56,13 @@ export function GuidedRequirementWizardDialog({
       if (noChanges) {
         setLastStatus("No parameters transferred. Select a requirement and send the draft again.");
       } else {
-        const message = onApplyDraft(mapped);
+        const oversized = Object.entries(rawConfig.masterRequirements ?? {}).find(
+          ([id, value]) =>
+            /^INT-\d{4}$/.test(id) && typeof value === "string" && value.trim().length > 2000,
+        );
+        const message = oversized
+          ? oversized[0] + " exceeds 2,000 characters. Shorten the value before sending."
+          : onApplyDraft(mapped);
         if (message) {
           setLastStatus(message);
           iframeRef.current?.contentWindow?.postMessage(

@@ -263,6 +263,18 @@ it("saves the guided New Enquiry as an enquiry only", async () => {
     data: {
       bridgeId: new URL(frame.src).searchParams.get("bridge"),
       type: "SSM_GUIDED_REQUIREMENT_DRAFT",
+      wizardConfiguration: { masterRequirements: { "INT-0047": "x".repeat(2001) } },
+    },
+  }));
+  expect(screen.getByText(/INT-0047 exceeds 2,000/)).toBeTruthy();
+  expect(original.value).toBe("Customer needs a pilot batch.");
+  expect(screen.getByTitle("Auto-Guided Requirement Wizard")).toBe(frame);
+  fireEvent(window, new MessageEvent("message", {
+    origin: window.location.origin,
+    source: frame.contentWindow,
+    data: {
+      bridgeId: new URL(frame.src).searchParams.get("bridge"),
+      type: "SSM_GUIDED_REQUIREMENT_DRAFT",
       wizardConfiguration: {
         masterRequirements: Object.fromEntries(
           Array.from({ length: 100 }, (_, index) => ["INT-" + String(index + 1).padStart(4, "0"), "Detailed customer requirement for review"]),
