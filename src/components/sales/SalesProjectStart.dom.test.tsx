@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { SalesProjectStart } from "./SalesProjectStart";
@@ -21,9 +21,9 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-function renderStart() {
+function renderStart(client = new QueryClient()) {
   return render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <SalesProjectStart
         actorId="sales-user"
         baseline={{ id: "baseline-one", baseline_number: "BASELINE-01" }}
@@ -33,11 +33,12 @@ function renderStart() {
   );
 }
 
-it("requires a department, notes and confirmation and retries with the same request key", async () => {
+it("replays the same kickoff request when eligibility changes after a lost response", async () => {
   read.mockResolvedValue(true);
   start.mockRejectedValueOnce(new Error("Retry this decision.")).mockResolvedValue("project-one");
   const user = userEvent.setup();
-  renderStart();
+  const client = new QueryClient();
+  renderStart(client);
 
   await user.selectOptions(await screen.findByLabelText("Start path"), "DIRECT_PILOT");
   const button = await screen.findByRole<HTMLButtonElement>("button", { name: "Start project" });
@@ -49,7 +50,14 @@ it("requires a department, notes and confirmation and retries with the same requ
   );
   await user.click(screen.getByRole("checkbox"));
   await user.click(button);
-  await user.click(await screen.findByRole("button", { name: "Retry start" }));
+  await screen.findByRole("alert");
+  await act(async () => {
+    client.setQueryData(["sales-project-start", "sales-user", "baseline-one"], false);
+    client.setQueryData(["sales-direct-pilot", "sales-user", "baseline-one"], false);
+  });
+  const retry = screen.getByRole<HTMLButtonElement>("button", { name: "Retry start" });
+  expect(retry.disabled).toBe(false);
+  await user.click(retry);
 
   const first = start.mock.calls[0]?.[0];
   expect(first.data).toMatchObject({
