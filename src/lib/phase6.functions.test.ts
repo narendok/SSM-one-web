@@ -15,7 +15,7 @@ vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth:
 const { insert } = vi.hoisted(() => ({ insert: vi.fn() }));
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from: () => ({ insert }) } }));
 
-import { savePhase6Record, updateIncomingInspection } from "./phase6.functions";
+import { reviewPhase6Record, savePhase6Record, updateIncomingInspection } from "./phase6.functions";
 
 it.each(["ACCEPTED", "HOLD", null])("confirms the requested inspection disposition (%s)", async (actual) => {
   const id = "00000000-0000-4000-8000-000000000050";
@@ -63,4 +63,24 @@ it.each([true, false])("derives milestone currency and checks the selected PO ve
     expect(insert).not.toHaveBeenCalled();
   }
   expect(eq).toHaveBeenCalledWith("id", "order-a");
+});
+
+it.each(["PAID", "APPROVED"])("checks the recorded status after marking a milestone paid (%s)", async (storedStatus) => {
+  const maybeSingle = vi.fn()
+    .mockResolvedValueOnce({ data: { status: "APPROVED" }, error: null })
+    .mockResolvedValueOnce({ data: { status: storedStatus }, error: null });
+  const rpc = vi.fn(async () => ({ data: true, error: null }));
+  const eq = vi.fn((_column: string, _value: string) => ({ maybeSingle }));
+  const handler = reviewPhase6Record as unknown as (input: unknown) => Promise<unknown>;
+  const result = handler({
+    data: { recordType: "payment_milestone", recordId: "milestone-one", decision: "PAID" },
+    context: { userId: "finance-a", supabase: { rpc, from: () => ({ select: () => ({ eq }) }) } },
+  });
+
+  if (storedStatus === "PAID") await expect(result).resolves.toBeUndefined();
+  else await expect(result).rejects.toThrow("The milestone decision could not be confirmed.");
+  expect(eq.mock.calls).toEqual([["id", "milestone-one"], ["id", "milestone-one"]]);
+  expect(rpc).toHaveBeenCalledWith("review_phase6_record", expect.objectContaining({
+    _record_id: "milestone-one", _decision: "PAID",
+  }));
 });
