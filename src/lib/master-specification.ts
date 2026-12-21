@@ -1,3 +1,4 @@
+import { revisionParameter } from "./revision-parameter";
 import { z } from "zod";
 
 export const MASTER_SPECIFICATION_UNKNOWN = "Unknown";
@@ -10,7 +11,7 @@ export const engineeringWorkstreamSchema = z.enum(["HARDWARE", "FIRMWARE", "MECH
 export const masterSpecificationDraftSchema = z.object({
   proposedName: boundedText(240), customerOrInternalOwner: boundedText(240), industryApplication: boundedText(240), productFamily: boundedText(240), developmentScope: boundedText(2000),
   workstreams: z.array(engineeringWorkstreamSchema).min(1).max(5).transform((items) => [...new Set(items)]), requirementSummary: boundedText(8000),
-  guidedParameters: z.array(z.object({ id: z.string().regex(/^INT-\d{4}$/), value: boundedText(2000) })).max(1000).optional(),
+  guidedParameters: z.array(revisionParameter.extend({ id: z.string().regex(/^INT-\d{4}$/), value: boundedText(2000) })).max(1000).optional(),
   powerAndUnits: boundedText(1000), interfaces: boundedText(1000), connectivityAndGnss: boundedText(1000), environmentAndIp: boundedText(1000), volumes: boundedText(1000), schedule: boundedText(1000), requestedStandards: boundedText(2000), exclusions: boundedText(2000),
 });
 

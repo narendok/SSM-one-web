@@ -7,7 +7,7 @@ ALTER TABLE public.master_specifications
   ADD COLUMN status text NOT NULL DEFAULT 'draft';
 ALTER TABLE public.external_contacts ADD COLUMN full_name text NOT NULL DEFAULT 'Synthetic Client', ADD COLUMN email text NOT NULL DEFAULT 'synthetic@example.test';
 UPDATE public.master_specification_versions
-SET specification_data = '{"requirementSummary":"12 V supply","guidedParameters":[{"id":"INT-0001","value":"12 V","private":"hidden"}],"internalNote":"hidden"}'
+SET specification_data = '{"requirementSummary":"12 V supply","guidedParameters":[{"id":"INT-0001","value":"12 V","private":"hidden"},{"id":"INT-0047","value":"24","question":"Voltage?","unit":"V","private":"hidden"}],"internalNote":"hidden"}'
 WHERE version_number = 1;
 
 \ir ../20261019_sales_client_baseline_review.sql
@@ -59,7 +59,7 @@ DECLARE
 BEGIN
   SELECT * INTO STRICT v_review FROM public.read_sales_client_baseline_reviews();
   IF v_review.specification_reference <> 'MASTER-TEST · revision 1'
-    OR v_review.review_scope->'guidedParameters' <> '[{"id":"INT-0001","value":"12 V"}]'::jsonb
+    OR v_review.review_scope->'guidedParameters' <> '[{"id":"INT-0001","value":"12 V"},{"id":"INT-0047","value":"24","question":"Voltage?","unit":"V"}]'::jsonb
     OR v_review.review_scope ? 'internalNote' THEN
     RAISE EXCEPTION 'Incorrect frozen scope or private notes exposed';
   END IF;

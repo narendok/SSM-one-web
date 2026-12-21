@@ -1,3 +1,4 @@
+import { snapshotParameters } from "./snapshot-parameters";
 import { describe, expect, it } from "vitest";
 import { MASTER_SPECIFICATION_TBC, MASTER_SPECIFICATION_UNKNOWN, draftFromSpecificationData, masterSpecificationDraftSchema, masterSpecificationTitle, type MasterSpecificationDraft } from "./master-specification";
 import type { MasterSpecificationSummary } from "./sales";
@@ -25,4 +26,15 @@ it("round-trips guided rows with the revision while allowing older payloads", ()
   expect(draftFromSpecificationData(draft)?.guidedParameters).toBeUndefined();
   expect(draftFromSpecificationData({ ...draft, guidedParameters })?.guidedParameters).toEqual(guidedParameters);
   expect(draftFromSpecificationData({ ...draft, guidedParameters: [{ id: "invalid", value: "x" }] })).toBeNull();
+});
+
+it("captures the server catalogue wording on new revisions without rewriting the source", () => {
+  const original = { id: "INT-0047", value: "24", unit: "stale", question: "Older question" };
+  const next = snapshotParameters({ ...draft, guidedParameters: [original, {id:"INT-9999", value:"Other"}] });
+  expect(draftFromSpecificationData(next)?.guidedParameters).toEqual([
+    { id: "INT-0047", value: "24", question: "What is the nominal voltage?", unit: "V" },
+    { id: "INT-9999", value: "Other" },
+  ]);
+  expect(original.question).toBe("Older question");
+  expect(() => snapshotParameters({ ...draft, guidedParameters: [original,original] })).toThrow("repeated");
 });

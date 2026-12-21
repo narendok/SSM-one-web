@@ -1,3 +1,4 @@
+import { RevisionParameterLabel } from "@/components/sales/RevisionParameterLabel";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Card } from "@/components/ui/card";
@@ -62,7 +63,7 @@ export function ProjectApprovedBaseline({
               </caption>
               <thead className="sticky top-0 bg-muted">
                 <tr>
-                  <th scope="col" className="w-28 p-2">
+                  <th scope="col" className="w-2/5 p-2">
                     Parameter
                   </th>
                   <th scope="col" className="p-2">
@@ -71,12 +72,12 @@ export function ProjectApprovedBaseline({
                 </tr>
               </thead>
               <tbody>
-                {source.signed_parameters.map(({ id, value }, index) => (
-                  <tr key={`${id}:${index}`} className="border-t">
+                {source.signed_parameters.map((row, index) => (
+                  <tr key={`${row.id}:${index}`} className="border-t">
                     <th scope="row" className="p-2 text-left align-top font-medium">
-                      {id}
+                      <RevisionParameterLabel row={row} />
                     </th>
-                    <td className="whitespace-pre-wrap break-words p-2">{value}</td>
+                    <td className="whitespace-pre-wrap break-words p-2">{row.value}</td>
                   </tr>
                 ))}
               </tbody>

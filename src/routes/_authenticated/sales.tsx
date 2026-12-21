@@ -1,3 +1,4 @@
+import { RevisionParameterLabel } from "@/components/sales/RevisionParameterLabel";
 import { SalesEnquiryWithSettings } from "@/components/sales/SalesEnquiryWithSettings";
 import { OpportunityDetail } from "@/components/sales/OpportunityDetail";
 import { useEffect, useMemo, useState } from "react";
@@ -417,10 +418,10 @@ export function ProposalDetail({
                     <details className="border p-3">
                       <summary className="cursor-pointer font-medium">Guided parameters for this revision</summary>
                       <dl className="mt-2 divide-y text-sm">
-                        {draft.guidedParameters.map(({ id, value }, index) => (
-                          <div key={`${id}-${index}`} className="grid grid-cols-[auto_1fr] gap-3 py-2">
-                            <dt className="font-medium">{id}</dt>
-                            <dd className="whitespace-pre-wrap break-words">{value}</dd>
+                        {draft.guidedParameters.map((row, index) => (
+                          <div key={`${row.id}-${index}`} className="grid grid-cols-2 gap-3 py-2">
+                            <dt className="font-medium"><RevisionParameterLabel row={row} /></dt>
+                            <dd className="whitespace-pre-wrap break-words">{row.value}</dd>
                           </div>
                         ))}
                       </dl>

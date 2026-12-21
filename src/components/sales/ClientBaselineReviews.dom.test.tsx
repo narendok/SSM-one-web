@@ -26,7 +26,7 @@ it("displays the issued scope and signs the rendered review and revision togethe
       id: "review-one",
       specification_version_id: "specification-revision-one",
       specification_reference: "MASTER-001 · revision 1",
-      review_scope: { guidedParameters: [{ id: "INT-0001", value: "12 V" }] },
+      review_scope: { guidedParameters: [{ id: "INT-0047", value: "12 V", question: "Voltage at sign-off?", unit: "V" }] },
       signed_at: null,
     },
   ]);
@@ -41,8 +41,10 @@ it("displays the issued scope and signs the rendered review and revision togethe
     name: "Sign this revision",
   });
   expect(signButton.disabled).toBe(true);
+  expect(screen.getByText("Voltage at sign-off?")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "DVP preview" }));
   expect(screen.getByRole("cell", { name: "12 V" })).toBeTruthy();
+  expect(screen.getByText("Unit · V")).toBeTruthy();
   await user.click(screen.getByRole("checkbox"));
   await user.click(signButton);
   expect(sign).toHaveBeenCalledWith({

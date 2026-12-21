@@ -24,8 +24,8 @@ it("shows the signed parameter values under the pinned PRS revision", async () =
     started_at: "2026-10-24T00:00:00Z",
     start_decision: "RESEARCH_POC",
     workstreams: ["HARDWARE"],
-    parameter_count: 1,
-    signed_parameters: [{ id: "INT-0001", value: "12 V" }],
+    parameter_count: 2,
+    signed_parameters: [{ id: "INT-0001", value: "12 V" }, { id: "INT-0047", question: "Pinned question", unit: "mV", value: "24000" }],
   });
   const user = userEvent.setup();
   render(
@@ -38,4 +38,7 @@ it("shows the signed parameter values under the pinned PRS revision", async () =
   await user.click(screen.getByText("Signed PRS parameters"));
   expect(screen.getByRole("rowheader", { name: "INT-0001" })).toBeTruthy();
   expect(screen.getByRole("cell", { name: "12 V" })).toBeTruthy();
+  expect(screen.getByText("Pinned question")).toBeTruthy();
+  expect(screen.getByText("Unit · mV")).toBeTruthy();
+  expect(screen.queryByText("What is the nominal voltage?")).toBeNull();
 });

@@ -1,3 +1,4 @@
+import { revisionParameter } from "./revision-parameter";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -15,7 +16,7 @@ const reviewScope = z.object({
   environmentAndIp: fields,
   requestedStandards: fields,
   exclusions: fields,
-  guidedParameters: z.array(z.object({ id: z.string(), value: z.string() })),
+  guidedParameters: z.array(revisionParameter),
 });
 const clientReviews = z.array(
   z.object({

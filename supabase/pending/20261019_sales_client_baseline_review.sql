@@ -98,7 +98,13 @@ BEGIN
       'requestedStandards', v_source.specification_data->>'requestedStandards',
       'exclusions', v_source.specification_data->>'exclusions',
       'guidedParameters', (
-        SELECT COALESCE(jsonb_agg(jsonb_build_object('id', row.value->>'id', 'value', row.value->>'value') ORDER BY row.ordinality), '[]'::jsonb)
+        SELECT COALESCE(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+          'id', row.value->>'id', 'value', row.value->>'value',
+          'question', CASE WHEN jsonb_typeof(row.value->'question') = 'string'
+            AND length(row.value->>'question') BETWEEN 1 AND 500 THEN row.value->>'question' END,
+          'unit', CASE WHEN jsonb_typeof(row.value->'unit') = 'string'
+            AND length(row.value->>'unit') BETWEEN 1 AND 100 THEN row.value->>'unit' END
+        )) ORDER BY row.ordinality), '[]'::jsonb)
         FROM jsonb_array_elements(
           CASE WHEN jsonb_typeof(v_source.specification_data->'guidedParameters') = 'array'
             THEN v_source.specification_data->'guidedParameters' ELSE '[]'::jsonb END

@@ -1,3 +1,4 @@
+import { ParameterLabel } from "./EnquiryRequirements";
 import { GuidedRequirementWizardDialog } from "./GuidedRequirementWizardDialog";
 import {
   readSalesHandoverEnquiry,
@@ -265,11 +266,11 @@ function SpecificationEditor({
           </p>
           <dl className="mt-2 divide-y">
             {parameters.map(({ id, value }, index) => (
-              <div key={`${id}-${index}`} className="grid grid-cols-[auto_1fr] gap-3 py-2">
+              <div key={`${id}-${index}`} className="grid grid-cols-2 gap-3 py-2">
                 <dt className="font-medium">
                   <label className="flex items-center gap-2">
                     <input type="checkbox" name={"guided-include-" + index} defaultChecked aria-label={"Include " + id} />
-                    {id}
+                    <ParameterLabel id={id} />
                   </label>
                 </dt>
                 <dd>

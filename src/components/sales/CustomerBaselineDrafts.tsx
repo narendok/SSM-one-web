@@ -1,3 +1,4 @@
+import { RevisionParameterLabel } from "@/components/sales/RevisionParameterLabel";
 import { Button } from "@/components/ui/button";
 import type { MasterSpecificationDraft } from "@/lib/master-specification";
 import { useState } from "react";
@@ -99,7 +100,7 @@ export function CustomerBaselineDrafts({
             <caption className="sr-only">Selected parameters from {reference}</caption>
             <thead className="sticky top-0 bg-muted">
               <tr>
-                <th scope="col" className="w-28 p-2">
+                <th scope="col" className="w-2/5 p-2">
                   Parameter
                 </th>
                 <th scope="col" className="p-2">
@@ -113,12 +114,12 @@ export function CustomerBaselineDrafts({
               </tr>
             </thead>
             <tbody>
-              {rows.map(({ id, value }, index) => (
-                <tr key={`${id}:${index}`} className="border-t">
+              {rows.map((row, index) => (
+                <tr key={`${row.id}:${index}`} className="border-t">
                   <th scope="row" className="p-2 font-medium">
-                    {id}
+                    <RevisionParameterLabel row={row} />
                   </th>
-                  <td className="whitespace-pre-wrap break-words p-2">{value}</td>
+                  <td className="whitespace-pre-wrap break-words p-2">{row.value}</td>
                   {draft === "DVP" && <td className="p-2 text-muted-foreground">To be planned</td>}
                 </tr>
               ))}
