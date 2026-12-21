@@ -80,12 +80,14 @@ function RecruitmentWorkspace({ actorId }: { actorId: string }) {
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Move from hiring need to a published opening without leaving the shared operations workspace.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button disabled={!departments.isSuccess} onClick={() => setRequisitionOpen(true)}><Plus className="h-4 w-4" /> New job opening</Button>
+          <Button disabled={!departments.isSuccess || !jobProfiles.isSuccess} onClick={() => setRequisitionOpen(true)}><Plus className="h-4 w-4" /> New job opening</Button>
           <Button variant="outline" disabled={!snapshot.isSuccess || !departments.isSuccess} onClick={() => setPostingOpen(true)}><Plus className="h-4 w-4" /> Career opening</Button>
         </div>
       </div>
 
       {departments.isError && <p role="alert" className="text-sm text-muted-foreground">Departments could not be loaded. <Button variant="link" onClick={() => void departments.refetch()}>Retry</Button></p>}
+      {jobProfiles.isPending && <p role="status" className="text-sm text-muted-foreground">Loading job profiles…</p>}
+      {jobProfiles.isError && <p role="alert" className="text-sm text-muted-foreground">Job profiles could not be loaded. <Button variant="link" disabled={jobProfiles.isFetching} onClick={() => void jobProfiles.refetch()}>Retry job profiles</Button></p>}
       {snapshot.isPending && <p role="status" className="text-sm text-muted-foreground">Loading recruitment records…</p>}
       {snapshot.isError && <p role="alert" className="text-sm text-muted-foreground">Recruitment records could not be loaded. <Button variant="link" onClick={() => void snapshot.refetch()}>Retry</Button></p>}
       <div className={snapshot.isSuccess ? "grid gap-4 xl:grid-cols-2" : "hidden"}>
