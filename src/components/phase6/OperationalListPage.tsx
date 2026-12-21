@@ -126,7 +126,7 @@ function OperationalRegister({
       }
       if (config.table === "supplier_ncrs") {
         const query = supabase.from("supplier_ncrs")
-          .select("id,ncr_number,vendor_id,grn_id,inspection_id,issue_summary,status,response_due_date,created_at,root_cause,corrective_action,verified_at,verified_by,receipt:goods_receipt_notes!supplier_ncrs_grn_id_fkey(grn_number)")
+          .select("id,ncr_number,vendor_id,grn_id,inspection_id,issue_summary,status,response_due_date,created_at,updated_at,root_cause,corrective_action,verified_at,verified_by,receipt:goods_receipt_notes!supplier_ncrs_grn_id_fkey(grn_number)")
           .order("created_at", { ascending: false });
         const { data, error } = await (receiptId ? query.eq("grn_id", receiptId) : query);
         if (error) throw error;
@@ -276,7 +276,7 @@ function OperationalRegister({
                         </PermissionGate></PermissionGate>}
                     </TableCell>
                   ))}
-                  {isSupplier && <TableCell><SupplierResponse row={record} label={supplierFollowUp(record, now)} /></TableCell>}
+                  {isSupplier && <TableCell><SupplierResponse actorId={actorId} row={record} label={supplierFollowUp(record, now)} /></TableCell>}
                   {config.review && (
                     <TableCell>
                       <PermissionGate permission={writePermission}>

@@ -1,3 +1,4 @@
+import { ResponseEntry } from "./ResponseEntry";
 type Row = Record<string, unknown>;
 const present = (value: unknown) => typeof value === "string" && !!value.trim();
 
@@ -17,7 +18,7 @@ export function supplierFollowUp(row: Row, now: number) {
   return "Awaiting response details";
 }
 
-export function SupplierResponse({ row, label }: { row: Row; label: string }) {
+export function SupplierResponse({ row, label, actorId }: { row: Row; label: string; actorId: string }) {
   return <details className="min-w-48 max-w-72 whitespace-normal">
     <summary className="cursor-pointer text-primary">{label}</summary>
     <dl className="mt-2 space-y-1 break-words">
@@ -28,5 +29,6 @@ export function SupplierResponse({ row, label }: { row: Row; label: string }) {
       <dt className="font-medium">Verification timestamp</dt>
       <dd>{present(row.verified_at) ? String(row.verified_at) : "Not recorded"}</dd>
     </dl>
+    {import.meta.env.VITE_SUPPLIER_RESPONSE_ENABLED === "true" && <ResponseEntry actorId={actorId} row={row} />}
   </details>;
 }
