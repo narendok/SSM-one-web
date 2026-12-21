@@ -12,7 +12,10 @@ vi.mock("@tanstack/react-start", () => ({
 }));
 vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth: {} }));
 
-import { updateIncomingInspection } from "./phase6.functions";
+const { insert } = vi.hoisted(() => ({ insert: vi.fn() }));
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from: () => ({ insert }) } }));
+
+import { savePhase6Record, updateIncomingInspection } from "./phase6.functions";
 
 it.each(["ACCEPTED", "HOLD", null])("confirms the requested inspection disposition (%s)", async (actual) => {
   const id = "00000000-0000-4000-8000-000000000050";
@@ -27,4 +30,37 @@ it.each(["ACCEPTED", "HOLD", null])("confirms the requested inspection dispositi
   if (actual === "ACCEPTED") await expect(result).resolves.toEqual(saved);
   else await expect(result).rejects.toThrow("could not be confirmed");
   expect(eq).toHaveBeenCalledWith("id", id);
+});
+
+it.each([true, false])("derives milestone currency and checks the selected PO vendor (%s)", async (matchesVendor) => {
+  insert.mockReset().mockReturnValue({
+    select: () => ({ single: async () => ({ data: { id: "milestone" }, error: null }) }),
+  });
+  const eq = vi.fn(() => ({
+    maybeSingle: async () => ({ data: { vendor_id: "vendor-a", status: "SENT", currency: "USD" }, error: null }),
+  }));
+  const handler = savePhase6Record as unknown as (input: unknown) => Promise<unknown>;
+  const result = handler({
+    data: {
+      table: "payment_milestones",
+      payload: {
+        po_id: "order-a", vendor_id: matchesVendor ? "vendor-a" : "vendor-b",
+        milestone_type: "Advance", amount: 100, currency: "INR",
+      },
+    },
+    context: {
+      userId: "finance-a",
+      supabase: { rpc: async () => ({ data: true, error: null }), from: () => ({ select: () => ({ eq }) }) },
+    },
+  });
+  if (matchesVendor) {
+    await expect(result).resolves.toEqual({ id: "milestone" });
+    expect(insert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      po_id: "order-a", vendor_id: "vendor-a", currency: "USD", requested_by: "finance-a",
+    }));
+  } else {
+    await expect(result).rejects.toThrow("The vendor must match the purchase order.");
+    expect(insert).not.toHaveBeenCalled();
+  }
+  expect(eq).toHaveBeenCalledWith("id", "order-a");
 });
