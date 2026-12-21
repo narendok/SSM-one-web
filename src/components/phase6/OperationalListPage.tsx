@@ -1,3 +1,4 @@
+import { MilestoneEvidence } from "./MilestoneEvidence";
 import { SupplierResponse, supplierFollowUp } from "./SupplierResponse";
 import { ScarPreview } from "./ScarPreview";
 import { Link } from "@tanstack/react-router";
@@ -279,6 +280,8 @@ function OperationalRegister({
                   {isSupplier && <TableCell><SupplierResponse actorId={actorId} row={record} label={supplierFollowUp(record, now)} /></TableCell>}
                   {config.review && (
                     <TableCell>
+                      {config.table === "payment_milestones" && typeof record.id === "string" &&
+                        <PermissionGate permission="finance.view"><MilestoneEvidence actor={actorId} id={record.id} /></PermissionGate>}
                       <PermissionGate permission={writePermission}>
                         <Button
                           size="sm"
