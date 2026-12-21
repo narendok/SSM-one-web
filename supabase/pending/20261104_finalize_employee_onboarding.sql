@@ -6,7 +6,7 @@ DECLARE
   v_onboarding public.hr_employee_onboardings%ROWTYPE;
 BEGIN
   IF v_actor IS NULL OR NOT COALESCE(public.can_manage_onboarding(v_actor), false)
-    OR p_action IS NULL OR p_action NOT IN ('welcome_kit_ready','complete') THEN
+    OR p_action IS NULL OR p_action NOT IN ('welcome_kit_ready','complete','restore_checklist') THEN
     RAISE EXCEPTION 'Onboarding management permission is required';
   END IF;
   SELECT * INTO v_onboarding FROM public.hr_employee_onboardings WHERE id = p_onboarding FOR UPDATE;
@@ -15,7 +15,26 @@ BEGIN
   IF p_action = 'welcome_kit_ready' AND v_onboarding.welcome_kit_status = 'ready' THEN RETURN 'ready'; END IF;
   IF v_onboarding.status <> 'in_progress' THEN RAISE EXCEPTION 'Only an active onboarding can be updated'; END IF;
 
-  IF p_action = 'welcome_kit_ready' THEN
+  IF p_action = 'restore_checklist' THEN
+    IF v_onboarding.plan_id IS NULL THEN RAISE EXCEPTION 'A saved onboarding plan is required'; END IF;
+    IF EXISTS (
+      SELECT 1 FROM public.hr_employee_onboarding_items
+      WHERE onboarding_id = p_onboarding AND source_item_id IS NOT NULL
+    ) THEN RETURN 'checklist_restored'; END IF;
+
+    INSERT INTO public.hr_employee_onboarding_items
+      (onboarding_id, source_item_id, title, description, owner_kind, owner_user_id, due_date, is_required, sort_order)
+    SELECT p_onboarding, step.id, step.title, step.description, step.owner_kind,
+      CASE step.owner_kind WHEN 'hr' THEN v_onboarding.created_by
+        WHEN 'manager' THEN employee.reporting_manager_user_id END,
+      COALESCE(employee.date_of_joining, (v_onboarding.started_at AT TIME ZONE 'UTC')::date,
+        (v_onboarding.created_at AT TIME ZONE 'UTC')::date) + step.due_offset_days,
+      step.is_required, step.sort_order
+    FROM public.hr_onboarding_items AS step
+    JOIN public.employees AS employee ON employee.id = v_onboarding.employee_id
+    WHERE step.plan_id = v_onboarding.plan_id;
+    IF NOT FOUND THEN RAISE EXCEPTION 'No plan checklist steps are available'; END IF;
+  ELSIF p_action = 'welcome_kit_ready' THEN
     IF v_onboarding.welcome_kit_status <> 'pending' THEN RAISE EXCEPTION 'A pending welcome kit is required'; END IF;
     UPDATE public.hr_employee_onboardings SET welcome_kit_status = 'ready' WHERE id = p_onboarding;
   ELSE
@@ -34,7 +53,7 @@ BEGIN
   INSERT INTO public.activity_log (actor_user_id, module_key, entity_type, entity_id, action, summary, after_data)
   VALUES (v_actor, 'hr', 'employee_onboarding', p_onboarding, p_action, 'Recorded onboarding progress.',
     jsonb_build_object('employee_id', v_onboarding.employee_id));
-  RETURN CASE p_action WHEN 'complete' THEN 'completed' ELSE 'ready' END;
+  RETURN CASE p_action WHEN 'complete' THEN 'completed' WHEN 'restore_checklist' THEN 'checklist_restored' ELSE 'ready' END;
 END;
 $$;
 REVOKE ALL ON FUNCTION public.finalize_employee_onboarding(uuid, text) FROM PUBLIC, anon, authenticated;
