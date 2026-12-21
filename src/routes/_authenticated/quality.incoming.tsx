@@ -1,3 +1,5 @@
+import { useAuth } from "@/hooks/useAuth";
+import { InspectionNcr } from "@/components/phase6/InspectionNcr";
 import { useState } from "react";
 import { z } from "zod";
 import { PermissionGate } from "@/components/PermissionGate";
@@ -19,18 +21,20 @@ export const Route = createFileRoute("/_authenticated/quality/incoming")({
   }),
   component: function IncomingQualityRoute() {
     const { grn, inspection } = Route.useSearch();
-    return <PermissionGate permission="quality.view"><IncomingQualityPage key={`${grn ?? "all"}:${inspection ?? "all"}`} grn={grn} inspection={inspection} /></PermissionGate>;
+    const { user } = useAuth();
+    if (!user) return null;
+    return <PermissionGate permission="quality.view"><IncomingQualityPage actorId={user.id} key={`${user.id}:${grn ?? "all"}:${inspection ?? "all"}`} grn={grn} inspection={inspection} /></PermissionGate>;
   },
   head: () => ({ meta: [{ title: "Incoming quality — SSM One" }, { name: "description", content: "Review received material and release, hold, or reject lots with traceable incoming-quality decisions." }, { property: "og:title", content: "Incoming quality — SSM One" }, { property: "og:description", content: "Control incoming material disposition and inventory availability." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }) });
 
-function IncomingQualityPage({ grn, inspection }: { grn?: string; inspection?: string }) {
+function IncomingQualityPage({ actorId, grn, inspection }: { actorId: string; grn?: string; inspection?: string }) {
   const [findings, setFindings] = useState<Record<string, string>>({});
   const qc = useQueryClient();
   const { data: inspections = [], isPending, isError, refetch } = useQuery({
-    queryKey: ["incoming_inspections", grn ?? "all", inspection ?? null],
+    queryKey: ["incoming_inspections", actorId, grn ?? "all", inspection ?? null],
     queryFn: async () => {
       let query = supabase.from("incoming_inspections")
-        .select("id,status,findings,disposition_at,grn:goods_receipt_notes(id,grn_number),grn_item:goods_receipt_items(lot_number,quantity_received,location:locations(label),component:components(part_number))")
+        .select("id,grn_id,vendor_id,status,findings,disposition_at,grn:goods_receipt_notes(id,grn_number),grn_item:goods_receipt_items(lot_number,quantity_received,location:locations(label),component:components(part_number))")
         .order("created_at", { ascending: false });
       if (grn) query = query.eq("grn_id", grn);
       if (inspection) query = query.eq("id", inspection);
@@ -96,6 +100,7 @@ function IncomingQualityPage({ grn, inspection }: { grn?: string; inspection?: s
                   <TableCell>
                     {item.grn ? <PermissionGate permission="procurement.view" fallback={item.grn.grn_number}>
                       <Link className="text-primary hover:underline" to="/procurement/inward" search={{ grn: item.grn.id, order: undefined }}>{item.grn.grn_number}</Link>
+                      {item.status === "REJECTED" && <InspectionNcr actorId={actorId} item={item} />}
                       <Link className="block text-xs text-primary hover:underline" to="/procurement/supplier-quality" search={{ grn: item.grn.id }}>Supplier NCRs</Link>
                     </PermissionGate> : "—"}
                   </TableCell>
