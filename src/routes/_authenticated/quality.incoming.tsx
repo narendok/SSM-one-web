@@ -70,6 +70,7 @@ function IncomingQualityPage({ grn }: { grn?: string }) {
         <h1 className="text-xl font-semibold">Incoming quality</h1>
         <p className="text-sm text-muted-foreground">Received lots stay on quality hold until an inspection decision releases, holds, or rejects them.</p>
         {grn && <PermissionGate permission="inventory.view"><Button asChild variant="link" className="px-0"><Link to="/stores/inventory" search={{ grn }}>View receipt lots</Link></Button></PermissionGate>}
+        {grn && <PermissionGate permission="procurement.view"><Button asChild variant="link" className="px-0"><Link to="/procurement/supplier-quality" search={{ grn }}>View supplier NCRs</Link></Button></PermissionGate>}
         {grn && <Button asChild variant="link" className="px-0"><Link to="/quality/incoming" search={{ grn: undefined }}>Show all inspections</Link></Button>}
       </div>
       <Card className="overflow-x-auto">
