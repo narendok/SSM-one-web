@@ -49,6 +49,10 @@ it("displays the issued scope and signs the rendered review and revision togethe
     data: { reviewId: "review-one", versionId: "specification-revision-one" },
   });
   expect((await screen.findByRole("status")).textContent).toMatch(/Signed on/);
+  expect(client.getQueryData(["client-baseline-reviews", "client-one"])).toEqual([
+    expect.objectContaining({ id: "review-one", signed_at: signedAt }),
+  ]);
+  expect(read).toHaveBeenCalledTimes(1);
 });
 
 it("requires fresh confirmation when an issued revision changes", async () => {

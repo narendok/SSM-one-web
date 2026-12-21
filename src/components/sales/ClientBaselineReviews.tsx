@@ -58,8 +58,14 @@ function ClientBaselineReview({
       sign({
         data: { reviewId: review.id, versionId: review.specification_version_id },
       }),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey, exact: true });
+    onSuccess: (signedAt) => {
+      client.setQueryData<Review[]>(queryKey, (reviews) =>
+        reviews?.map((item) =>
+          item.id === review.id && item.specification_version_id === review.specification_version_id
+            ? { ...item, signed_at: signedAt }
+            : item,
+        ),
+      );
     },
   });
 
