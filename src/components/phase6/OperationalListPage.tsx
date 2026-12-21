@@ -315,7 +315,7 @@ function OperationalDialog({
   const [values, setValues] = useState<Record<string, string>>((): Record<string, string> => initialPurchaseOrderId ? { po_id: initialPurchaseOrderId } : {});
   const paymentMilestone = config.table === "payment_milestones";
   const orders = useQuery({
-    queryKey: ["payment-milestone-purchase-orders", actorId],
+    queryKey: ["payment-milestone-purchase-orders", actorId, initialPurchaseOrderId ?? null],
     enabled: open && paymentMilestone,
     queryFn: async () => {
       const { data, error } = await supabase

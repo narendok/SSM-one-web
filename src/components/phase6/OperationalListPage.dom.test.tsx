@@ -29,11 +29,14 @@ vi.mock("@/integrations/supabase/client", () => ({
           data: [{ id: "vendor-a", name: "Vendor A" }, { id: "vendor-b", name: "Vendor B" }],
           error: null,
         }) }),
-        neq: () => ({ order: async () => ({
+        neq: () => {
+          const query = { eq: () => query, order: async () => ({
           data: [{ id: "po-1", po_number: "PO-001", vendor_id: "vendor-a", currency: "INR",
             notes: "Payment terms: 30 days", approved_at: "2026-09-25", expected_delivery_date: null }],
           error: null,
-        }) }),
+          }) };
+          return query;
+        },
         order: () => {
           const actor = state.actor;
           if (table === "payment_milestones") state.reads.push(actor);
