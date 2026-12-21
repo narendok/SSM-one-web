@@ -109,7 +109,7 @@
     .portal-wizard #wizard-steps button { display: inline-flex; gap: .2rem; flex: 0 0 auto; align-items: center; white-space: nowrap; min-height: 1.625rem; }
     .portal-wizard #wizard-header button:focus-visible { outline: 2px solid var(--wizard-primary); outline-offset: 1px; }
     @media (max-width: 520px) {
-      .portal-wizard #wizard-steps { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+      .portal-wizard #wizard-steps { display: grid; grid-template-columns: repeat(var(--step-count, 7), minmax(0, 1fr)); }
       .portal-wizard #wizard-steps button { position: relative; justify-content: center; padding-inline: .2rem; }
       .portal-wizard #wizard-steps button span + span {
         position: absolute;
@@ -2634,7 +2634,20 @@
     ];
     var selectedConnectorId = 'conn-sixsense-20';
 
-    const totalSteps = 7;
+    // Pane IDs are stable. Only the visible sequence determines navigation and progress.
+    const stepBar = document.getElementById('wizard-steps');
+    const allSteps = Array.from(stepBar.querySelectorAll('button[id^="pill-"]'),
+      button => Number(button.id.slice(5)));
+    const activeSteps = allSteps.filter(id => !document.getElementById('pill-' + id).hidden);
+    if (!activeSteps.length) activeSteps.push(...allSteps);
+    stepBar.style.setProperty('--step-count', String(activeSteps.length));
+    for (const id of allSteps) {
+      const button = document.getElementById('pill-' + id);
+      const index = activeSteps.indexOf(id);
+      button.hidden = index < 0;
+      if (button.hidden) button.style.display = 'none';
+      else button.querySelector('span').textContent = (index + 1) + '.';
+    }
     // The portal header is the single source of truth for appearance.
     // Embedded wizard theme updates arrive through SSM_WIZARD_THEME.
     function setTheme(theme) {
@@ -3339,8 +3352,10 @@
     }
 
     function jumpToStep(step) {
+      if (!activeSteps.includes(step)) step = activeSteps[0];
+      const position = activeSteps.indexOf(step) + 1;
       currentStep = step;
-      for (let i = 1; i <= totalSteps; i++) {
+      for (const i of allSteps) {
         const pane = document.getElementById(`step-pane-${i}`);
         const pill = document.getElementById(`pill-${i}`);
         if (i === step) {
@@ -3354,9 +3369,9 @@
         }
       }
 
-      document.getElementById('btn-prev').disabled = (step === 1);
+      document.getElementById('btn-prev').disabled = (position === 1);
       const nextBtn = document.getElementById('btn-next');
-      if (step === totalSteps) {
+      if (position === activeSteps.length) {
         nextBtn.innerHTML = '✓ Finish & Review DVP';
         nextBtn.className = "px-4 py-1.5 rounded-lg bg-emerald-600 text-white font-bold text-xs hover:opacity-95";
       } else {
@@ -3373,7 +3388,7 @@
         "Step 6: Production Batches",
         "Step 7: Environmental & DVP"
       ];
-      document.getElementById('step-badge').textContent = titles[step - 1];
+      document.getElementById('step-badge').textContent = titles[step - 1].replace(/^Step \d+/, 'Step ' + position);
       if (document.body.classList.contains('portal-wizard')) {
         const pill = document.getElementById(`pill-${step}`);
         const steps = document.getElementById('wizard-steps');
@@ -3383,7 +3398,7 @@
         else if (active.right > bar.right) steps.scrollLeft += active.right - bar.right;
       }
       updateStepSidebarPreview(step);
-      document.getElementById('step-indicator-text').textContent = `Step ${step} of ${totalSteps}`;
+      document.getElementById('step-indicator-text').textContent = `Step ${position} of ${activeSteps.length}`;
 
       // Refresh real-time diagrams
       renderSidebarConnectorPinout();
@@ -3394,12 +3409,14 @@
     }
 
     function nextStep() {
-      if (currentStep < totalSteps) jumpToStep(currentStep + 1);
+      const next = activeSteps[activeSteps.indexOf(currentStep) + 1];
+      if (next !== undefined) jumpToStep(next);
       else toggleSpecSheet();
     }
 
     function prevStep() {
-      if (currentStep > 1) jumpToStep(currentStep - 1);
+      const previous = activeSteps[activeSteps.indexOf(currentStep) - 1];
+      if (previous !== undefined) jumpToStep(previous);
     }
 
     // VEHICLE AUTO-MAPPING & CASCADING SELECTOR (User Request: All parameters mapped & interconnected)
