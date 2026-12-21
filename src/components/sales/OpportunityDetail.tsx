@@ -146,14 +146,14 @@ function SpecificationEditor({
           const value = String(form.get("guided-value-" + index) ?? "").trim();
           return form.has("guided-include-" + index) && value ? [{ id, value }] : [];
         }),
-        powerAndUnits: String(form.get("powerAndUnits") ?? "").trim(),
-        interfaces: String(form.get("interfaces") ?? "").trim(),
-        connectivityAndGnss: String(form.get("connectivityAndGnss") ?? "").trim(),
-        environmentAndIp: String(form.get("environmentAndIp") ?? "").trim(),
-        volumes: String(form.get("volumes") ?? "").trim(),
-        schedule: String(form.get("schedule") ?? "").trim(),
-        requestedStandards: String(form.get("requestedStandards") ?? "").trim(),
-        exclusions: String(form.get("exclusions") ?? "").trim(),
+        powerAndUnits: draft.powerAndUnits,
+        interfaces: draft.interfaces,
+        connectivityAndGnss: draft.connectivityAndGnss,
+        environmentAndIp: draft.environmentAndIp,
+        volumes: draft.volumes,
+        schedule: draft.schedule,
+        requestedStandards: draft.requestedStandards,
+        exclusions: draft.exclusions,
       });
       const changeSummary = String(form.get("changeSummary") ?? "").trim();
       if (!changeSummary) return toast.error("Add a short description of this revision.");

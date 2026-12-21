@@ -6,7 +6,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 afterEach(cleanup);
 import { OpportunityDetail } from "./OpportunityDetail";
-const { from } = vi.hoisted(() => ({ from: vi.fn() }));
+const { from, saveRevision } = vi.hoisted(() => ({ from: vi.fn(), saveRevision: vi.fn() }));
+vi.mock("@tanstack/react-start", async (importOriginal) => ({ ...await importOriginal<typeof import("@tanstack/react-start")>(), useServerFn: (fn: unknown) => fn }));
+vi.mock("@/lib/master-specifications.functions", () => ({ saveMasterSpecification: saveRevision }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from } }));
 
 const opportunity = {
@@ -217,7 +219,7 @@ it.each([
       },
     });
 
-    render(
+    const workspace = (revision: number) => (
       <QueryClientProvider client={client}>
         <OpportunityDetail
           actorId="sales-user"
@@ -229,7 +231,7 @@ it.each([
             specification_number: "MASTER-2026-0001",
             title: "Tracker",
             status: "active",
-            current_version: 3,
+            current_version: revision,
           }}
           requirements={[]}
           reviews={[]}
@@ -239,9 +241,10 @@ it.each([
           onViewSpecification={() => undefined}
           onOpenChange={() => undefined}
         />
-      </QueryClientProvider>,
+      </QueryClientProvider>
     );
 
+    const view = render(workspace(3));
     await user.click(screen.getByRole("tab", { name: "Customer inputs" }));
     if (!visible) {
       expect(screen.queryByRole("button", { name: "PRS preview" })).toBeNull();
@@ -261,6 +264,27 @@ it.each([
     expect(screen.getByRole("cell", { name: "To be planned" })).toBeTruthy();
     expect(screen.getByRole("cell", { name: "12 V nominal" })).toBeTruthy();
     expect(screen.getByText("MASTER-2026-0001 · revision 3 · Internal review")).toBeTruthy();
+    saveRevision.mockResolvedValueOnce({
+      specificationId: "spec-id", versionId: "version-4", versionNumber: 4, specificationNumber: "MASTER-2026-0001",
+    });
+    fireEvent.change(screen.getByLabelText("Value for INT-0001"), { target: { value: "24 V nominal" } });
+    fireEvent.change(screen.getByLabelText("What changed in this revision?"), { target: { value: "Updated supply" } });
+    await user.click(screen.getByRole("button", { name: "Save new revision" }));
+    await screen.findByRole("button", { name: "Retry refresh" });
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Edit as new revision" }).disabled).toBe(true);
+    const prior = client.getQueryData<{ specification_data: Record<string, unknown> }>(["opportunity-specification-version", "sales-user", "spec-id", 3]);
+    client.setQueryData(["opportunity-specification-version", "sales-user", "spec-id", 4], {
+      id: "version-4", version_number: 4,
+      specification_data: { ...prior?.specification_data, guidedParameters: [{ id: "INT-0001", value: "24 V nominal" }] },
+    });
+    view.rerender(workspace(4));
+    await user.click(screen.getByRole("button", { name: "Edit as new revision" }));
+    expect(screen.getByLabelText("Value for INT-0001")).toHaveProperty("value", "24 V nominal");
+    expect(saveRevision).toHaveBeenCalledExactlyOnceWith({
+      data: expect.objectContaining({ expectedVersion: 3, draft: expect.objectContaining({
+        guidedParameters: [{ id: "INT-0001", value: "24 V nominal" }],
+      }) }),
+    });
   },
 );
 
