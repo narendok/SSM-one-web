@@ -1,3 +1,4 @@
+import { IntakeRevisions } from "./IntakeRevisions";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -8,7 +9,7 @@ const groups = [
   [7, "Environmental & DVP"],
 ] as const;
 
-export function IntakeGroupPreview() {
+export function IntakeGroupPreview({ actor }: { actor?: string }) {
   const [hidden, setHidden] = useState<number[]>([]);
   const [open, setOpen] = useState(false);
   const visible = groups.filter(([id]) => !hidden.includes(id));
@@ -16,7 +17,7 @@ export function IntakeGroupPreview() {
     <details className="rounded-lg border bg-card p-4">
       <summary className="cursor-pointer font-medium">Sales intake wizard · {visible.length} groups selected</summary>
       <p className="my-3 text-sm text-muted-foreground">
-        Preview the steps for a new enquiry. Changes last until you leave this page. Sales still uses all seven groups.
+        Preview the steps for a new enquiry. Preview changes stay local until a revision is saved, approved and published.
       </p>
       <fieldset className="grid gap-3 sm:grid-cols-2">
         <legend className="mb-2 text-sm font-medium">Include in preview</legend>
@@ -33,6 +34,11 @@ export function IntakeGroupPreview() {
         <Button type="button" disabled={!visible.length} onClick={() => setOpen(true)}>Preview wizard</Button>
         <Button type="button" variant="outline" disabled={!hidden.length} onClick={() => setHidden([])}>Reset groups</Button>
       </div>
+      {actor && <IntakeRevisions actor={actor} ids={visible.map(([id]) => id)} labels={Object.fromEntries(groups)}
+        preview={(ids) => {
+          setHidden(groups.filter(([id]) => !ids.includes(id)).map(([id]) => id));
+          setOpen(true);
+        }} />}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="flex h-[92vh] flex-col sm:max-w-[96vw]">
           <DialogHeader>

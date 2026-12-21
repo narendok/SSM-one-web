@@ -2641,8 +2641,10 @@
     const previewQuery = new URLSearchParams(window.location.search);
     const previewGroups = previewQuery.get('previewGroups');
     const settingsPreview = previewGroups !== null && !previewQuery.has('bridge') && !previewQuery.has('portal');
-    if (settingsPreview && /^[1-7](,[1-7])*$/.test(previewGroups)) {
-      const visible = new Set(previewGroups.split(',').map(Number));
+    const selectedGroups = settingsPreview ? previewGroups
+      : previewQuery.has('bridge') && !previewQuery.has('portal') ? previewQuery.get('intakeGroups') : null;
+    if (selectedGroups && /^[1-7](,[1-7])*$/.test(selectedGroups)) {
+      const visible = new Set(selectedGroups.split(',').map(Number));
       for (const id of allSteps) document.getElementById('pill-' + id).hidden = !visible.has(id);
     }
     const activeSteps = allSteps.filter(id => !document.getElementById('pill-' + id).hidden);

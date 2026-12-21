@@ -5,6 +5,7 @@ import { guidedStateToMasterSpecFields, type GuidedMasterSpecFields } from "@/li
 
 interface GuidedRequirementWizardDialogProps {
   open: boolean;
+  policy?: { groups: number[]; revision: number };
   readSelections?: () => Array<{ id: string; value: string; included: boolean }>;
   onOpenChange: (open: boolean) => void;
   onApplyDraft: (fields: GuidedMasterSpecFields) => void | string;
@@ -12,6 +13,7 @@ interface GuidedRequirementWizardDialogProps {
 
 export function GuidedRequirementWizardDialog({
   open,
+  policy,
   readSelections,
   onOpenChange,
   onApplyDraft,
@@ -22,6 +24,7 @@ export function GuidedRequirementWizardDialog({
 
   const iframeSrc = useMemo(() => {
     const params = new URLSearchParams({ bridge: bridgeId });
+    if (policy) params.set("intakeGroups", policy.groups.join(","));
     if (typeof document !== "undefined") {
       const sheet = document.querySelector('link[rel="stylesheet"]')?.getAttribute("href");
       if (sheet && sheet.startsWith("/")) {
@@ -29,7 +32,7 @@ export function GuidedRequirementWizardDialog({
       }
     }
     return `/auto-guided-requirement-wizard.html?${params.toString()}`;
-  }, [bridgeId]);
+  }, [bridgeId, policy]);
 
   useEffect(() => {
     if (!open) return;
@@ -81,7 +84,7 @@ export function GuidedRequirementWizardDialog({
           <div>
             <DialogTitle className="text-base">Auto-Guided Requirement Wizard</DialogTitle>
             <DialogDescription className="text-xs">
-              Review configurable customer requirement groups and selected parameters. Click{" "}
+              {policy && <>Intake revision {policy.revision}. </>}Review configurable customer requirement groups and selected parameters. Click{" "}
               <span className="font-medium text-foreground">Send Guided Draft to SSM</span> to apply your selections to the current draft.
             </DialogDescription>
           </div>

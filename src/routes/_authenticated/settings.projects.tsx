@@ -73,7 +73,7 @@ function ProjectsSettings() {
           <Button asChild variant="outline"><Link to="/sales/enquiries">Open Sales enquiries</Link></Button>
         </PermissionGate>
       </div>
-      {isAdmin && user && <IntakeGroupPreview key={user.id} />}
+      {isAdmin && user && <IntakeGroupPreview actor={user.id} key={user.id} />}
       {!isAdmin && (
         <p className="text-xs text-muted-foreground">Read-only — only admins can edit projects.</p>
       )}

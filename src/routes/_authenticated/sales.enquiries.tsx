@@ -1,10 +1,11 @@
+import { SalesEnquiryWithSettings } from "@/components/sales/SalesEnquiryWithSettings";
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { PermissionGate, usePermission } from "@/components/PermissionGate";
 import { EnquiriesWorkspace } from "@/components/sales/EnquiriesWorkspace";
 import { EnquiryDetail } from "@/components/sales/EnquiryDetail";
-import { EnquiryDialog, OpportunityDialog } from "@/components/sales/SalesIntakeDialogs";
+import { OpportunityDialog } from "@/components/sales/SalesIntakeDialogs";
 import { LinkedOpportunity, ProposalDetail } from "@/routes/_authenticated/sales";
 import type { MasterSpecificationSummary, SalesEnquiry, SalesOpportunity } from "@/lib/sales";
 import { salesOverviewQueryOptions } from "@/lib/sales-overview-query";
@@ -66,7 +67,7 @@ function EnquiriesPage() {
           setOpportunityDetail(item);
         }}
       />
-      <EnquiryDialog
+      <SalesEnquiryWithSettings key={user?.id} actor={user?.id}
         open={newEnquiryOpen}
           onSaved={setSelectedEnquiryId}
         onOpenChange={setNewEnquiryOpen}
