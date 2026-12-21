@@ -18,7 +18,7 @@ function show(data:unknown){
 }
 function fixture(){
   const check={grn_id:"g",vendor_id:"v",disposition_by:"qa",disposition_at:"2026-09-01",status:"ACCEPTED"};
-  return {id:"po",po_number:"PO-1",vendor_id:"v",approved_by:"buyer",approved_at:"2026-08-01",
+  return {id:"po",currency:"INR",status:"SENT",po_number:"PO-1",vendor_id:"v",approved_by:"buyer",approved_at:"2026-08-01",
     lines:[{id:"line",component_id:"part",quantity_ordered:100,unit_cost:20,mpn:"IC"}],
     receipts:[{id:"g",grn_number:"GRN-1",vendor_invoice_number:"INV-2",
       items:["ACCEPTED","REJECTED","HOLD"].map((status,i)=>({id:String(i),po_item_id:"line",component_id:"part",
@@ -27,6 +27,13 @@ function fixture(){
 it("separates receipt rejects from QA rejects and held lots",async()=>{
   show(fixture());
   await screen.findByText("QA accepted 10");
+  fireEvent.click(screen.getByText(/PO line line/));
+  fireEvent.change(screen.getByLabelText("Previously billed units"), {target:{value:"8"}});
+  fireEvent.change(screen.getByLabelText("Invoice units"), {target:{value:"3"}});
+  expect(screen.getByText(/exceeds remaining 2/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Invoice units"), {target:{value:"2"}});
+  fireEvent.change(screen.getByLabelText("Unit price (INR)"), {target:{value:"20"}});
+  expect(screen.getByText(/after this line: 0/)).toBeTruthy();
   expect(screen.getByText("Rejected at receipt 2")).toBeTruthy();
   expect(screen.getByText(/QA rejected · Exclude/)).toBeTruthy();
   expect(screen.getByText(/Quality hold · Exclude/)).toBeTruthy();

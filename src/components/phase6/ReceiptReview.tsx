@@ -1,3 +1,4 @@
+import { acceptedUnits, InvoiceLineReview } from "./InvoiceLineReview";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -35,6 +36,14 @@ function Review({order,actor}: {order:string;actor:string}) {
         <p className="font-medium">{po.po_number} · {po.status} · {po.currency}</p>
         {(!po.approved_at || !po.approved_by || !po.vendor_id) && <p role="alert">Check PO approval and supplier before matching.</p>}
         <p className="text-sm text-muted-foreground">Visible receipt evidence only. Check invoice allocation, prior payments, tax and approved terms separately. These quantities do not authorize payment.</p>
+        {po.approved_at && po.approved_by && po.vendor_id && po.currency && !["DRAFT","CANCELLED","REJECTED","VOID"].includes(po.status) && (
+          <section className="space-y-2">
+            <h3 className="font-medium">Partial invoice check</h3>
+            <p className="text-sm text-muted-foreground">Draft zero-tolerance comparison before rounding. Inputs are temporary. Confirm the published policy and tax before approval.</p>
+            {po.lines.map(line => <InvoiceLineReview key={line.id} line={line} currency={po.currency}
+              units={acceptedUnits(line,po.receipts,po.vendor_id!)} />)}
+          </section>
+        )}
         {!po.receipts.length && <p>No accessible receipts for this order.</p>}
         {po.receipts.map(receipt => <section key={receipt.id} className="space-y-2 border-t pt-3">
           <h3 className="font-medium">{receipt.grn_number} · Supplier invoice {receipt.vendor_invoice_number || "not recorded"}</h3>
