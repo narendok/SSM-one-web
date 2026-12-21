@@ -138,7 +138,36 @@ export const createLeaveRequest = createServerFn({ method: "POST" }).middleware(
 });
 
 export const createJobRequisition = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator((data) => requisitionSchema.parse(data)).handler(async ({ data, context }) => {
-  const sb = context.supabase as any; await requirePermission(sb, context.userId, "recruitment.manage"); const { data: duplicate, error: duplicateError } = await sb.from("hr_job_requisitions").select("id,requisition_code,title").ilike("title", data.title.trim()).eq("department_id", data.departmentId).in("status", ["draft", "pending_approval", "approved", "open"]).maybeSingle(); if (duplicateError) throw new Error("Could not check existing openings."); if (duplicate) throw new Error(`Possible existing opening: ${duplicate.requisition_code ?? duplicate.title}. Open that record instead of creating another.`); const { data: requisition, error } = await sb.from("hr_job_requisitions").insert({ title: data.title.trim(), department_id: data.departmentId, job_profile_id: data.jobProfileId, hiring_manager_user_id: context.userId, employment_type: data.employmentType, work_mode: data.workMode, location: data.location, headcount: data.headcount, justification: data.justification, target_start_date: data.targetStartDate, status: "draft", created_by: context.userId }).select("id,requisition_code").single(); if (error || !requisition) throw new Error(error?.message ?? "Could not save requisition."); await logActivity(sb, context.userId, "job_requisition", requisition.id, "created", `Created requisition: ${requisition.requisition_code ?? data.title}`); return { id: requisition.id, requisitionCode: requisition.requisition_code };
+  const sb = context.supabase as any;
+  await requirePermission(sb, context.userId, "recruitment.manage");
+  let departmentId = data.departmentId;
+  if (data.jobProfileId) {
+    const { data: profile, error } = await sb.from("hr_job_profiles")
+      .select("department_id").eq("id", data.jobProfileId).eq("is_active", true).maybeSingle();
+    if (error || !profile) throw new Error("Select an accessible active job profile.");
+    if (profile.department_id && departmentId && profile.department_id !== departmentId) {
+      throw new Error("Select the job profile’s department or choose another profile.");
+    }
+    departmentId ??= profile.department_id;
+  }
+  const title = data.title.trim();
+  const duplicateQuery = sb.from("hr_job_requisitions").select("id,requisition_code,title")
+    .ilike("title", title).in("status", ["draft", "pending_approval", "approved", "open"]);
+  const { data: duplicate, error: duplicateError } = await (departmentId
+    ? duplicateQuery.eq("department_id", departmentId)
+    : duplicateQuery.is("department_id", null)).limit(1).maybeSingle();
+  if (duplicateError) throw new Error("Could not check existing openings.");
+  if (duplicate) throw new Error(`Possible existing opening: ${duplicate.requisition_code ?? duplicate.title}. Open that record instead of creating another.`);
+  const { data: requisition, error } = await sb.from("hr_job_requisitions").insert({
+    title, department_id: departmentId, job_profile_id: data.jobProfileId,
+    hiring_manager_user_id: context.userId, employment_type: data.employmentType,
+    work_mode: data.workMode, location: data.location, headcount: data.headcount,
+    justification: data.justification, target_start_date: data.targetStartDate,
+    status: "draft", created_by: context.userId,
+  }).select("id,requisition_code").single();
+  if (error || !requisition) throw new Error(error?.message ?? "Could not save requisition.");
+  await logActivity(sb, context.userId, "job_requisition", requisition.id, "created", `Created requisition: ${requisition.requisition_code ?? title}`);
+  return { id: requisition.id, requisitionCode: requisition.requisition_code };
 });
 
 export const createJobPosting = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator((data) => postingSchema.parse(data)).handler(async ({ data, context }) => {
