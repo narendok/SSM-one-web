@@ -1,3 +1,4 @@
+import { useIntakePolicy } from "./useIntakePolicy";
 import { RevisionParameterLabel } from "@/components/sales/RevisionParameterLabel";
 import { reviewedSummary } from "@/lib/guided-requirement-bridge";
 import { ParameterChanges, type EditableParameter } from "./ParameterChanges";
@@ -116,6 +117,7 @@ function WorkspaceField({
 type SavedRevision = Awaited<ReturnType<typeof saveMasterSpecification>>;
 
 function SpecificationEditor({
+  actorId,
   opportunity,
   specification,
   version,
@@ -124,8 +126,10 @@ function SpecificationEditor({
   opportunity: SalesOpportunity;
   specification: MasterSpecificationSummary | null;
   version: Version | null;
+  actorId?: string;
   onSaved: (receipt: SavedRevision) => void;
 }) {
+  const intake = useIntakePolicy(actorId, true);
   const save = useServerFn(saveMasterSpecification);
   const [saving, setSaving] = useState(false);
   const draft = useMemo(
@@ -242,13 +246,15 @@ function SpecificationEditor({
         label="Requirement summary"
         defaultValue={draft.requirementSummary}
       />
-      <Button type="button" variant="outline" disabled={saving} onClick={() => setWizardOpen(true)}>
+      <Button type="button" variant="outline" disabled={saving || Boolean(actorId && !intake.policy)} onClick={() => setWizardOpen(true)}>
         Add parameters from wizard
       </Button>
       <p className="text-xs text-muted-foreground">
         The wizard adds new rows only. Edit values and exclusions below before saving this revision.
       </p>
+      {intake.failed && <Button type="button" variant="link" onClick={intake.retry}>Retry intake settings</Button>}
       <GuidedRequirementWizardDialog
+        policy={intake.policy}
         open={wizardOpen}
         onOpenChange={setWizardOpen}
         readSelections={() => parameters}
@@ -733,7 +739,8 @@ export function OpportunityDetail({
                   )}
                   {editingSpecification && (!specification || version.data) ? (
                     <SpecificationEditor
-                      key={version.data?.id ?? opportunity.id}
+                      actorId={actorId}
+                      key={JSON.stringify([actorId, version.data?.id ?? opportunity.id])}
                       opportunity={opportunity}
                       specification={specification}
                       version={version.data ?? null}

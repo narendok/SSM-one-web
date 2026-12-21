@@ -14,8 +14,9 @@ vi.mock("./ClientBaselineReviews", () => ({ ClientBaselineReviews: () => null })
 
 it("restores client selections within a scope and clears them on reassignment", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
-  function load(customer: string) {
+  function load(customer: string, revision = 3) {
     client.setQueryData(["external-portal", "client"], {
+      intakePolicy: revision ? { revision, groups: revision === 3 ? [2, 6] : [1, 7] } : null,
       name: customer, party: customer, rooms: [], reviews: [], shares: [], transmittals: [], uploadRequests: [],
       protectedIntakeAvailability: { reason: "" },
       requirementAccess: { state: "ACTIVE", accessScope: { customerIds: [customer], opportunityIds: ["opp"] } },
@@ -36,10 +37,15 @@ it("restores client selections within a scope and clears them on reassignment", 
       },
     }));
   }
-  apply(open(), "North");
+  const initial = open();
+  expect(new URL(initial.src).searchParams.get("intakeGroups")).toBe("2,6");
+  apply(initial, "North");
+  load("First", 4);
+  await screen.findByText(/This draft keeps its original groups/);
   const detail = screen.getByPlaceholderText("Requirement detail") as HTMLTextAreaElement;
   expect(detail.value).toContain("North");
   const frame = open();
+  expect(new URL(frame.src).searchParams.get("intakeGroups")).toBe("2,6");
   const post = vi.spyOn(frame.contentWindow!, "postMessage");
   fireEvent.load(frame);
   expect(post).toHaveBeenCalledWith(expect.objectContaining({
@@ -56,6 +62,16 @@ it("restores client selections within a scope and clears them on reassignment", 
   fireEvent.change(detail, { target: { value: "Manual notes" } });
   apply(open(), "East");
   expect(detail.value).toBe("Manual notes");
+  load("First", 0);
+  await screen.findByText("Retry intake settings");
+  expect(screen.getByRole("button", { name: "Guided Requirement Wizard" }).hasAttribute("disabled")).toBe(true);
+  expect(detail.value).toBe("Manual notes");
+  load("First", 4);
+  await screen.findByText(/This draft keeps its original groups/);
+  fireEvent.click(screen.getByRole("button", { name: "Start new draft" }));
+  const fresh = open();
+  expect(new URL(fresh.src).searchParams.get("intakeGroups")).toBe("1,7");
+  apply(fresh, "Restored");
   load("Second");
   await screen.findByRole("heading", { name: "Second" });
   expect(screen.getByPlaceholderText("Requirement detail")).toHaveProperty("value", "");

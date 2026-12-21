@@ -154,3 +154,34 @@ it("reports a failed document read instead of returning an empty workspace", asy
   })).rejects.toThrow("The external workspace could not be loaded");
   expect(rpc).not.toHaveBeenCalled();
 });
+
+it.each([
+  [{ data: { revision: 2, groups: [1, 5], rationale: "private" } }, { revision: 2, groups: [1, 5] }],
+  [{ data: { revision: 3, groups: [3, 3] } }, null],
+  [{ error: { code: "42501" } }, null],
+  [{ error: { code: "PGRST202" } }, { revision: 0, groups: [1,2,3,4,5,6,7] }],
+])("limits external wizard settings to the effective policy for the active scope %j", async (reply, expected) => {
+  const customer = "00000000-0000-4000-8000-000000000010";
+  const opportunity = "00000000-0000-4000-8000-000000000020";
+  const rpc = vi.fn(async (name) => name === "client_intake_groups" ? reply : {});
+  const from = (table: string) => {
+    const query = {
+      select: () => query,
+      eq: () => query,
+      maybeSingle: async () => ({ data: { id: "contact" } }),
+      order: async () => ({
+        data: table === "external_portal_access" ? [{
+          portal_type: "CLIENT_REQUIREMENTS", is_active: true, expires_at: null,
+          access_scope: { customerIds: [customer], opportunityIds: [opportunity] },
+        }] : [],
+      }),
+    };
+    return query;
+  };
+  const run = getExternalPortal as unknown as (request: unknown) => Promise<{ intakePolicy: unknown }>;
+  const result = await run({ context: { userId: "client", supabase: { from, rpc } } });
+  expect(result.intakePolicy).toEqual(expected);
+  expect(rpc).toHaveBeenCalledWith("client_intake_groups", {
+    p_opportunity_id: opportunity, p_customer_id: customer,
+  });
+});

@@ -139,7 +139,7 @@ function SalesDashboardPage() {
           onOpenChange={(open) => !open && setSelectedEnquiryId(null)}
         />
         {canManageSales && proposalSource && sales.data && (
-          <OpportunityDialog
+          <OpportunityDialog actor={user?.id}
             key={JSON.stringify([user?.id, proposalSource.id])}
             open
             sourceEnquiry={proposalSource}

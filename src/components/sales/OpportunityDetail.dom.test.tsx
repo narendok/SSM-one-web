@@ -9,7 +9,7 @@ import { OpportunityDetail } from "./OpportunityDetail";
 const { from, saveRevision } = vi.hoisted(() => ({ from: vi.fn(), saveRevision: vi.fn() }));
 vi.mock("@tanstack/react-start", async (importOriginal) => ({ ...await importOriginal<typeof import("@tanstack/react-start")>(), useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/master-specifications.functions", () => ({ saveMasterSpecification: saveRevision }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { from } }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { from, rpc: async () => ({data:{revision: 4, groups:[2,6]}}) } }));
 
 const opportunity = {
   id: "opportunity-id",
@@ -280,6 +280,7 @@ it.each([
     expect(screen.getByText("New value · 24 V nominal")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Add parameters from wizard" }));
     const frame = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+    expect(new URL(frame.src).searchParams.get("intakeGroups")).toBe("2,6");
     fireEvent(window, new MessageEvent("message", {
       source: frame.contentWindow, origin: window.location.origin,
       data: {

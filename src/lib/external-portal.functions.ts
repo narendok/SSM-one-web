@@ -1,3 +1,4 @@
+import { originalIntake, policySchema, type IntakePolicy } from "./intake-policy";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -65,7 +66,27 @@ export const getExternalPortal = createServerFn({ method: "GET" })
       accessScope: access.access_scope,
       expiresAt: access.expires_at,
     } : { state: "NO_ACCESS" as const, accessScope: null, expiresAt: null };
-    return { name: contact.full_name, party: (contact.external_parties as unknown as { display_name?: string } | null)?.display_name ?? "External partner", shares: shares ?? [], transmittals: transmittals ?? [], reviews: reviews ?? [], uploadRequests: uploads ?? [], rooms: rooms ?? [], requirementAccess, protectedIntakeAvailability };
+    let intakePolicy: IntakePolicy | null = null;
+    if (requirementAccess.state === "ACTIVE") {
+      const scope = z.object({
+        opportunityIds: z.array(z.string().uuid()).length(1),
+        customerIds: z.array(z.string().uuid()).length(1),
+      }).safeParse(requirementAccess.accessScope);
+      if (scope.success) {
+        try {
+          const result = await context.supabase.rpc("client_intake_groups" as never, {
+            p_opportunity_id: scope.data.opportunityIds[0],
+            p_customer_id: scope.data.customerIds[0],
+          } as never);
+          if (result.error?.code === "PGRST202") intakePolicy = originalIntake;
+          else if (!result.error) intakePolicy = policySchema.parse(result.data);
+        } catch {
+          // Keep unrelated shares available, but do not guess a denied or invalid configuration.
+          intakePolicy = null;
+        }
+      }
+    }
+    return { intakePolicy, name: contact.full_name, party: (contact.external_parties as unknown as { display_name?: string } | null)?.display_name ?? "External partner", shares: shares ?? [], transmittals: transmittals ?? [], reviews: reviews ?? [], uploadRequests: uploads ?? [], rooms: rooms ?? [], requirementAccess, protectedIntakeAvailability };
   });
 
 export const respondToExternalReview = createServerFn({ method: "POST" })

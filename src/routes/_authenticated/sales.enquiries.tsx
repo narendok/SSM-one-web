@@ -75,7 +75,7 @@ function EnquiriesPage() {
         contacts={sales.data?.contacts ?? []}
         employees={sales.data?.employees ?? []}
       />
-      {newProposalOpen && <OpportunityDialog key={proposalSource?.id ?? "standalone"}
+      {newProposalOpen && <OpportunityDialog actor={user?.id} key={JSON.stringify([user?.id, proposalSource?.id])}
         sourceEnquiry={proposalSource}
         open={newProposalOpen}
         onOpenChange={setNewProposalOpen}
