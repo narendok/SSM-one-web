@@ -135,6 +135,7 @@ function DispatchPage() {
               <TableHead>Customer</TableHead>
               <TableHead>Carrier</TableHead>
               <TableHead>Tracking</TableHead>
+              <TableHead>Dispatched (UTC)</TableHead>
               <TableHead>Units</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Service</TableHead>
@@ -143,7 +144,7 @@ function DispatchPage() {
           <TableBody>
             {isPending || isError ? (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
                   {isPending ? (
                     "Loading dispatches…"
                   ) : (
@@ -158,7 +159,7 @@ function DispatchPage() {
               </TableRow>
             ) : dispatches.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
                   {shipment ? "This production dispatch is unavailable." : "No production dispatches yet."}
                 </TableCell>
               </TableRow>
@@ -169,6 +170,7 @@ function DispatchPage() {
                   <TableCell>{item.customer?.name ?? "—"}</TableCell>
                   <TableCell>{item.carrier_name ?? "—"}</TableCell>
                   <TableCell>{item.tracking_reference ?? "—"}</TableCell>
+                  <TableCell>{item.dispatched_at?.slice(0, 10) ?? "—"}</TableCell>
                   <TableCell>
                     {item.units
                       ?.map((line: any) => line.production_unit?.serial_number)
