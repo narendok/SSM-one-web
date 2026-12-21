@@ -521,6 +521,7 @@ export function OpportunityDetail({
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState("overview");
   const [editingSpecification, setEditingSpecification] = useState(false);
+  const [refreshState, setRefreshState] = useState<{ opportunityId: string; pending: boolean } | null>(null);
   const [handoverOpen, setHandoverOpen] = useState(false);
   const version = useQuery({
     queryKey: [
@@ -561,9 +562,18 @@ export function OpportunityDetail({
     setHandoverOpen(Boolean(opportunity) && initialView === "handover");
     setEditingSpecification(false);
   }, [opportunity?.id, initialView]);
+  const specificationRefresh = refreshState?.opportunityId === opportunity?.id ? refreshState : null;
   const saveComplete = async () => {
+    if (!opportunity) return;
+    const opportunityId = opportunity.id;
     setEditingSpecification(false);
-    await queryClient.invalidateQueries({ queryKey: ["sales_overview"] });
+    setRefreshState({ opportunityId, pending: true });
+    try {
+      await queryClient.invalidateQueries({ queryKey: ["sales_overview"] }, { throwOnError: true });
+      setRefreshState((current) => current?.opportunityId === opportunityId ? null : current);
+    } catch {
+      setRefreshState((current) => current?.opportunityId === opportunityId ? { opportunityId, pending: false } : current);
+    }
   };
   return (
     <>
@@ -648,6 +658,16 @@ export function OpportunityDetail({
                       )}
                     </p>
                   )}
+                  {specificationRefresh && (
+                    <div role={specificationRefresh.pending ? "status" : "alert"} className="mt-2 text-sm text-muted-foreground">
+                      {specificationRefresh.pending ? "Revision saved. Refreshing Sales records…" : "Revision saved, but Sales records could not be refreshed."}
+                      {!specificationRefresh.pending && (
+                        <Button type="button" size="sm" variant="link" onClick={() => void saveComplete()}>
+                          Retry refresh
+                        </Button>
+                      )}
+                    </div>
+                  )}
                   {editingSpecification && (!specification || version.data) ? (
                     <SpecificationEditor
                       key={version.data?.id ?? opportunity.id}
@@ -661,7 +681,7 @@ export function OpportunityDetail({
                       type="button"
                       className="mt-3"
                       variant="outline"
-                      disabled={Boolean(specification && !version.data)}
+                      disabled={Boolean(specificationRefresh || (specification && !version.data))}
                       onClick={() => setEditingSpecification(true)}
                     >
                       {specification ? "Edit as new revision" : "Add Master Specification"}
