@@ -525,7 +525,12 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
           };
         });
         const { error: itemError } = await supabaseAdmin.from("hr_employee_onboarding_items").insert(items);
-        if (itemError) throw new Error(itemError.message);
+        if (itemError) {
+          return {
+            employeeId: employee.id, onboardingId: onboarding.id, employeeCode: employee.employee_code,
+            invitationStatus: matchedUser ? "account_linked" : "pending", checklistIncomplete: true, existing: false,
+          };
+        }
       }
     }
     let invitationStatus: "account_linked" | "sent" | "pending" = matchedUser ? "account_linked" : "pending";

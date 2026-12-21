@@ -19,7 +19,7 @@ export function StartEmployeeOnboardingDialog({ application, plans, reportingMan
   const [planId, setPlanId] = useState("");
   const [pending, setPending] = useState(false);
   const submitting = useRef(false);
-  const [saved, setSaved] = useState<{ id: string; invitationStatus: string; existing: boolean } | null>(null);
+  const [saved, setSaved] = useState<{ id: string; invitationStatus: string; existing: boolean; checklistIncomplete: boolean } | null>(null);
   if (!application) return null;
   const activeApplication = application;
   const applicablePlans = plans.filter((plan) => {
@@ -46,8 +46,10 @@ export function StartEmployeeOnboardingDialog({ application, plans, reportingMan
         startDate: String(form.get("startDate") ?? "") || null,
         welcomeKitRequired: form.get("welcome-kit") === "on",
       } });
-      toast.success(result.existing ? "Existing onboarding loaded" : "Employee profile and onboarding created");
-      setSaved({ id: result.onboardingId, invitationStatus: result.invitationStatus, existing: result.existing });
+      const checklistIncomplete = "checklistIncomplete" in result && result.checklistIncomplete === true;
+      if (checklistIncomplete) toast.error("Employee setup was saved, but checklist creation could not be confirmed.");
+      else toast.success(result.existing ? "Existing onboarding loaded" : "Employee profile and onboarding created");
+      setSaved({ id: result.onboardingId, invitationStatus: result.invitationStatus, existing: result.existing, checklistIncomplete });
       await Promise.all([queryClient.invalidateQueries({ queryKey: ["hr_recruitment_snapshot"] }), queryClient.invalidateQueries({ queryKey: ["hr_employee_onboarding"] })]);
     } catch (error: any) { toast.error(error?.message ?? "Could not begin employee onboarding."); } finally { submitting.current = false; setPending(false); }
   }
@@ -60,9 +62,10 @@ export function StartEmployeeOnboardingDialog({ application, plans, reportingMan
     return <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{saved.existing ? "Existing onboarding" : "Onboarding created"}</DialogTitle>
+          <DialogTitle>{saved.checklistIncomplete ? "Onboarding checklist requires review" : saved.existing ? "Existing onboarding" : "Onboarding created"}</DialogTitle>
           <DialogDescription>
-            {saved.invitationStatus === "pending" ? "Checklist saved. The employee invitation or account link is pending."
+            {saved.checklistIncomplete ? "The employee and onboarding records exist. Open the saved onboarding to review the checklist before proceeding."
+              : saved.invitationStatus === "pending" ? "Checklist saved. The employee invitation or account link is pending."
               : saved.invitationStatus === "sent" ? "Checklist saved and employee invitation sent."
                 : "Checklist saved and employee account linked."}
           </DialogDescription>
