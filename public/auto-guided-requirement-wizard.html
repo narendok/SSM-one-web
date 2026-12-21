@@ -8683,6 +8683,8 @@
       window.parent.postMessage({
         type: 'SSM_GUIDED_REQUIREMENT_DRAFT',
         bridgeId,
+        ...(!portalMode && savedParameterIds.size && !Object.keys(selectedMasterRequirements).length
+          ? { removedSelectionIds: [...savedParameterIds] } : {}),
         wizardConfiguration: configuration
       }, window.location.origin);
     }

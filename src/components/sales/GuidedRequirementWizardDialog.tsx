@@ -8,6 +8,7 @@ interface GuidedRequirementWizardDialogProps {
   policy?: { groups: number[]; revision: number };
   readSelections?: () => Array<{ id: string; value: string; included: boolean }>;
   onOpenChange: (open: boolean) => void;
+  onClearSelections?: (ids: string[]) => string | void;
   onApplyDraft: (fields: GuidedMasterSpecFields) => void | string;
 }
 
@@ -16,6 +17,7 @@ export function GuidedRequirementWizardDialog({
   policy,
   readSelections,
   onOpenChange,
+  onClearSelections,
   onApplyDraft,
 }: GuidedRequirementWizardDialogProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -68,7 +70,12 @@ export function GuidedRequirementWizardDialog({
       }
 
       const mapped = guidedStateToMasterSpecFields(rawConfig as Record<string, unknown>);
-      const noChanges = mapped.mappedFieldCount === 0;
+      const removed = event.data.removedSelectionIds;
+      const clearing = onClearSelections && Array.isArray(removed) && removed.length > 0 &&
+        removed.every(id => typeof id === "string" && /^INT-\d{4}$/.test(id)) &&
+        rawConfig.masterRequirements && typeof rawConfig.masterRequirements === "object" &&
+        !Array.isArray(rawConfig.masterRequirements) && !Object.keys(rawConfig.masterRequirements).length;
+      const noChanges = !clearing && mapped.mappedFieldCount === 0;
       if (noChanges) {
         setLastStatus("No parameters transferred. Select a requirement and send the draft again.");
       } else {
@@ -78,7 +85,7 @@ export function GuidedRequirementWizardDialog({
         );
         const message = oversized
           ? oversized[0] + " exceeds 2,000 characters. Shorten the value before sending."
-          : onApplyDraft(mapped);
+          : clearing ? onClearSelections!(removed) : onApplyDraft(mapped);
         if (message) {
           setLastStatus(message);
           iframeRef.current?.contentWindow?.postMessage(
@@ -97,7 +104,7 @@ export function GuidedRequirementWizardDialog({
 
     window.addEventListener("message", handleMessage);
     return () => window.removeEventListener("message", handleMessage);
-  }, [open, bridgeId, onApplyDraft, onOpenChange]);
+  }, [open, bridgeId, onClearSelections, onApplyDraft, onOpenChange]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

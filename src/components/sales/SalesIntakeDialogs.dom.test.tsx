@@ -441,3 +441,28 @@ it("retries a stalled restore with the current draft and requires confirmation f
     vi.useRealTimers();
   }
 });
+
+it("only removes the last enquiry parameter on an explicit matching removal and preserves surrounding notes", () => {
+  render(<QueryClientProvider client={new QueryClient()}>
+    <EnquiryDialog open onOpenChange={vi.fn()} onSaved={vi.fn()} customers={[]} contacts={[]} employees={[]} />
+  </QueryClientProvider>);
+  const summary = screen.getByPlaceholderText(/What is being requested/) as HTMLTextAreaElement;
+  const initial = "Pilot batch\n\nSelected Master Parameters (1):\nINT-0047: 24 V\n\nAdditional Guided Details:\n- Outdoor";
+  fireEvent.change(summary, { target: { value: initial } });
+  fireEvent.click(screen.getByRole("button", { name: "Guided Requirement Wizard" }));
+  const frame = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+  const send = (removedSelectionIds?: string[]) => fireEvent(window, new MessageEvent("message", {
+    origin: window.location.origin, source: frame.contentWindow,
+    data: { bridgeId: new URL(frame.src).searchParams.get("bridge"), type: "SSM_GUIDED_REQUIREMENT_DRAFT",
+      removedSelectionIds, wizardConfiguration: { masterRequirements: {} } },
+  }));
+  send();
+  expect(summary.value).toBe(initial);
+  send(["INT-0001"]);
+  expect(summary.value).toBe(initial);
+  send(["INT-0047"]);
+  expect(summary.value).not.toContain("Selected Master Parameters");
+  expect(summary.value).not.toContain("24 V");
+  expect(summary.value).toContain("Pilot batch");
+  expect(summary.value).toContain("Additional Guided Details:\n- Outdoor");
+});

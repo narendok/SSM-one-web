@@ -40,6 +40,7 @@ it("restores reviewed Sales answers offline using the wizard's project-specific 
     };
     checkbox.click();
     expect(send()).not.toHaveProperty("INT-0682");
+    expect(messages.mock.calls.at(-1)[0].removedSelectionIds).toEqual(["INT-0682"]);
     checkbox.click();
     expect(send()).toEqual({ "INT-0682": "Reviewed thermal test" });
     expect(errors).toEqual([]);
