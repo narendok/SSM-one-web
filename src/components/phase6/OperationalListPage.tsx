@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, CircleAlert, Plus, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -313,6 +313,7 @@ function OperationalDialog({
   onSaved: (id: string) => void;
 }) {
   const [values, setValues] = useState<Record<string, string>>((): Record<string, string> => initialPurchaseOrderId ? { po_id: initialPurchaseOrderId } : {});
+  const posting = useRef(false);
   const paymentMilestone = config.table === "payment_milestones";
   const orders = useQuery({
     queryKey: ["payment-milestone-purchase-orders", actorId, initialPurchaseOrderId ?? null],
@@ -358,9 +359,10 @@ function OperationalDialog({
       onOpenChange(false);
     },
     onError: (error: Error) => toast.error(error.message),
+    onSettled: () => { posting.current = false; },
   });
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => { if (!posting.current) onOpenChange(next); }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>New {config.title.toLowerCase().replace(/s$/, "")}</DialogTitle>
@@ -458,7 +460,7 @@ function OperationalDialog({
           ))}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" disabled={mutation.isPending} onClick={() => { if (!posting.current) onOpenChange(false); }}>
             Cancel
           </Button>
           <Button
@@ -467,7 +469,11 @@ function OperationalDialog({
               (paymentMilestone && (!values.milestone_type?.trim() || !Number.isFinite(Number(values.amount)) || Number(values.amount) <= 0)) ||
               (paymentMilestone && (values.po_id ? !orders.isSuccess || !selectedOrder : !vendors.isSuccess || !vendors.data?.some((vendor) => vendor.id === values.vendor_id)))
             }
-            onClick={() => mutation.mutate()}
+            onClick={() => {
+              if (posting.current) return;
+              posting.current = true;
+              mutation.mutate();
+            }}
           >
             Save
           </Button>
