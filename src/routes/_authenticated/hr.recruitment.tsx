@@ -71,6 +71,14 @@ function RecruitmentWorkspace({ actorId }: { actorId: string }) {
     },
   });
 
+  const requisitionsById = new Map(snapshot.data?.requisitions.map((item) => [item.id, item]));
+  const postingCounts = new Map<string, number>();
+  for (const posting of snapshot.data?.postings ?? []) {
+    if (posting.requisition_id) {
+      postingCounts.set(posting.requisition_id, (postingCounts.get(posting.requisition_id) ?? 0) + 1);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
@@ -110,7 +118,9 @@ function RecruitmentWorkspace({ actorId }: { actorId: string }) {
               <TableBody>
                 {snapshot.data?.requisitions.map((requisition) => (
                   <TableRow key={requisition.id}>
-                    <TableCell className="font-medium"><span className="mr-2 font-mono text-xs text-muted-foreground">{requisition.requisition_code ?? "Draft"}</span>{requisition.title}</TableCell>
+                    <TableCell className="font-medium"><span className="mr-2 font-mono text-xs text-muted-foreground">{requisition.requisition_code ?? "Draft"}</span>{requisition.title}
+                      <p className="text-xs font-normal text-muted-foreground">{postingCounts.get(requisition.id) ?? 0} career openings</p>
+                    </TableCell>
                     <TableCell>{requisition.department?.name ?? "—"}</TableCell>
                     <TableCell><Badge variant="outline">{requisition.status}</Badge></TableCell>
                     <TableCell>{requisition.headcount} seat{requisition.headcount > 1 ? "s" : ""}</TableCell>
@@ -149,6 +159,12 @@ function RecruitmentWorkspace({ actorId }: { actorId: string }) {
                     <TableCell>
                       <div>
                         <p className="font-medium"><span className="mr-2 font-mono text-xs text-muted-foreground">{posting.job_code ?? "Draft"}</span>{posting.title}</p>
+                        {posting.requisition_id && (
+                          <p className="text-xs text-muted-foreground">
+                            Requisition {requisitionsById.get(posting.requisition_id)?.requisition_code ??
+                              requisitionsById.get(posting.requisition_id)?.title ?? "unavailable"}
+                          </p>
+                        )}
                         {posting.is_published ? (
                           <Link className="text-xs text-primary underline" to="/careers/$slug" params={{ slug: posting.slug }}>
                             View public opening
