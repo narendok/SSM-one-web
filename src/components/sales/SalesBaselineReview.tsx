@@ -37,18 +37,29 @@ export function SalesBaselineReview({
 
   if (status.isError) return <p role="alert">Client review status could not be loaded.</p>;
   if (!status.data) return null;
-  const eligible = status.data.recipients.some((recipient) => recipient.id === contactId);
+  const recipients = status.isError ? [] : status.data?.recipients ?? [];
+  const eligible = recipients.some((recipient) => recipient.id === contactId);
 
   return (
     <section className="mt-4 space-y-2 rounded-md border p-3" aria-label="Client sign-off">
-      <h3 className="font-medium">Client sign-off</h3>
-      {status.data.reviews.map((review) => (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-medium">Client sign-off</h3>
+        <Button type="button" size="sm" variant="outline" disabled={status.isFetching || mutation.isPending}
+          onClick={() => void Promise.all([
+            status.refetch(),
+            client.invalidateQueries({ queryKey: ["sales-baseline-lock"] }),
+          ])}>
+          {status.isFetching ? "Refreshing…" : "Refresh sign-off"}
+        </Button>
+      </div>
+      {status.isError && <p role="alert">Client review status could not be loaded.</p>}
+      {!status.isError && status.data?.reviews.map((review) => (
         <p className="text-sm" key={review.id}>
           {review.contact_name} · {review.signed_at ? "Signed" : "Awaiting sign-off"}
           {review.signed_at && <> · {new Date(review.signed_at).toLocaleString()}</>}
         </p>
       ))}
-      {status.data.recipients.length ? (
+      {recipients.length ? (
         <div className="flex flex-wrap items-end gap-2">
           <label className="grid gap-1 text-sm">
             Authorized client contact
@@ -59,7 +70,7 @@ export function SalesBaselineReview({
               disabled={mutation.isPending}
             >
               <option value="">Select contact</option>
-              {status.data.recipients.map((recipient) => (
+              {recipients.map((recipient) => (
                 <option key={recipient.id} value={recipient.id}>
                   {recipient.name} · {recipient.email}
                 </option>
