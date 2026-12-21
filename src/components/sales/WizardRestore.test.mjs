@@ -33,6 +33,16 @@ it("restores reviewed Sales answers offline using the wizard's project-specific 
     expect(messages).toHaveBeenCalledWith({ type: "SSM_GUIDED_SELECTIONS_RESTORED", bridgeId: "demo" }, w.location.origin);
     expect(w.document.body.textContent).toContain("Reviewed thermal test");
     expect(w.document.querySelector('[aria-label*="Thermal Shock"][aria-label*="limits to confirm"]')).toBeTruthy();
+    const checkbox = w.document.querySelector('input[aria-label^="Select INT-0682 "]');
+    const send = () => {
+      w.sendGuidedDraftToSsm();
+      return messages.mock.calls.at(-1)[0].wizardConfiguration.masterRequirements;
+    };
+    checkbox.click();
+    expect(send()).not.toHaveProperty("INT-0682");
+    checkbox.click();
+    expect(send()).toEqual({ "INT-0682": "Reviewed thermal test" });
+    expect(errors).toEqual([]);
   } finally {
     w.close();
   }

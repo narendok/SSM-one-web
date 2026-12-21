@@ -8602,6 +8602,8 @@
         hint.textContent = `${entry.unit}${entry.depts?.length ? ` · ${entry.depts.join(', ')}` : ''}`;
         const selection = document.createElement('input');
         selection.type = 'checkbox';
+        // Keep the displayed answer local to this card while it is unchecked.
+        const displayedAnswer = selectedMasterRequirements[entry.id];
         selection.checked = Object.prototype.hasOwnProperty.call(selectedMasterRequirements, entry.id);
         selection.disabled = !portalCanEdit;
         selection.setAttribute('aria-label', `Select ${entry.id} ${parameterLabel}`);
@@ -8609,7 +8611,7 @@
           if (selection.checked) {
             excludedGraphicParameterIds.delete(entry.id);
             manuallySelectedParameterIds.add(entry.id);
-            if (!Object.prototype.hasOwnProperty.call(selectedMasterRequirements, entry.id)) selectedMasterRequirements[entry.id] = '';
+            if (!Object.prototype.hasOwnProperty.call(selectedMasterRequirements, entry.id)) selectedMasterRequirements[entry.id] = displayedAnswer;
           } else {
             manuallySelectedParameterIds.delete(entry.id);
             if (graphicSuggestionIds.has(entry.id)) excludedGraphicParameterIds.add(entry.id);
@@ -8624,7 +8626,7 @@
         card.append(selectLine, hint);
         if (!portalMode && savedParameterIds.has(entry.id)) {
           const reviewed = document.createElement('span');
-          reviewed.textContent = selectedMasterRequirements[entry.id];
+          reviewed.textContent = displayedAnswer;
           card.append(reviewed);
         }
         return card;
