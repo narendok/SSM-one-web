@@ -67,7 +67,7 @@ export function GuidedRequirementWizardDialog({
             <DialogTitle className="text-base">7-Step Auto-Guided Requirement Wizard</DialogTitle>
             <DialogDescription className="text-xs">
               Configure Vehicle/Power, Hardware I/O, Networks, Harness, Mounting, Production, and DVP standards. Click{" "}
-              <span className="font-medium text-foreground">Send Guided Draft to SSM</span> to populate the Master Specification form.
+              <span className="font-medium text-foreground">Send Guided Draft to SSM</span> to apply your selections to the current draft.
             </DialogDescription>
           </div>
           <div className="flex items-center gap-2">

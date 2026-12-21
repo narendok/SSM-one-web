@@ -8616,7 +8616,10 @@
       if (status) status.textContent = 'Sending draft suggestions for review…';
       const configuration = portalMode
         ? { masterRequirements: selectedMasterRequirements, masterRequirementsOnly: true }
-        : wizardState;
+        : JSON.parse(JSON.stringify({
+            ...Object.fromEntries([...userChosenWizardKeys].map(key => [key, wizardState[key]])),
+            masterRequirements: selectedMasterRequirements
+          }));
       window.parent.postMessage({
         type: 'SSM_GUIDED_REQUIREMENT_DRAFT',
         bridgeId,
