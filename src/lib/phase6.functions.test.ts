@@ -37,6 +37,18 @@ it.each([
   expect(eq).toHaveBeenCalledWith("id", id);
 });
 
+it("reports a denied inspection service call without claiming a saved decision", async () => {
+  const rpc = vi.fn()
+    .mockResolvedValueOnce({ data: true, error: null })
+    .mockResolvedValueOnce({ data: null, error: { code: "42501" } });
+  const from = vi.fn();
+  const handler = updateIncomingInspection as unknown as (input: unknown) => Promise<unknown>;
+  await expect(handler({
+    data: { id: "00000000-0000-4000-8000-000000000050", status: "HOLD", findings: null },
+    context: { userId: "reviewer", supabase: { rpc, from } },
+  })).rejects.toThrow("inspection service denied this decision");
+  expect(from).not.toHaveBeenCalled();
+});
 it.each([true, false])("derives milestone currency and checks the selected PO vendor (%s)", async (matchesVendor) => {
   insert.mockReset().mockReturnValue({
     select: () => ({ single: async () => ({ data: { id: "milestone" }, error: null }) }),

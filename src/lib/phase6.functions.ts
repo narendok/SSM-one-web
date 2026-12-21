@@ -63,6 +63,9 @@ export const updateIncomingInspection = createServerFn({ method: "POST" })
       _status: data.status,
       _findings: data.findings ?? undefined,
     });
+    if (error?.code === "42501") {
+      throw new Error("The inspection service denied this decision. Ask the portal administrator to verify Quality access.");
+    }
     if (error) throw new Error("Could not record the incoming-inspection decision.");
     const { data: saved, error: readError } = await context.supabase.from("incoming_inspections")
       .select("id,status,findings,disposition_at")
