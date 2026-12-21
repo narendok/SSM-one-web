@@ -31,8 +31,10 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const updating = useRef(false);
   const [openingResumeId, setOpeningResumeId] = useState<string | null>(null);
-  const [journeyApplication, setJourneyApplication] = useState<HrApplication | null>(null);
-  const [onboardingApplication, setOnboardingApplication] = useState<HrApplication | null>(null);
+  const [journeyId, setJourneyId] = useState<string | null>(null);
+  const journeyApplication = applications.find((item) => item.id === journeyId) ?? null;
+  const [onboardingId, setOnboardingId] = useState<string | null>(null);
+  const onboardingApplication = applications.find((item) => item.id === onboardingId && item.stage === "hired" && item.status === "hired" && offers.some((offer) => offer.application_id === item.id && offer.status === "accepted")) ?? null;
 
   const openings = new Map(applications.flatMap(({ posting }) => posting ? [[posting.id, posting.title] as const] : []));
   if (selectedOpening) openings.set(selectedOpening.id, selectedOpening.title);
@@ -136,8 +138,8 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
                     <TableCell><Badge variant={application.status === "active" ? "secondary" : "outline"}>{displayLabel(application.status)}</Badge></TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
-                        <Button variant="outline" size="sm" onClick={() => setJourneyApplication(application)}><Workflow className="h-4 w-4" /><span className="sr-only">Manage interviews and offer for {candidate?.full_name ?? "candidate"}</span></Button>
-                          {canStartOnboarding ? <Button variant="outline" size="sm" disabled={!onboardingPlansReady} onClick={() => setOnboardingApplication(application)}><UserPlus className="h-4 w-4" /><span className="sr-only">Create employee and start onboarding for {candidate?.full_name ?? "candidate"}</span></Button> : null}
+                        <Button variant="outline" size="sm" onClick={() => setJourneyId(application.id)}><Workflow className="h-4 w-4" /><span className="sr-only">Manage interviews and offer for {candidate?.full_name ?? "candidate"}</span></Button>
+                          {canStartOnboarding ? <Button variant="outline" size="sm" disabled={!onboardingPlansReady} onClick={() => setOnboardingId(application.id)}><UserPlus className="h-4 w-4" /><span className="sr-only">Create employee and start onboarding for {candidate?.full_name ?? "candidate"}</span></Button> : null}
                         {canOpenResume && candidate ? (
                           <Button variant="outline" size="sm" onClick={() => void openResume(candidate.id)} disabled={openingResumeId === candidate.id}>
                             {openingResumeId === candidate.id ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
@@ -154,8 +156,8 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
           </Table>
         </div>
       </CardContent>
-      <CandidateJourneyDialog application={journeyApplication} interviews={interviews} offer={offers.find((offer) => offer.application_id === journeyApplication?.id)} interviewers={interviewers} open={Boolean(journeyApplication)} onOpenChange={(open) => { if (!open) setJourneyApplication(null); }} />
-      <StartEmployeeOnboardingDialog key={onboardingApplication?.id ?? "closed"} application={onboardingApplication} plans={onboardingPlans} reportingManagers={interviewers} open={onboardingPlansReady && Boolean(onboardingApplication)} onOpenChange={(open) => { if (!open) setOnboardingApplication(null); }} />
+      <CandidateJourneyDialog key={journeyId ?? "closed"} application={journeyApplication} interviews={interviews} offer={offers.find((offer) => offer.application_id === journeyApplication?.id)} interviewers={interviewers} open={Boolean(journeyApplication)} onOpenChange={(open) => { if (!open) setJourneyId(null); }} />
+      <StartEmployeeOnboardingDialog key={onboardingApplication?.id ?? "closed"} application={onboardingApplication} plans={onboardingPlans} reportingManagers={interviewers} open={onboardingPlansReady && Boolean(onboardingApplication)} onOpenChange={(open) => { if (!open) setOnboardingId(null); }} />
     </Card>
   );
 }
