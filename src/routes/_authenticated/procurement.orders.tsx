@@ -147,6 +147,11 @@ function OrdersPage() {
                   <Link className="block text-xs text-primary hover:underline" to="/procurement/inward" search={{ order: o.id, grn: undefined }}>
                     View goods receipts
                   </Link>
+                  <PermissionGate permission="finance.view">
+                    <Link className="block text-xs text-primary hover:underline" to="/finance/payment-plans" search={{ order: o.id, status: undefined }}>
+                      View payment milestones
+                    </Link>
+                  </PermissionGate>
                 </TableCell>
                 <TableCell>{o.vendor?.name ?? "—"}</TableCell>
                 <TableCell><Badge variant={statusVariant(o.status)}>{statusLabel(o.status)}</Badge></TableCell>
