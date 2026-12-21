@@ -1,3 +1,4 @@
+import { ReceiptReservation } from "./ReceiptReservation";
 import { acceptedUnits, InvoiceLineReview } from "./InvoiceLineReview";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -66,6 +67,10 @@ function Review({order,actor}: {order:string;actor:string}) {
               <div className={accepted ? "font-medium" : "font-medium text-destructive"}>
                 {accepted ? "QA accepted " + item.quantity_received : reason + " · Exclude from match"}
               </div>
+              {import.meta.env.VITE_AP_RESERVATIONS_ENABLED === "true" && accepted && line &&
+                po.approved_at && po.approved_by && po.currency && ["PARTIALLY_RECEIVED","RECEIVED"].includes(po.status) &&
+                <ReceiptReservation actor={actor} order={order} line={line.id} item={item.id} currency={po.currency}
+                  received={item.quantity_received} ordered={line.quantity_ordered} />}
             </div>;
           })}
         </section>)}
