@@ -2638,6 +2638,13 @@
     const stepBar = document.getElementById('wizard-steps');
     const allSteps = Array.from(stepBar.querySelectorAll('button[id^="pill-"]'),
       button => Number(button.id.slice(5)));
+    const previewQuery = new URLSearchParams(window.location.search);
+    const previewGroups = previewQuery.get('previewGroups');
+    const settingsPreview = previewGroups !== null && !previewQuery.has('bridge') && !previewQuery.has('portal');
+    if (settingsPreview && /^[1-7](,[1-7])*$/.test(previewGroups)) {
+      const visible = new Set(previewGroups.split(',').map(Number));
+      for (const id of allSteps) document.getElementById('pill-' + id).hidden = !visible.has(id);
+    }
     const activeSteps = allSteps.filter(id => !document.getElementById('pill-' + id).hidden);
     if (!activeSteps.length) activeSteps.push(...allSteps);
     stepBar.style.setProperty('--step-count', String(activeSteps.length));
@@ -8120,6 +8127,7 @@
     }
 
     function saveFieldAuditLocal() {
+      if (settingsPreview) return alert('Saving is unavailable in Settings preview.');
       syncAuditStateFromForm();
       try {
         localStorage.setItem('ssm_field_audit_draft', JSON.stringify(fieldAuditState));
@@ -8688,6 +8696,7 @@
     });
     const sendGuidedDraftButton = document.getElementById('btn-send-guided-draft');
     if (sendGuidedDraftButton) {
+      if (settingsPreview) sendGuidedDraftButton.style.display = 'none';
       sendGuidedDraftButton.onclick = sendGuidedDraftToSsm;
       if (portalMode) sendGuidedDraftButton.disabled = true;
     }
