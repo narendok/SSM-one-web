@@ -32,14 +32,14 @@ export const Route = createFileRoute("/_authenticated/procurement/pending")({
 });
 
 function PendingDeliveriesPage() {
-  const { data: orders = [] } = useQuery({ queryKey: ["purchase_orders"], queryFn: fetchPurchaseOrders });
-  const { data: grns = [] } = useQuery({ queryKey: ["grns"], queryFn: () => fetchGrns() });
+  const ordersQuery = useQuery({ queryKey: ["purchase_orders"], queryFn: fetchPurchaseOrders });
+  const grnsQuery = useQuery({ queryKey: ["grns"], queryFn: () => fetchGrns() });
 
   const [search, setSearch] = useState("");
   const [vendor, setVendor] = useState("all");
 
-  const lines = useMemo(() => pendingLines(orders), [orders]);
-  const rejections = useMemo(() => rejectedLines(grns), [grns]);
+  const lines = useMemo(() => pendingLines(ordersQuery.data ?? []), [ordersQuery.data]);
+  const rejections = useMemo(() => rejectedLines(grnsQuery.data ?? []), [grnsQuery.data]);
 
   const vendors = useMemo(() => {
     const set = new Map<string, string>();
@@ -155,10 +155,10 @@ function PendingDeliveriesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filtered.length === 0 && (
-                  <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground py-8">Nothing pending — every order is fully delivered.</TableCell></TableRow>
+                {(ordersQuery.isPending || ordersQuery.isError || filtered.length === 0) && (
+                  <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground py-8">{ordersQuery.isPending ? "Loading purchase orders…" : ordersQuery.isError ? <><span role="alert">Purchase orders could not be loaded.</span> <Button variant="link" onClick={() => void ordersQuery.refetch()}>Retry</Button></> : lines.length ? "No pending lines match your filters." : "No outstanding purchase order lines."}</TableCell></TableRow>
                 )}
-                {filtered.map((l) => (
+                {ordersQuery.isSuccess && filtered.map((l) => (
                   <TableRow key={l.item.id} className={l.overdue ? "bg-destructive/5" : undefined}>
                     <TableCell>
                       <div className="font-medium">{l.item.mpn}</div>
@@ -196,10 +196,10 @@ function PendingDeliveriesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rejections.length === 0 && (
-                  <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground py-8">No rejected goods recorded.</TableCell></TableRow>
+                {(grnsQuery.isPending || grnsQuery.isError || rejections.length === 0) && (
+                  <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground py-8">{grnsQuery.isPending ? "Loading goods receipts…" : grnsQuery.isError ? <><span role="alert">Goods receipts could not be loaded.</span> <Button variant="link" onClick={() => void grnsQuery.refetch()}>Retry</Button></> : "No rejected goods recorded."}</TableCell></TableRow>
                 )}
-                {rejections.map(({ grn, item }) => (
+                {grnsQuery.isSuccess && rejections.map(({ grn, item }) => (
                   <TableRow key={item.id}>
                     <TableCell className="font-medium">{item.component?.part_number ?? item.component?.name ?? "—"}</TableCell>
                     <TableCell><Link className="text-primary hover:underline" to="/procurement/inward" search={{ grn: grn.id, order: undefined }}>{grn.grn_number}</Link></TableCell>
