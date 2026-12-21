@@ -301,7 +301,7 @@ export function CreatePostingDialog({
           <div className="space-y-1.5">
             <Label>Department</Label>
             <Select value={form.departmentId} disabled={Boolean(selectedRequisition)} onValueChange={(value) => setForm((current) => ({ ...current, departmentId: value }))}>
-              <SelectTrigger><SelectValue placeholder="Choose department" /></SelectTrigger>
+              <SelectTrigger aria-label="Department"><SelectValue placeholder="Choose department" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value={NONE}>Not set</SelectItem>
                 {departments.map((department) => (
