@@ -37,7 +37,14 @@ function PaymentMilestonesPage() {
         </p>
       }
     >
-      {order && <Link className="block px-4 pt-4 text-sm text-primary underline" to="/finance/payment-plans" search={{ order: undefined, status: undefined }}>Show all payment milestones</Link>}
+      {order && (
+        <nav aria-label="Purchase order evidence" className="flex flex-wrap gap-4 px-4 pt-4 text-sm text-primary underline">
+          <Link to="/finance/payment-plans" search={{ order: undefined, status: undefined }}>Show all payment milestones</Link>
+          <PermissionGate permission="procurement.view">
+            <Link to="/procurement/inward" search={{ grn: undefined, order }}>View goods receipts</Link>
+          </PermissionGate>
+        </nav>
+      )}
       <OperationalListPage
         purchaseOrderId={order}
         status={status}
