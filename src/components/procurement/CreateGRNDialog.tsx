@@ -42,7 +42,7 @@ const EMPTY_ROW: RowState = {
   reason: NO_REASON,
   note: "",
   location: NEW_LOCATION,
-  newLabel: "Basement Store 11 - Rack B3",
+  newLabel: "",
   lot: "",
 };
 
@@ -78,7 +78,7 @@ export function CreateGRNDialog({
   const [selected, setSelected] = useState("");
   const [invoiceNo, setInvoiceNo] = useState("");
   const [invoiceDate, setInvoiceDate] = useState("");
-  const [storeNotes, setStoreNotes] = useState("Basement Store 11");
+  const [storeNotes, setStoreNotes] = useState("");
   const [rows, setRows] = useState<Record<string, RowState>>({});
   const [saving, setSaving] = useState(false);
   const posting = useRef(false);
@@ -94,6 +94,7 @@ export function CreateGRNDialog({
       setSelected(poId ?? "");
       setInvoiceNo("");
       setInvoiceDate("");
+      setStoreNotes("");
       setRows({});
       setPendingReceipt(null);
     }
@@ -170,12 +171,16 @@ export function CreateGRNDialog({
         toast.error(`${it.mpn}: choose why the ${rej} units were rejected`);
         return;
       }
+      if (qty > 0 && r.location === NEW_LOCATION && !r.newLabel.trim()) {
+        toast.error(`${it.mpn}: enter a storage location for accepted units`);
+        return;
+      }
       items.push({
         po_item_id: it.id,
         component_id: it.component_id,
         location_id: r.location === NEW_LOCATION ? null : r.location,
         location_type: "store",
-        location_label: r.newLabel.trim() || "Basement Store 11",
+        location_label: r.location === NEW_LOCATION ? r.newLabel.trim() || undefined : undefined,
         quantity: qty,
         quantity_rejected: rej,
         rejection_reason: rej > 0 ? r.reason : null,
@@ -273,7 +278,7 @@ export function CreateGRNDialog({
             </div>
             <div className="space-y-1 sm:col-span-4">
               <Label>Storage notes</Label>
-              <Input value={storeNotes} onChange={(e) => setStoreNotes(e.target.value)} placeholder="Basement Store 11, Rack B" />
+              <Input value={storeNotes} onChange={(e) => setStoreNotes(e.target.value)} placeholder="Optional storage notes" />
             </div>
           </div>
 
@@ -351,7 +356,7 @@ export function CreateGRNDialog({
                           {r.location === NEW_LOCATION && (
                             <Input className="h-8 mt-1" value={r.newLabel}
                               onChange={(e) => setRow(it.id, { newLabel: e.target.value })}
-                              placeholder="Basement Store 11 - Rack B3" />
+                              placeholder="Enter storage location" />
                           )}
                         </TableCell>
                         <TableCell>

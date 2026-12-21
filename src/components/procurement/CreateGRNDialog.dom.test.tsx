@@ -38,6 +38,9 @@ it("replays the exact original receipt after the PO becomes fully received", asy
   fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "INV-01" } });
   fireEvent.change(screen.getByPlaceholderText("5"), { target: { value: "5" } });
   fireEvent.click(screen.getByRole("button", { name: "Post GRN for quality review" }));
+  expect(createGrn).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByPlaceholderText("Enter storage location"), { target: { value: "  Rack A2  " } });
+  fireEvent.click(screen.getByRole("button", { name: "Post GRN for quality review" }));
   await screen.findByRole("button", { name: "Retry original receipt" });
 
   await act(async () => {
@@ -49,6 +52,6 @@ it("replays the exact original receipt after the PO becomes fully received", asy
   expect(createGrn.mock.calls[1]).toEqual(createGrn.mock.calls[0]);
   expect(createGrn.mock.calls[0][0]).toMatchObject({
     po_id: "order-one", vendor_invoice_number: "INV-01", idempotency_key: expect.any(String),
-    items: [{ po_item_id: "line-one", quantity: 5 }],
+    storage_notes: null, items: [{ po_item_id: "line-one", quantity: 5, location_label: "Rack A2" }],
   });
 });
