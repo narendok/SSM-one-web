@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { usePermission } from "@/components/PermissionGate";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { PlusCircle } from "lucide-react";
@@ -81,6 +81,7 @@ export function CreateGRNDialog({
   const [storeNotes, setStoreNotes] = useState("Basement Store 11");
   const [rows, setRows] = useState<Record<string, RowState>>({});
   const [saving, setSaving] = useState(false);
+  const posting = useRef(false);
   const [quickAdd, setQuickAdd] = useState<PurchaseOrderItem | null>(null);
   const [qaName, setQaName] = useState("");
   const [qaManufacturer, setQaManufacturer] = useState("");
@@ -141,6 +142,7 @@ export function CreateGRNDialog({
   }
 
   async function submit() {
+    if (posting.current) return;
     if (!ordersReady || !po) return toast.error("Select an available purchase order awaiting delivery");
     if (!invoiceNo.trim()) return toast.error("Vendor invoice number is required");
 
@@ -182,6 +184,7 @@ export function CreateGRNDialog({
     }
     if (!items.length) return toast.error("Enter at least one accepted or rejected quantity");
 
+    posting.current = true;
     setSaving(true);
     const key = requestKey || crypto.randomUUID();
     if (!requestKey) setRequestKey(key);
@@ -216,13 +219,14 @@ export function CreateGRNDialog({
     } catch (e: any) {
       toast.error(e.message ?? "Could not record the goods receipt");
     } finally {
+      posting.current = false;
       setSaving(false);
     }
   }
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} onOpenChange={(next) => { if (!posting.current) onOpenChange(next); }}>
         <DialogContent className="max-w-5xl max-h-[92vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>New goods receipt note</DialogTitle>
@@ -355,7 +359,7 @@ export function CreateGRNDialog({
           )}
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button variant="outline" disabled={saving} onClick={() => { if (!posting.current) onOpenChange(false); }}>Cancel</Button>
             <Button onClick={submit} disabled={saving || !ordersReady || !po}>{saving ? "Posting…" : "Post GRN for quality review"}</Button>
           </DialogFooter>
         </DialogContent>
