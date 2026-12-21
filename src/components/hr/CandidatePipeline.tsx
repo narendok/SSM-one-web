@@ -33,6 +33,13 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
   const [journeyApplication, setJourneyApplication] = useState<HrApplication | null>(null);
   const [onboardingApplication, setOnboardingApplication] = useState<HrApplication | null>(null);
 
+  const [openingId, setOpeningId] = useState("all");
+  const openings = new Map(applications.flatMap(({ posting }) => posting ? [[posting.id, posting.title] as const] : []));
+  const activeOpening = openings.has(openingId) ? openingId : "all";
+  const visibleApplications = activeOpening === "all"
+    ? applications
+    : applications.filter(({ posting }) => posting?.id === activeOpening);
+
   async function changeStage(application: HrApplication, stage: string) {
     const status = suggestedStatus(stage, application.status);
     setUpdatingId(application.id);
@@ -66,6 +73,15 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
         <CardDescription>Review applications and move candidates through the human-reviewed hiring journey.</CardDescription>
       </CardHeader>
       <CardContent>
+        {openings.size > 0 && (
+          <label className="mb-4 grid max-w-sm gap-1 text-sm">
+            Filter by opening
+            <select className="h-9 rounded border bg-background px-2" value={activeOpening} onChange={(event) => setOpeningId(event.target.value)}>
+              <option value="all">All openings</option>
+              {[...openings].map(([id, title]) => <option key={id} value={id}>{title}</option>)}
+            </select>
+          </label>
+        )}
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
@@ -79,7 +95,7 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
               </TableRow>
             </TableHeader>
             <TableBody>
-              {applications.map((application) => {
+              {visibleApplications.map((application) => {
                 const candidate = application.candidate;
                 const canOpenResume = Boolean(candidate && candidate.resume_storage_path);
                 const offer = offers.find((item) => item.application_id === application.id);
@@ -116,7 +132,7 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
                   </TableRow>
                 );
               })}
-              {!applications.length && <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">No applications yet.</TableCell></TableRow>}
+              {!visibleApplications.length && <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">No applications yet.</TableCell></TableRow>}
             </TableBody>
           </Table>
         </div>
