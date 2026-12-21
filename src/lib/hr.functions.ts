@@ -72,7 +72,7 @@ const launchOnboardingSchema = z.object({
   designation: z.string().trim().max(160).nullable(),
   departmentId: z.string().uuid().nullable(),
   reportingManagerUserId: z.string().uuid().nullable(),
-  startDate: z.string().min(10).nullable(),
+  startDate: z.string().date().nullable(),
   welcomeKitRequired: z.boolean(),
 });
 
@@ -507,12 +507,13 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
       if (departmentError) throw new Error(departmentError.message);
     }
 
+    const startedAt = new Date().toISOString();
     const { data: onboarding, error: onboardingError } = await supabaseAdmin.from("hr_employee_onboardings").insert({
       application_id: data.applicationId,
       employee_id: employee.id,
       plan_id: data.planId,
       status: "in_progress",
-      started_at: new Date().toISOString(),
+      started_at: startedAt,
       welcome_kit_status: data.welcomeKitRequired ? "pending" : "not_required",
       created_by: context.userId,
     }).select("id").single();
@@ -520,10 +521,10 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
 
     if (data.planId) {
       if (templateItems?.length) {
-        const start = data.startDate ? new Date(`${data.startDate}T12:00:00`) : new Date();
+        const start = new Date(data.startDate ?? startedAt.slice(0, 10));
         const items = templateItems.map((item) => {
           const dueDate = new Date(start);
-          dueDate.setDate(dueDate.getDate() + item.due_offset_days);
+          dueDate.setUTCDate(dueDate.getUTCDate() + item.due_offset_days);
           const ownerUserId = item.owner_kind === "manager" ? data.reportingManagerUserId : item.owner_kind === "hr" ? context.userId : null;
           return {
             onboarding_id: onboarding.id,
