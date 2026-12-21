@@ -18,13 +18,14 @@ vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from:
 import { reviewPhase6Record, savePhase6Record, updateIncomingInspection } from "./phase6.functions";
 
 it.each([
-  ["ACCEPTED", "2026-09-26", true],
-  ["HOLD", "2026-09-26", false],
-  ["ACCEPTED", null, false],
-  [null, null, false],
-] as const)("confirms inspection disposition %s with timestamp %s", async (actual, dispositionAt, confirmed) => {
+  ["ACCEPTED", "2026-09-26", "reviewer", true],
+  ["ACCEPTED", "2026-09-26", "other-reviewer", false],
+  ["HOLD", "2026-09-26", "reviewer", false],
+  ["ACCEPTED", null, "reviewer", false],
+  [null, null, null, false],
+] as const)("confirms inspection disposition %s with timestamp %s and reviewer %s", async (actual, dispositionAt, reviewer, confirmed) => {
   const id = "00000000-0000-4000-8000-000000000050";
-  const saved = actual ? { id, status: actual, findings: "Verified lot", disposition_at: dispositionAt } : null;
+  const saved = actual ? { id, status: actual, findings: "Verified lot", disposition_at: dispositionAt, disposition_by: reviewer } : null;
   const eq = vi.fn(() => ({ maybeSingle: async () => ({ data: saved, error: null }) }));
   const rpc = vi.fn(async (name: string) => ({ data: name === "has_permission" ? true : null, error: null }));
   const handler = updateIncomingInspection as unknown as (input: unknown) => Promise<unknown>;

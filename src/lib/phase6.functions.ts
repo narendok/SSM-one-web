@@ -68,10 +68,10 @@ export const updateIncomingInspection = createServerFn({ method: "POST" })
     }
     if (error) throw new Error("Could not record the incoming-inspection decision.");
     const { data: saved, error: readError } = await context.supabase.from("incoming_inspections")
-      .select("id,status,findings,disposition_at")
+      .select("id,status,findings,disposition_at,disposition_by")
       .eq("id", data.id)
       .maybeSingle();
-    if (readError || !saved?.disposition_at || saved.status !== data.status ||
+    if (readError || !saved?.disposition_at || saved.disposition_by !== context.userId || saved.status !== data.status ||
       (saved.findings?.trim() || null) !== (data.findings || null)) {
       throw new Error("The inspection decision could not be confirmed. Refresh the lot before retrying.");
     }
