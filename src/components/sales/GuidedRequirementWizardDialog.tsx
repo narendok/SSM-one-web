@@ -5,12 +5,14 @@ import { guidedStateToMasterSpecFields, type GuidedMasterSpecFields } from "@/li
 
 interface GuidedRequirementWizardDialogProps {
   open: boolean;
+  readSelections?: () => Array<{ id: string; value: string; included: boolean }>;
   onOpenChange: (open: boolean) => void;
   onApplyDraft: (fields: GuidedMasterSpecFields) => void | string;
 }
 
 export function GuidedRequirementWizardDialog({
   open,
+  readSelections,
   onOpenChange,
   onApplyDraft,
 }: GuidedRequirementWizardDialogProps) {
@@ -95,6 +97,12 @@ export function GuidedRequirementWizardDialog({
         <iframe
           ref={iframeRef}
           src={iframeSrc}
+          onLoad={(event) => {
+            if (!readSelections) return;
+            event.currentTarget.contentWindow?.postMessage({
+              type: "SSM_GUIDED_RESTORE_SELECTIONS", bridgeId, rows: readSelections(),
+            }, window.location.origin);
+          }}
           title="Auto-Guided Requirement Wizard"
           className="h-full w-full flex-1 rounded-md border bg-background"
         />

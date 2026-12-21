@@ -8595,6 +8595,11 @@
         selectLine.className = 'flex items-center gap-2';
         selectLine.append(selection, helpWrap);
         card.append(selectLine, hint);
+        if (!portalMode && savedParameterIds.has(entry.id)) {
+          const reviewed = document.createElement('span');
+          reviewed.textContent = selectedMasterRequirements[entry.id];
+          card.append(reviewed);
+        }
         return card;
       }));
     }
@@ -8605,6 +8610,30 @@
       renderMasterRequirements(catalogue);
       syncGraphicParameterSuggestions();
     }).catch(() => { masterStatus.textContent = 'Master catalogue unavailable. Reopen the wizard to retry.'; });
+
+    const restoreBridge = new URLSearchParams(window.location.search).get('bridge');
+    if (!portalMode && restoreBridge && window.parent !== window) {
+      function restoreSelections(event) {
+        if (event.source !== window.parent || event.origin !== window.location.origin ||
+            event.data?.type !== 'SSM_GUIDED_RESTORE_SELECTIONS' ||
+            event.data.bridgeId !== restoreBridge || !Array.isArray(event.data.rows)) return;
+        window.removeEventListener('message', restoreSelections);
+        for (const row of event.data.rows) {
+          if (!/^INT-\d{4}$/.test(row?.id) || typeof row.value !== 'string') continue;
+          if (manuallySelectedParameterIds.has(row.id) || excludedGraphicParameterIds.has(row.id)) continue;
+          if (row.included === true) {
+            selectedMasterRequirements[row.id] = row.value;
+            savedParameterIds.add(row.id);
+          } else {
+            excludedGraphicParameterIds.add(row.id);
+            delete selectedMasterRequirements[row.id];
+          }
+        }
+        updateMasterSelectionSummary();
+        renderMasterRequirements(masterCatalogue);
+      }
+      window.addEventListener('message', restoreSelections);
+    }
 
     function sendGuidedDraftToSsm() {
       const bridgeId = new URLSearchParams(window.location.search).get('bridge');

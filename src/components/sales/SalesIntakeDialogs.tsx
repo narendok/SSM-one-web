@@ -145,6 +145,16 @@ export function OpportunityDialog({ open, onOpenChange, customers, contacts, enq
     setEnquiryId(id);
   }
 
+  function readSelections() {
+    if (!proposalForm.current) return [];
+    const form = new FormData(proposalForm.current);
+    return selectedParameters.map(({ id, value }) => ({
+      id,
+      value: String(form.get("guided-" + id) ?? value),
+      included: form.has("include-" + id),
+    }));
+  }
+
   function applyGuidedDraft(fields: GuidedMasterSpecFields) {
     const form = proposalForm.current;
     if (!form) return;
@@ -240,7 +250,7 @@ export function OpportunityDialog({ open, onOpenChange, customers, contacts, enq
   <td className="py-1">
     <Textarea name={"guided-" + id} aria-label={"Value for " + id} defaultValue={value} maxLength={2000} />
   </td>
-</tr>)}</tbody></table></details>}<details className="border p-3" open={moreOptionsOpen} onToggle={(event) => setMoreOptionsOpen((event.currentTarget as HTMLDetailsElement).open)}><summary className="cursor-pointer font-medium">More Options</summary><div className="mt-3 grid gap-3 sm:grid-cols-2"><TextField label="Power / units" name="powerAndUnits" /><TextField label="Interfaces" name="interfaces" /><TextField label="Connectivity / GNSS" name="connectivityAndGnss" /><TextField label="Environment / IP" name="environmentAndIp" /><TextField label="Volumes" name="volumes" /><TextField label="Schedule" name="schedule" /><TextField label="Requested standards" name="requestedStandards" /><TextField label="Exclusions" name="exclusions" /></div></details><div className="grid gap-3 sm:grid-cols-3"><FieldSelect label="Priority" value={priority} onValueChange={(value) => setPriority(value as typeof priority)} options={["low", "medium", "high", "urgent"].map((value) => ({ value, label: value }))} /><div><Label>Next action</Label><Input name="nextAction" maxLength={1000} /></div><div><Label>Next action date</Label><Input name="nextActionDate" type="date" /></div></div><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={ndaRequired} onChange={(event) => setNdaRequired(event.target.checked)} /> NDA required before detailed requirement intake</label><DialogFooter><Button type="submit" disabled={isSubmitting || mutationBlocked}>{isSubmitting ? "Saving…" : mutationBlocked ? "Reconciliation required" : "Save proposed project"}</Button></DialogFooter></form></DialogContent></Dialog><GuidedRequirementWizardDialog open={wizardOpen} onOpenChange={setWizardOpen} onApplyDraft={applyGuidedDraft} /></>;
+</tr>)}</tbody></table></details>}<details className="border p-3" open={moreOptionsOpen} onToggle={(event) => setMoreOptionsOpen((event.currentTarget as HTMLDetailsElement).open)}><summary className="cursor-pointer font-medium">More Options</summary><div className="mt-3 grid gap-3 sm:grid-cols-2"><TextField label="Power / units" name="powerAndUnits" /><TextField label="Interfaces" name="interfaces" /><TextField label="Connectivity / GNSS" name="connectivityAndGnss" /><TextField label="Environment / IP" name="environmentAndIp" /><TextField label="Volumes" name="volumes" /><TextField label="Schedule" name="schedule" /><TextField label="Requested standards" name="requestedStandards" /><TextField label="Exclusions" name="exclusions" /></div></details><div className="grid gap-3 sm:grid-cols-3"><FieldSelect label="Priority" value={priority} onValueChange={(value) => setPriority(value as typeof priority)} options={["low", "medium", "high", "urgent"].map((value) => ({ value, label: value }))} /><div><Label>Next action</Label><Input name="nextAction" maxLength={1000} /></div><div><Label>Next action date</Label><Input name="nextActionDate" type="date" /></div></div><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={ndaRequired} onChange={(event) => setNdaRequired(event.target.checked)} /> NDA required before detailed requirement intake</label><DialogFooter><Button type="submit" disabled={isSubmitting || mutationBlocked}>{isSubmitting ? "Saving…" : mutationBlocked ? "Reconciliation required" : "Save proposed project"}</Button></DialogFooter></form></DialogContent></Dialog><GuidedRequirementWizardDialog open={wizardOpen} onOpenChange={setWizardOpen} readSelections={readSelections} onApplyDraft={applyGuidedDraft} /></>;
 }
 
 function FieldSelect({ label, value, onValueChange, options, placeholder, required = false }: { label: string; value: string; onValueChange: (value: string) => void; options: Array<{ value: string; label: string }>; placeholder?: string; required?: boolean }) { return <div><Label>{label}</Label><Select value={value} onValueChange={onValueChange} required={required}><SelectTrigger><SelectValue placeholder={placeholder ?? `Select ${label.toLowerCase()}`} /></SelectTrigger><SelectContent>{options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent></Select></div>; }

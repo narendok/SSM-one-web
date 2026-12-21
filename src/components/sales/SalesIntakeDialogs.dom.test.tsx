@@ -204,6 +204,22 @@ it("saves linked enquiry parameters with proposal wizard overrides", async () =>
   expect(screen.getByDisplayValue("Example region")).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Value for INT-0012"), { target: { value: "Reviewed region" } });
   fireEvent.click(screen.getByLabelText("Include INT-0047"));
+  fireEvent.click(screen.getByRole("button", { name: "Guided Requirement Wizard" }));
+  const reopened = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+  const send = vi.spyOn(reopened.contentWindow!, "postMessage");
+  fireEvent.load(reopened);
+  expect(send).toHaveBeenCalledWith({
+    type: "SSM_GUIDED_RESTORE_SELECTIONS",
+    bridgeId,
+    rows: [
+      { id: "INT-0012", value: "Reviewed region", included: true },
+      { id: "INT-0047", value: "24 V", included: false },
+    ],
+  }, window.location.origin);
+  fireEvent(window, new MessageEvent("message", {
+    origin: window.location.origin, source: reopened.contentWindow,
+    data: { ...message.data, wizardConfiguration: { masterRequirements: { "INT-0012": "Reviewed region" } } },
+  }));
   expect(createOpportunity).not.toHaveBeenCalled();
 
   fireEvent.submit(form);
