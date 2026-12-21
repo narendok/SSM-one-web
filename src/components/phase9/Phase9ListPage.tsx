@@ -503,6 +503,15 @@ function CreateDialog({
                       <dd>{sourceComplaint.unit?.serial_number ?? (sourceComplaint.production_unit_id ? "Unavailable" : "Not linked")}</dd>
                     </dl>
                   )}
+                  {values.complaint_id && !sourceComplaint && (complaints.isError || complaints.isSuccess) && (
+                    <div className="space-y-2">
+                      <p role="alert" className="text-sm">The selected complaint could not be verified.</p>
+                      <Button type="button" size="sm" variant="outline"
+                        onClick={() => setValues((current) => ({ ...current, complaint_id: "", warranty_claim_id: "" }))}>
+                        Clear complaint and claim
+                      </Button>
+                    </div>
+                  )}
                   {complaints.isError && (
                     <p role="alert" className="text-sm text-muted-foreground">
                       Complaints could not be loaded.{" "}
@@ -681,6 +690,7 @@ function CreateDialog({
           <Button
             disabled={
               mutation.isPending ||
+              (usesComplaintSource && Boolean(values.complaint_id) && !sourceComplaint) ||
               (Boolean(values.warranty_claim_id) &&
                 (!claims.isSuccess ||
                   !matchingClaims?.some((item) => item.id === values.warranty_claim_id))) ||
