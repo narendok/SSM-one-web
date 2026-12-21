@@ -243,7 +243,7 @@ export function PODetailView({
                   </Button>
                 )}
                 {(po.status === "SENT" || po.status === "PARTIALLY_RECEIVED") && (
-                  <Button onClick={() => onReceive(po)}><PackageCheck className="h-4 w-4" /> Receive shipment (GRN)</Button>
+                  <PermissionGate permission="inventory.manage"><Button onClick={() => onReceive(po)}><PackageCheck className="h-4 w-4" /> Receive shipment (GRN)</Button></PermissionGate>
                 )}
               </div>
             </>

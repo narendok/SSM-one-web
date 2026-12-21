@@ -45,7 +45,7 @@ function InwardPage() {
     <div className="space-y-4 p-4 md:p-6">
       <div className="flex items-center gap-2">
         <h1 className="text-xl font-semibold flex-1">Material inwarding</h1>
-        <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" /> New goods receipt note</Button>
+        <PermissionGate permission="inventory.manage"><Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" /> New goods receipt note</Button></PermissionGate>
       </div>
 
       {(grn || order) && <Button asChild variant="link" className="px-0"><Link to="/procurement/inward" search={{ grn: undefined, order: undefined }}>Show all goods receipts</Link></Button>}
