@@ -227,7 +227,7 @@ it("registers a complaint from verified dispatch and reads back its reference", 
     mock.complaintSaved = true;
     return { id: "complaint" };
   });
-  mock.shippedUnits.mockResolvedValue({
+  const units = {
     data: [{
       production_unit_id: "unit-1",
       unit: {
@@ -237,7 +237,8 @@ it("registers a complaint from verified dispatch and reads back its reference", 
       },
     }],
     error: null,
-  });
+  };
+  mock.shippedUnits.mockResolvedValue(units);
   const close = vi.fn();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -264,6 +265,22 @@ it("registers a complaint from verified dispatch and reads back its reference", 
   const unit = screen.getByRole("combobox", { name: "Shipped unit" });
   await waitFor(() => expect(unit.hasAttribute("disabled")).toBe(false));
   expect(mock.shippedUnits).toHaveBeenCalledWith("dispatch_id", "dispatch-1");
+  const lookup = vi
+    .fn()
+    .mockResolvedValueOnce({ data: [], error: null })
+    .mockResolvedValueOnce(units);
+  mock.shippedUnits.mockReturnValueOnce({ eq: lookup }).mockReturnValueOnce({ eq: lookup });
+  const serial = screen.getByLabelText("Shipped serial search");
+  fireEvent.change(serial, { target: { value: "OTHER" } });
+  expect(unit.hasAttribute("disabled")).toBe(true);
+  fireEvent.keyDown(serial, { key: "Enter" });
+  await screen.findByText(/No accessible unit on this dispatch/);
+  expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true);
+  expect(mock.save).not.toHaveBeenCalled();
+  fireEvent.change(serial, { target: { value: " SER-1 " } });
+  fireEvent.click(screen.getByRole("button", { name: "Find unit" }));
+  await screen.findByText(/Select the matching unit below/);
+  expect(lookup).toHaveBeenLastCalledWith("unit.serial_number", "SER-1");
   const scrollIntoView = HTMLElement.prototype.scrollIntoView;
   HTMLElement.prototype.scrollIntoView = vi.fn();
   try {

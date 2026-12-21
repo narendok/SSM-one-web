@@ -367,14 +367,24 @@ function CreateDialog({
     },
   });
   const selectedDispatch = dispatches.data?.find((item) => item.id === values.dispatch_id);
+  const [serial, setSerial] = useState("");
+  const [serialFilter, setSerialFilter] = useState("");
+  const searchPending = serial.trim() !== serialFilter;
+  function resetSerial() {
+    setSerial("");
+    setSerialFilter("");
+  }
   const shippedUnits = useQuery({
-    queryKey: ["complaint-shipped-units", user?.id, selectedDispatch?.id],
+    queryKey: ["complaint-shipped-units", user?.id, selectedDispatch?.id, serialFilter],
     enabled: Boolean(open && selectedDispatch),
     queryFn: async () => {
-      const { data, error } = await supabase
+      const query = supabase
         .from("production_dispatch_units")
         .select("production_unit_id,unit:production_units!inner(serial_number,firmware_reference,work_order:work_orders(work_order_number,product_name,product_variant))")
         .eq("dispatch_id", selectedDispatch!.id);
+      const { data, error } = await (serialFilter
+        ? query.eq("unit.serial_number", serialFilter)
+        : query);
       if (error) throw error;
       return data ?? [];
     },
@@ -421,6 +431,7 @@ function CreateDialog({
     },
     onSuccess: (record) => {
       toast.success("Record saved");
+      resetSerial();
       setValues({});
       onSaved(record.id);
       onOpenChange(false);
@@ -527,10 +538,66 @@ function CreateDialog({
                 </>
               ) : isComplaint && input.key === "production_unit_id" ? (
                 <>
+                  {selectedDispatch && !values.production_unit_id && (
+                    <div className="flex flex-wrap gap-2">
+                      <Input
+                        className="min-w-36 flex-1"
+                        aria-label="Shipped serial search"
+                        placeholder="Scan or enter exact serial"
+                        value={serial}
+                        onChange={(event) => {
+                          const next = event.target.value;
+                          setSerial(next);
+                          if (!next.trim()) setSerialFilter("");
+                          setValues((current) => ({ ...current, production_unit_id: "" }));
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            setSerialFilter(serial.trim());
+                          }
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setSerialFilter(serial.trim())}
+                      >
+                        Find unit
+                      </Button>
+                      {serial && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={() => {
+                            resetSerial();
+                            setValues((current) => ({ ...current, production_unit_id: "" }));
+                          }}
+                        >
+                          Clear serial
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                  {!searchPending &&
+                    serialFilter &&
+                    selectedDispatch &&
+                    shippedUnits.isSuccess &&
+                    !values.production_unit_id && (
+                      <p role="status" className="text-sm text-muted-foreground">
+                        {shippedUnits.data.length
+                          ? "Select the matching unit below"
+                          : "No accessible unit on this dispatch matches"}{" "}
+                        · {serialFilter}
+                      </p>
+                    )}
                   <Select value={values.production_unit_id || "none"} onValueChange={(value) =>
                     setValues((previous) => ({ ...previous, production_unit_id: value === "none" ? "" : value }))
                   }>
-                    <SelectTrigger id="phase9-production_unit_id" disabled={!selectedDispatch || !shippedUnits.isSuccess}>
+                    <SelectTrigger
+                      id="phase9-production_unit_id"
+                      disabled={searchPending || !selectedDispatch || !shippedUnits.isSuccess}
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -597,13 +664,14 @@ function CreateDialog({
                   )}
                   <Select
                     value={values.dispatch_id || "none"}
-                    onValueChange={(value) =>
+                    onValueChange={(value) => {
+                      resetSerial();
                       setValues((current) => ({
                         ...current,
                         dispatch_id: value === "none" ? "" : value,
                         production_unit_id: "",
-                      }))
-                    }
+                      }));
+                    }}
                   >
                     <SelectTrigger id="phase9-dispatch_id" disabled={!dispatches.isSuccess}>
                       <SelectValue />
@@ -635,7 +703,15 @@ function CreateDialog({
                     )}
                   {values.dispatch_id && (dispatches.isError || (dispatches.isSuccess && !selectedDispatch)) && (
                     <Button type="button" variant="outline" size="sm"
-                      onClick={() => setValues((current) => ({ ...current, dispatch_id: "", production_unit_id: "" }))}>
+                        onClick={() => {
+                          resetSerial();
+                          setValues((current) => ({
+                            ...current,
+                            dispatch_id: "",
+                            production_unit_id: "",
+                          }));
+                        }}
+                      >
                       Clear dispatch and serial
                     </Button>
                   )}
@@ -691,6 +767,7 @@ function CreateDialog({
           <Button
             disabled={
               mutation.isPending ||
+              (isComplaint && Boolean(serial.trim()) && (searchPending || !selectedUnit)) ||
               (usesComplaintSource && Boolean(values.complaint_id) && !sourceComplaint) ||
               (Boolean(values.warranty_claim_id) &&
                 (!claims.isSuccess ||
