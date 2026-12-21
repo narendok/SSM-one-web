@@ -93,11 +93,12 @@ function OperationalRegister({
 }) {
   const [open, setOpen] = useState(false);
   const [savedMilestoneId, setSavedMilestoneId] = useState<string | null>(null);
-  const [selected, setSelected] = useState<Record<string, unknown> | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const {
     data = [],
     isLoading,
+    isFetching,
     isError,
     refetch,
   } = useQuery({
@@ -140,6 +141,7 @@ function OperationalRegister({
       return data as Record<string, unknown>[];
     },
   });
+  const selected = isError ? undefined : data.find((record) => record.id === selectedId);
   const writePermission =
     config.table === "payment_milestones"
       ? "finance.edit"
@@ -254,7 +256,7 @@ function OperationalRegister({
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() => setSelected(record)}
+                          onClick={() => setSelectedId(String(record.id))}
                           disabled={Boolean(
                             record.status &&
                             ["REJECTED", "CLOSED", "CANCELLED", "PAID"].includes(
@@ -289,8 +291,9 @@ function OperationalRegister({
             key={String(selected.id)}
             config={config}
             record={selected}
-            onOpenChange={(value) => !value && setSelected(null)}
+            onOpenChange={(value) => !value && setSelectedId(null)}
             onSaved={refresh}
+            refreshing={isFetching}
           />
         )}
       </PermissionGate>
@@ -487,11 +490,13 @@ function ReviewDialog({
   record,
   onOpenChange,
   onSaved,
+  refreshing,
 }: {
   config: OperationalConfig;
   record: Record<string, unknown> | null;
   onOpenChange: (value: boolean) => void;
   onSaved: () => void;
+  refreshing: boolean;
 }) {
   const [notes, setNotes] = useState("");
   const mutation = useMutation({
@@ -547,7 +552,7 @@ function ReviewDialog({
               key={decision.value}
               variant={decision.tone ?? "default"}
               disabled={
-                mutation.isPending ||
+                mutation.isPending || refreshing ||
                 (config.review?.type === "payment_milestone" &&
                   decision.value === "PAID" &&
                   record?.status !== "APPROVED")
