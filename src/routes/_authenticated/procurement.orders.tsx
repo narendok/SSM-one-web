@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { useMemo, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { PermissionGate } from "@/components/PermissionGate";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Search, ShoppingCart, PackageCheck, Banknote, AlarmClock } from "lucide-react";
@@ -142,7 +142,12 @@ function OrdersPage() {
             )}
             {rows.map((o) => (
               <TableRow key={o.id} className="cursor-pointer" onClick={() => setDetailId(o.id)}>
-                <TableCell className="font-medium">{o.po_number}</TableCell>
+                <TableCell className="font-medium">
+                  {o.po_number}
+                  <Link className="block text-xs text-primary hover:underline" to="/procurement/inward" search={{ order: o.id, grn: undefined }}>
+                    View goods receipts
+                  </Link>
+                </TableCell>
                 <TableCell>{o.vendor?.name ?? "—"}</TableCell>
                 <TableCell><Badge variant={statusVariant(o.status)}>{statusLabel(o.status)}</Badge></TableCell>
                 <TableCell className="text-right">{o.items?.length ?? 0}</TableCell>

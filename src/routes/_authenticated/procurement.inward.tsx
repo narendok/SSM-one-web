@@ -14,6 +14,7 @@ import { fetchGrns } from "@/lib/procurement";
 export const Route = createFileRoute("/_authenticated/procurement/inward")({
   validateSearch: (search: Record<string, unknown>) => ({
     grn: z.string().uuid().optional().catch(undefined).parse(search.grn),
+    order: z.string().uuid().optional().catch(undefined).parse(search.order),
   }),
   component: () => (
     <PermissionGate permission="procurement.view">
@@ -34,9 +35,9 @@ export const Route = createFileRoute("/_authenticated/procurement/inward")({
 
 function InwardPage() {
   const [open, setOpen] = useState(false);
-  const { grn } = Route.useSearch();
+  const { grn, order } = Route.useSearch();
   const { data: grns = [], isLoading, isError, refetch } = useQuery({
-    queryKey: ["grns", grn ?? "all"], queryFn: () => fetchGrns(grn),
+    queryKey: ["grns", grn ?? null, order ?? null], queryFn: () => fetchGrns(grn, order),
   });
 
   return (
@@ -46,7 +47,7 @@ function InwardPage() {
         <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" /> New goods receipt note</Button>
       </div>
 
-      {grn && <Button asChild variant="link" className="px-0"><Link to="/procurement/inward" search={{ grn: undefined }}>Show all goods receipts</Link></Button>}
+      {(grn || order) && <Button asChild variant="link" className="px-0"><Link to="/procurement/inward" search={{ grn: undefined, order: undefined }}>Show all goods receipts</Link></Button>}
       <Card className="overflow-x-auto">
         <Table>
           <TableHeader>

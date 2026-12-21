@@ -146,7 +146,7 @@ export async function fetchPurchaseOrders(): Promise<PurchaseOrder[]> {
   }));
 }
 
-export async function fetchGrns(grnId?: string): Promise<GoodsReceiptNote[]> {
+export async function fetchGrns(grnId?: string, orderId?: string): Promise<GoodsReceiptNote[]> {
   let query = sb
     .from("goods_receipt_notes")
     .select(
@@ -154,6 +154,7 @@ export async function fetchGrns(grnId?: string): Promise<GoodsReceiptNote[]> {
     )
     .order("created_at", { ascending: false });
   if (grnId) query = query.eq("id", grnId);
+  if (orderId) query = query.eq("po_id", orderId);
   const { data, error } = await query;
   if (error) throw error;
   return (data ?? []) as GoodsReceiptNote[];
