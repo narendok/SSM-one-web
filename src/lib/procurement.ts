@@ -62,6 +62,7 @@ export interface GoodsReceiptNote {
   storage_location_notes: string | null;
   created_at: string;
   po?: { po_number: string; vendor?: { name: string } | null } | null;
+  inspections?: { status: string }[];
   items?: {
     id: string;
     quantity_received: number;
@@ -150,7 +151,7 @@ export async function fetchGrns(grnId?: string, orderId?: string): Promise<Goods
   let query = sb
     .from("goods_receipt_notes")
     .select(
-      "*, po:purchase_orders(po_number, vendor:vendors(name)), items:goods_receipt_items(id, quantity_received, quantity_rejected, rejection_reason, rejection_note, lot_number, component:components(name,part_number), location:locations(label,location_type))",
+      "*, po:purchase_orders(po_number, vendor:vendors(name)), inspections:incoming_inspections!incoming_inspections_grn_id_fkey(status), items:goods_receipt_items(id, quantity_received, quantity_rejected, rejection_reason, rejection_note, lot_number, component:components(name,part_number), location:locations(label,location_type))",
     )
     .order("created_at", { ascending: false });
   if (grnId) query = query.eq("id", grnId);

@@ -145,6 +145,18 @@ function InwardPage() {
                     <Link to="/procurement/supplier-quality" search={{ grn: g.id }}>View supplier NCRs</Link>
                   </Button>
                   <PermissionGate permission="quality.view">
+                    {(g.inspections ?? []).length > 0 && (
+                      <ul className="text-xs text-muted-foreground">
+                        {Object.entries((g.inspections ?? []).reduce<Record<string, number>>((counts, item) => {
+                          counts[item.status] = (counts[item.status] ?? 0) + 1;
+                          return counts;
+                        }, {})).map(([status, count]) => (
+                          <li key={status}>{status.replaceAll("_", " ")} · {count}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </PermissionGate>
+                  <PermissionGate permission="quality.view">
                     <Button asChild variant="link" size="sm">
                       <Link to="/quality/incoming" search={{ grn: g.id }}>View inspections</Link>
                     </Button>
