@@ -234,6 +234,11 @@ export function PODetailView({
               {po.notes && <p className="text-sm text-muted-foreground">{po.notes}</p>}
 
               <div className="flex flex-wrap gap-2 justify-end">
+                <Button asChild variant="outline">
+                  <Link to="/procurement/inward" search={{ order: po.id, grn: undefined }}>
+                    View goods receipts
+                  </Link>
+                </Button>
                 <Button variant="outline" onClick={() => printHtmlDocument(renderPoHtml(po), () => toast.error("Allow pop-ups to print the purchase order"))}>
                   <Printer className="h-4 w-4" /> Download PO PDF
                 </Button>

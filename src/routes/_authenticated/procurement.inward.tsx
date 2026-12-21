@@ -76,7 +76,7 @@ function InwardPage() {
             {isError && <TableRow><TableCell colSpan={9} className="py-8 text-center text-muted-foreground">Goods receipt notes could not be loaded. <Button variant="link" onClick={() => void refetch()}>Retry</Button></TableCell></TableRow>}
             {isLoading && <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">Loading…</TableCell></TableRow>}
             {!isLoading && !isError && grns.length === 0 && (
-              <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">{grn ? "This goods receipt is unavailable." : "Nothing received yet"}</TableCell></TableRow>
+              <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">{grn ? "This goods receipt is unavailable." : "No goods receipts yet."}</TableCell></TableRow>
             )}
             {grns.map((g) => (
               <TableRow key={g.id}>
