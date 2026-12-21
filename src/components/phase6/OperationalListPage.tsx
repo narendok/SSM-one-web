@@ -1,8 +1,9 @@
+import { PaymentSummary, paymentBucket, usePaymentDay } from "./PaymentSummary";
 import { MilestoneEvidence } from "./MilestoneEvidence";
 import { SupplierResponse, supplierFollowUp } from "./SupplierResponse";
 import { ScarPreview } from "./ScarPreview";
 import { Link } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, CircleAlert, Plus, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -160,7 +161,12 @@ function OperationalRegister({
   const [followUp, setFollowUp] = useState("");
   const isSupplier = config.table === "supplier_ncrs";
   const now = Date.now();
-  const rows = isSupplier && followUp ? data.filter(row => supplierFollowUp(row, now) === followUp) : data;
+  const payments = config.table === "payment_milestones";
+  const today = usePaymentDay(payments);
+  const [schedule,setSchedule] = useState("");
+  useEffect(() => { setSchedule(""); }, [purchaseOrderId, status]);
+  const rows = payments && schedule ? data.filter(row => paymentBucket(row,today) === schedule)
+    : isSupplier && followUp ? data.filter(row => supplierFollowUp(row, now) === followUp) : data;
   const colSpan = Number(isSupplier) + config.columns.length + (config.review ? 1 : 0);
   return (
     <div className="space-y-4 p-4 md:p-6">
@@ -200,6 +206,7 @@ function OperationalRegister({
           </Select>
         </div>
       )}
+      {payments && !isError && !isLoading && <PaymentSummary rows={data} today={today} selected={schedule} choose={setSchedule} />}
       {isSupplier && !isError && !isLoading && (
         <div className="space-y-2">
           <Label htmlFor="supplier-followup">Supplier follow-up</Label>
@@ -242,7 +249,7 @@ function OperationalRegister({
             ) : rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={colSpan} className="py-10 text-center text-muted-foreground">
-                  {isSupplier && followUp ? "No matching NCRs" : "No records yet"}
+                  {payments && schedule ? "No matching milestones" : isSupplier && followUp ? "No matching NCRs" : "No records yet"}
                 </TableCell>
               </TableRow>
             ) : (
@@ -312,7 +319,7 @@ function OperationalRegister({
           open={open}
           onOpenChange={setOpen}
           onSaved={(id) => {
-            if (config.table === "payment_milestones") setSavedMilestoneId(id);
+            if (config.table === "payment_milestones") { setSchedule(""); setSavedMilestoneId(id); }
             refresh();
           }}
         />}

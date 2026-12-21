@@ -207,3 +207,16 @@ it("queries supplier NCRs by receipt and refreshes when the receipt changes", as
   view.rerender(page("GRN-B"));
   await waitFor(() => expect(state.receiptReads).toEqual([["grn_id", "GRN-A"], ["grn_id", "GRN-B"]]));
 });
+
+it("filters the register and restores the original selection",async()=>{
+  state.milestoneStatus="APPROVED";
+  render(<QueryClientProvider client={new QueryClient()}>
+    <OperationalListPage config={config}/>
+  </QueryClientProvider>);
+  await screen.findByText("First account milestone");
+  fireEvent.click(screen.getByRole("button",{name:/Approved overdue/}));
+  expect(screen.queryByText("First account milestone")).toBeNull();
+  expect(screen.getByText("No matching milestones")).toBeTruthy();
+  fireEvent.click(screen.getByText("Clear schedule filter"));
+  expect(screen.getByText("First account milestone")).toBeTruthy();
+});
