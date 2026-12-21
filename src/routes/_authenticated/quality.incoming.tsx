@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_authenticated/quality/incoming")({
     grn: z.string().uuid().optional().catch(undefined).parse(search.grn),
     inspection: z.string().uuid().optional().catch(undefined).parse(search.inspection),
   }),
-  component: () => {
+  component: function IncomingQualityRoute() {
     const { grn, inspection } = Route.useSearch();
     return <PermissionGate permission="quality.view"><IncomingQualityPage key={`${grn ?? "all"}:${inspection ?? "all"}`} grn={grn} inspection={inspection} /></PermissionGate>;
   },
@@ -30,7 +30,7 @@ function IncomingQualityPage({ grn, inspection }: { grn?: string; inspection?: s
     queryKey: ["incoming_inspections", grn ?? "all", inspection ?? null],
     queryFn: async () => {
       let query = supabase.from("incoming_inspections")
-        .select("id,status,findings,disposition_at,grn:goods_receipt_notes(id,grn_number),grn_item:goods_receipt_items(lot_number,component:components(part_number))")
+        .select("id,status,findings,disposition_at,grn:goods_receipt_notes(id,grn_number),grn_item:goods_receipt_items(lot_number,quantity_received,location:locations(label),component:components(part_number))")
         .order("created_at", { ascending: false });
       if (grn) query = query.eq("grn_id", grn);
       if (inspection) query = query.eq("id", inspection);
@@ -101,6 +101,9 @@ function IncomingQualityPage({ grn, inspection }: { grn?: string; inspection?: s
                   </TableCell>
                   <TableCell>
                     <p>{item.grn_item?.component?.part_number ?? "—"}</p>
+                    {item.grn_item && <p className="text-xs text-muted-foreground">
+                      {item.grn_item.quantity_received} units received{item.grn_item.location?.label ? ` · ${item.grn_item.location.label}` : ""}
+                    </p>}
                     {item.grn_item?.lot_number && <p className="text-xs text-muted-foreground">Lot {item.grn_item.lot_number}</p>}
                   </TableCell>
                   <TableCell>
