@@ -40,7 +40,7 @@ function IncomingQualityPage({ grn }: { grn?: string }) {
   async function refreshDisposition() {
     try {
       await Promise.all(
-        ["incoming_inspections", "inventory_lots", "inventory_lots_summary", "assign_held_lots", "assignable_parts"]
+        ["incoming_inspections", "grns", "supplier_ncrs", "inventory_lots", "inventory_lots_summary", "assign_held_lots", "assignable_parts"]
           .map((key) => qc.invalidateQueries({ queryKey: [key] }, { throwOnError: true })),
       );
     } catch {
