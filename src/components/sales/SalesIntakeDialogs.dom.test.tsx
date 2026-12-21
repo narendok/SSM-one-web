@@ -29,11 +29,11 @@ function renderDialog() {
   return { queryClient, onOpenChange };
 }
 
-function renderControlledDialog() {
+function renderControlledDialog(sourceEnquiry?: Parameters<typeof OpportunityDialog>[0]["sourceEnquiry"]) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   function Harness() {
     const [open, setOpen] = useState(true);
-    return <QueryClientProvider client={queryClient}><button type="button" onClick={() => setOpen(true)}>Open proposal</button><OpportunityDialog open={open} onOpenChange={setOpen} customers={[customer]} contacts={[]} enquiries={[]} /></QueryClientProvider>;
+    return <QueryClientProvider client={queryClient}><button type="button" onClick={() => setOpen(true)}>Open proposal</button><OpportunityDialog open={open} onOpenChange={setOpen} customers={[customer]} contacts={[]} enquiries={sourceEnquiry ? [sourceEnquiry] : []} sourceEnquiry={sourceEnquiry} /></QueryClientProvider>;
   }
   render(<Harness />);
   return { queryClient };
@@ -154,10 +154,17 @@ describe("OpportunityDialog partial-save recovery", () => {
     await waitFor(() => expect(saveSpecification).toHaveBeenCalledTimes(1));
   });
 });
-it("saves only the active wizard draft and clears it after the proposal closes", async () => {
+it("saves linked enquiry parameters with proposal wizard overrides", async () => {
   createOpportunity.mockResolvedValue({ id: "opportunity-1", opportunityNumber: "OPPORTUNITY-2026-0099" });
   saveSpecification.mockResolvedValue({ specificationNumber: "MASTER-2026-0099", versionNumber: 1 });
-  renderControlledDialog();
+  renderControlledDialog({
+    id: "linked-enquiry", enquiry_number: "ENQ-001", customer,
+    source: "manual", enquiry_date: "2026-10-09", priority: "medium", status: "draft",
+    requirement_summary: "Pilot\n\nSelected Master Parameters (2):\nINT-0012: Old region\nINT-0047: 24 V",
+    application: null, product_type: null, estimated_volume: null, expected_timeline: null,
+    next_action: null, next_action_date: null, notes: null,
+    created_at: customer.created_at, updated_at: customer.updated_at,
+  });
   await completeRequiredFields();
   const proposalName = screen.getByPlaceholderText("Possible / proposed project name");
   fireEvent.change(proposalName, { target: { value: "Manual proposal" } });
@@ -186,7 +193,7 @@ it("saves only the active wizard draft and clears it after the proposal closes",
   expect(values.get("name")).toBe("Manual proposal");
   expect(values.get("requirementSummary")).toBe("Manual requirement");
   expect(values.get("powerAndUnits")).toContain("24V");
-  expect(screen.getByText("Selected wizard parameters (1)")).toBeTruthy();
+  expect(screen.getByText("Selected wizard parameters (2)")).toBeTruthy();
   expect(screen.getByText("INT-0012")).toBeTruthy();
   expect(screen.getByText("Example region")).toBeTruthy();
   expect(createOpportunity).not.toHaveBeenCalled();
@@ -201,12 +208,12 @@ it("saves only the active wizard draft and clears it after the proposal closes",
         proposedName: "Manual proposal",
         requirementSummary: "Manual requirement",
         powerAndUnits: expect.stringContaining("24V"),
-        guidedParameters: [{ id: "INT-0012", value: "Example region" }],
+        guidedParameters: [{ id: "INT-0012", value: "Example region" }, { id: "INT-0047", value: "24 V" }],
       }),
     }),
   });
   fireEvent.click(screen.getByRole("button", { name: "Open proposal" }));
-  expect(screen.queryByText("Selected wizard parameters (1)")).toBeNull();
+  expect(screen.queryByText("Example region")).toBeNull();
   expect(screen.queryByDisplayValue("Manual proposal")).toBeNull();
 });
 
