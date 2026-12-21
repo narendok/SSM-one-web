@@ -21,9 +21,10 @@ it("confirms the displayed requirement and source revision before submitting", a
     { requirement_id: "requirement", revision_number: 3, baseline_id: null, blockers: [] },
   ]);
   lock.mockResolvedValue("baseline");
+  const queryClient = new QueryClient();
   const user = userEvent.setup();
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <SalesBaselineLock
         actorId="sales"
         opportunityId="opportunity"
@@ -53,6 +54,9 @@ it("confirms the displayed requirement and source revision before submitting", a
     },
   });
   expect((await screen.findByRole("status")).textContent).toBe("Baseline locked");
+  expect(queryClient.getQueryData(["sales-baseline-lock", "sales", "opportunity", "signed-specification"])).toEqual([
+    expect.objectContaining({ baseline_id: "baseline" }),
+  ]);
 });
 
 it("shows backend blockers and withholds baseline lock while conditions remain", async () => {

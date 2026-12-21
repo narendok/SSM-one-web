@@ -55,11 +55,15 @@ export function SalesBaselineLock({
               versionId={versionId}
               locked={Boolean(row.baseline_id)}
               blockers={row.blockers}
-              onLocked={async () => {
-                await Promise.all([
-                  client.invalidateQueries({ queryKey, exact: true }),
-                  client.invalidateQueries({ queryKey: ["sales_overview"] }),
-                ]);
+              onLocked={(baselineId) => {
+                client.setQueryData<typeof result.data>(queryKey, (rows) =>
+                  rows?.map((item) =>
+                    item.requirement_id === row.requirement_id && item.revision_number === row.revision_number
+                      ? { ...item, baseline_id: baselineId }
+                      : item,
+                  ),
+                );
+                void client.invalidateQueries({ queryKey: ["sales_overview"] });
               }}
             />
           )
@@ -80,7 +84,7 @@ function BaselineLockRow({
   versionId: string;
   locked: boolean;
   blockers: string[];
-  onLocked: () => Promise<void>;
+  onLocked: (baselineId: string) => void;
 }) {
   const [confirmed, setConfirmed] = useState(false);
   const requestKey = useRef<string | null>(null);
