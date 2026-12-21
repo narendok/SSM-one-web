@@ -19,6 +19,12 @@ BEGIN
     IF v_onboarding.welcome_kit_status <> 'pending' THEN RAISE EXCEPTION 'A pending welcome kit is required'; END IF;
     UPDATE public.hr_employee_onboardings SET welcome_kit_status = 'ready' WHERE id = p_onboarding;
   ELSE
+    IF EXISTS (
+      SELECT 1 FROM public.hr_onboarding_items WHERE plan_id = v_onboarding.plan_id
+    ) AND NOT EXISTS (
+      SELECT 1 FROM public.hr_employee_onboarding_items
+      WHERE onboarding_id = p_onboarding AND source_item_id IS NOT NULL
+    ) THEN RAISE EXCEPTION 'The plan checklist is missing'; END IF;
     IF v_onboarding.welcome_kit_status NOT IN ('not_required','ready') OR EXISTS (
       SELECT 1 FROM public.hr_employee_onboarding_items
       WHERE onboarding_id = p_onboarding AND is_required AND status IS DISTINCT FROM 'completed'
