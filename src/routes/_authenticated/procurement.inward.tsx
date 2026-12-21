@@ -66,16 +66,17 @@ function InwardPage() {
               <TableHead>Vendor</TableHead>
               <TableHead>Invoice</TableHead>
               <TableHead>Received items</TableHead>
-              <TableHead className="text-right">Units</TableHead>
+              <TableHead className="text-right">Accepted at receipt</TableHead>
+              <TableHead className="text-right">Rejected at receipt</TableHead>
               <TableHead>Date</TableHead>
               <TableHead>Quality</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {isError && <TableRow><TableCell colSpan={8} className="py-8 text-center text-muted-foreground">Goods receipt notes could not be loaded. <Button variant="link" onClick={() => void refetch()}>Retry</Button></TableCell></TableRow>}
-            {isLoading && <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">Loading…</TableCell></TableRow>}
+            {isError && <TableRow><TableCell colSpan={9} className="py-8 text-center text-muted-foreground">Goods receipt notes could not be loaded. <Button variant="link" onClick={() => void refetch()}>Retry</Button></TableCell></TableRow>}
+            {isLoading && <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">Loading…</TableCell></TableRow>}
             {!isLoading && !isError && grns.length === 0 && (
-              <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">{grn ? "This goods receipt is unavailable." : "Nothing received yet"}</TableCell></TableRow>
+              <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">{grn ? "This goods receipt is unavailable." : "Nothing received yet"}</TableCell></TableRow>
             )}
             {grns.map((g) => (
               <TableRow key={g.id}>
@@ -97,6 +98,7 @@ function InwardPage() {
                     {(g.items ?? []).map((i) => (
                       <Badge key={i.id} variant="secondary" className="font-normal">
                         {i.component?.part_number ?? "part"} ×{i.quantity_received}
+                        {i.quantity_rejected > 0 && ` · ${i.quantity_rejected} rejected`}
                         {i.location ? ` → ${i.location.label}` : ""}
                       </Badge>
                     ))}
@@ -107,6 +109,9 @@ function InwardPage() {
                 </TableCell>
                 <TableCell className="text-right">
                   {(g.items ?? []).reduce((s, i) => s + i.quantity_received, 0)}
+                </TableCell>
+                <TableCell className="text-right">
+                  {(g.items ?? []).reduce((sum, item) => sum + (item.quantity_rejected ?? 0), 0)}
                 </TableCell>
                 <TableCell className="text-muted-foreground">{new Date(g.created_at).toLocaleDateString("en-IN")}</TableCell>
                 <TableCell>
