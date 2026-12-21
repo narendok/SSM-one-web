@@ -30,19 +30,29 @@ vi.mock("@/lib/sales.functions", () => ({ createCustomer: vi.fn(), createSalesEn
 vi.mock("@/lib/master-specifications.functions", () => ({ saveMasterSpecification: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: () => vi.fn() }));
 
+vi.mock("./OpportunityDetail", () => ({
+  OpportunityDetail: ({ opportunity, onOpenSourceEnquiry }: { opportunity: { name: string }; onOpenSourceEnquiry: () => void }) =>
+    <button onClick={onOpenSourceEnquiry}>{opportunity.name}</button>,
+}));
 afterEach(cleanup);
 it.each([false, true])("checks sales.manage before starting from a saved enquiry (%s)", (manage) => {
   permissions.manage = manage;
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   const customer = { id: "customer", legal_name: "Northwind", customer_code: "C1" };
   client.setQueryData(["sales_overview", "sales"], {
-    customers: [customer], contacts: [], employees: [], opportunities: [], requirements: [],
+    customers: [customer], contacts: [], employees: [], opportunities: [
+      { id: "opp", enquiry_id: "saved", name: "Existing pilot", stage: "draft", status: "draft" },
+      { id: "other", enquiry_id: "different", name: "Other pilot", stage: "draft", status: "draft" },
+    ], masterSpecifications: [], baselines: [], requirements: [],
     enquiries: [{ id: "saved", customer, enquiry_number: "ENQ-1", status: "draft",
       requirement_summary: "Pilot\n\nSelected Master Parameters (1):\nINT-0012: Region A" }],
   });
   const Page = Route.options.component!;
   render(<QueryClientProvider client={client}><Page /></QueryClientProvider>);
   fireEvent.click(screen.getByText("Open saved enquiry"));
+  expect(screen.getByText("ENQ-1")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Open linked opportunity" }));
+  fireEvent.click(screen.getByRole("button", { name: "Existing pilot" }));
   expect(screen.getByText("ENQ-1")).toBeTruthy();
   const start = screen.queryByRole("button", { name: "Start proposed project" });
   if (!manage) return expect(start).toBeNull();

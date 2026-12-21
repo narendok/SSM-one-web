@@ -1,3 +1,4 @@
+import { OpportunityDetail } from "@/components/sales/OpportunityDetail";
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link, Outlet, useLocation } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -75,6 +76,7 @@ function SalesRoute() {
 function SalesDashboardPage() {
   const [dialog, setDialog] = useState<"enquiry" | null>(null);
   const canManageSales = usePermission("sales.manage");
+  const [linkedId, setLinkedId] = useState<string | null>(null);
   const [proposalSourceId, setProposalSourceId] = useState<string | null>(null);
   const [selectedEnquiryId, setSelectedEnquiryId] = useState<string | null>(null);
   const [showExistingRecords, setShowExistingRecords] = useState(false);
@@ -124,6 +126,10 @@ function SalesDashboardPage() {
         <EnquiryDetail
           enquiry={sales.data?.enquiries.find((item) => item.id === selectedEnquiryId) ?? null}
           linkedOpportunities={sales.data?.opportunities.filter((item) => item.enquiry_id === selectedEnquiryId) ?? []}
+          onOpenOpportunity={(item) => {
+            setSelectedEnquiryId(null);
+            setLinkedId(item.id);
+          }}
           onStartProposal={canManageSales ? (enquiry) => {
             setSelectedEnquiryId(null);
             setProposalSourceId(enquiry.id);
@@ -141,6 +147,13 @@ function SalesDashboardPage() {
             enquiries={sales.data.enquiries}
           />
         )}
+        {linkedId && <LinkedOpportunity
+          key={JSON.stringify([user?.id, linkedId])}
+          opportunityId={linkedId}
+          onClose={() => setLinkedId(null)}
+          setSelectedEnquiryId={setSelectedEnquiryId}
+          setSpecificationDetail={setDetail}
+        />}
         <ProposalDetail
           detail={detail}
           requirements={sales.data?.requirements ?? []}
@@ -541,5 +554,70 @@ function AccessDenied() {
         <Link to="/">Return to workspace</Link>
       </Button>
     </section>
+  );
+}
+
+export function LinkedOpportunity({
+  opportunityId, opportunityView = "overview", onClose, setSelectedEnquiryId, setSpecificationDetail,
+}: {
+  opportunityId: string;
+  opportunityView?: "overview" | "feasibility" | "handover";
+  onClose: () => void;
+  setSelectedEnquiryId: (id: string) => void;
+  setSpecificationDetail: (detail: SalesDetail) => void;
+}) {
+  const { user } = useAuth();
+  const sales = useQuery({ ...salesOverviewQueryOptions(user?.id ?? null), refetchOnMount: false });
+  const opportunityDetail = sales.data?.opportunities.find((item) => item.id === opportunityId);
+  const opportunitySource = sales.data?.enquiries.find((item) => item.id === opportunityDetail?.enquiry_id);
+  const selectedSpecification =
+    sales.data?.masterSpecifications.find(
+      (item) => item.opportunity_id === opportunityDetail?.id,
+    ) ?? null;
+  const startBaseline = opportunityDetail
+    ? sales.data?.baselines.find(
+        (baseline) =>
+          baseline.status === "active" &&
+          sales.data?.requirements.some(
+            (requirement) =>
+              requirement.id === baseline.requirement_id &&
+              requirement.opportunity_id === opportunityDetail.id &&
+              requirement.current_revision === baseline.revision_number,
+          ),
+      )
+    : null;
+  if (!opportunityDetail) return null;
+  return (
+      <OpportunityDetail
+        actorId={user?.id}
+        startBaseline={startBaseline}
+        initialView={opportunityView}
+        opportunity={opportunityDetail}
+        specification={selectedSpecification}
+        requirements={sales.data?.requirements ?? []}
+        reviews={sales.data?.feasibilityReviews ?? []}
+        departments={sales.data?.departments ?? []}
+        employees={sales.data?.employees ?? []}
+        feasibilityProvenance={
+          sales.data?.feasibilityProvenance ?? {
+            available: false,
+            error: "Feasibility source records are unavailable.",
+          }
+        }
+        onOpenSourceEnquiry={opportunitySource ? () => {
+          onClose();
+          setSelectedEnquiryId(opportunitySource.id);
+        } : undefined}
+        onViewSpecification={() => {
+          if (opportunityDetail && selectedSpecification) {
+            onClose();
+            setSpecificationDetail({
+              opportunity: opportunityDetail,
+              specification: selectedSpecification,
+            });
+          }
+        }}
+        onOpenChange={(open) => !open && onClose()}
+      />
   );
 }

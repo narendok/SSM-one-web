@@ -4,9 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { PermissionGate, usePermission } from "@/components/PermissionGate";
 import { EnquiriesWorkspace } from "@/components/sales/EnquiriesWorkspace";
 import { EnquiryDetail } from "@/components/sales/EnquiryDetail";
-import { OpportunityDetail } from "@/components/sales/OpportunityDetail";
 import { EnquiryDialog, OpportunityDialog } from "@/components/sales/SalesIntakeDialogs";
-import { ProposalDetail } from "@/routes/_authenticated/sales";
+import { LinkedOpportunity, ProposalDetail } from "@/routes/_authenticated/sales";
 import type { MasterSpecificationSummary, SalesEnquiry, SalesOpportunity } from "@/lib/sales";
 import { salesOverviewQueryOptions } from "@/lib/sales-overview-query";
 import { useAuth } from "@/hooks/useAuth";
@@ -44,23 +43,6 @@ function EnquiriesPage() {
     opportunity: SalesOpportunity;
     specification: MasterSpecificationSummary;
   } | null>(null);
-  const opportunitySource = sales.data?.enquiries.find((item) => item.id === opportunityDetail?.enquiry_id);
-  const selectedSpecification =
-    sales.data?.masterSpecifications.find(
-      (item) => item.opportunity_id === opportunityDetail?.id,
-    ) ?? null;
-  const startBaseline = opportunityDetail
-    ? sales.data?.baselines.find(
-        (baseline) =>
-          baseline.status === "active" &&
-          sales.data?.requirements.some(
-            (requirement) =>
-              requirement.id === baseline.requirement_id &&
-              requirement.opportunity_id === opportunityDetail.id &&
-              requirement.current_revision === baseline.revision_number,
-          ),
-      )
-    : null;
   return (
     <PermissionGate permission="sales.view">
       <EnquiriesWorkspace
@@ -115,37 +97,14 @@ function EnquiriesPage() {
         }}
         onOpenChange={(open) => !open && setSelectedEnquiryId(null)}
       />
-      <OpportunityDetail
-        actorId={user?.id}
-        startBaseline={startBaseline}
-        initialView={opportunityView}
-        opportunity={opportunityDetail}
-        specification={selectedSpecification}
-        requirements={sales.data?.requirements ?? []}
-        reviews={sales.data?.feasibilityReviews ?? []}
-        departments={sales.data?.departments ?? []}
-        employees={sales.data?.employees ?? []}
-        feasibilityProvenance={
-          sales.data?.feasibilityProvenance ?? {
-            available: false,
-            error: "Feasibility source records are unavailable.",
-          }
-        }
-        onOpenSourceEnquiry={opportunitySource ? () => {
-          setOpportunityDetail(null);
-          setSelectedEnquiryId(opportunitySource.id);
-        } : undefined}
-        onViewSpecification={() => {
-          if (opportunityDetail && selectedSpecification) {
-            setOpportunityDetail(null);
-            setSpecificationDetail({
-              opportunity: opportunityDetail,
-              specification: selectedSpecification,
-            });
-          }
-        }}
-        onOpenChange={(open) => !open && setOpportunityDetail(null)}
-      />
+      {opportunityDetail && <LinkedOpportunity
+        key={JSON.stringify([user?.id, opportunityDetail.id])}
+        opportunityId={opportunityDetail.id}
+        opportunityView={opportunityView}
+        onClose={() => setOpportunityDetail(null)}
+        setSelectedEnquiryId={setSelectedEnquiryId}
+        setSpecificationDetail={setSpecificationDetail}
+      />}
       <ProposalDetail
         detail={specificationDetail}
         requirements={sales.data?.requirements ?? []}
