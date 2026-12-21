@@ -195,7 +195,9 @@ it("saves linked enquiry parameters with proposal wizard overrides", async () =>
   expect(values.get("powerAndUnits")).toContain("24V");
   expect(screen.getByText("Selected wizard parameters (2)")).toBeTruthy();
   expect(screen.getByText("INT-0012")).toBeTruthy();
-  expect(screen.getByText("Example region")).toBeTruthy();
+  expect(screen.getByDisplayValue("Example region")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Value for INT-0012"), { target: { value: "Reviewed region" } });
+  fireEvent.click(screen.getByLabelText("Include INT-0047"));
   expect(createOpportunity).not.toHaveBeenCalled();
 
   fireEvent.submit(form);
@@ -208,12 +210,12 @@ it("saves linked enquiry parameters with proposal wizard overrides", async () =>
         proposedName: "Manual proposal",
         requirementSummary: "Manual requirement",
         powerAndUnits: expect.stringContaining("24V"),
-        guidedParameters: [{ id: "INT-0012", value: "Example region" }, { id: "INT-0047", value: "24 V" }],
+        guidedParameters: [{ id: "INT-0012", value: "Reviewed region" }],
       }),
     }),
   });
   fireEvent.click(screen.getByRole("button", { name: "Open proposal" }));
-  expect(screen.queryByText("Example region")).toBeNull();
+  expect(screen.queryByDisplayValue("Reviewed region")).toBeNull();
   expect(screen.queryByDisplayValue("Manual proposal")).toBeNull();
 });
 
