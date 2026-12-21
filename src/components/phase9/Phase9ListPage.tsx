@@ -487,7 +487,7 @@ function CreateDialog({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("customer_complaints")
-        .select("id,complaint_code,title,dispatch_id,production_unit_id,unit:production_units!customer_complaints_production_unit_id_fkey(serial_number),dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number)")
+        .select("id,complaint_code,title,status,dispatch_id,production_unit_id,unit:production_units!customer_complaints_production_unit_id_fkey(serial_number),dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number)")
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data ?? [];
@@ -599,6 +599,11 @@ function CreateDialog({
                       ))}
                     </SelectContent>
                   </Select>
+                  {sourceComplaint?.status === "CLOSED" && (
+                    <p role="alert" className="text-destructive">
+                      This complaint is closed. Select an active complaint for follow-up work.
+                    </p>
+                  )}
                   {sourceComplaint && (
                     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-muted-foreground">
                       <dt>Source dispatch</dt>
@@ -860,6 +865,7 @@ function CreateDialog({
             disabled={
               mutation.isPending ||
               (isComplaint && Boolean(serial.trim()) && (searchPending || !selectedUnit)) ||
+              sourceComplaint?.status === "CLOSED" ||
               (usesComplaintSource && Boolean(values.complaint_id) && !sourceComplaint) ||
               (Boolean(values.warranty_claim_id) &&
                 (!claims.isSuccess ||

@@ -22,7 +22,7 @@ import { advanceCustomerReturn, savePhase9Record, takeServiceComplaint, advanceS
 const complaintId = "00000000-0000-4000-8000-000000000001";
 const claimId = "00000000-0000-4000-8000-000000000002";
 const otherComplaintId = "00000000-0000-4000-8000-000000000003";
-const complaint = { customer_id: "customer", production_unit_id: "unit" };
+const complaint = { status: "OPEN", customer_id: "customer", production_unit_id: "unit" };
 const claim = { complaint_id: complaintId, customer_id: "customer", production_unit_id: null };
 
 function saveReturn({
@@ -115,6 +115,13 @@ describe("return creation from warranty evidence", () => {
       expect(insert).not.toHaveBeenCalled();
     },
   );
+
+  it("rejects a return linked through a warranty to a closed complaint", async () => {
+    await expect(
+      saveReturn({ readableComplaint: { ...complaint, status: "CLOSED" } }),
+    ).rejects.toThrow("active complaint");
+    expect(insert).not.toHaveBeenCalled();
+  });
 
   it("rejects an unrelated selected complaint", async () => {
     await expect(saveReturn({ payload: { complaint_id: otherComplaintId } })).rejects.toThrow(

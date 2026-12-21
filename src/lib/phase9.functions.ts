@@ -96,10 +96,12 @@ export const savePhase9Record = createServerFn({ method: "POST" })
         if (typeof complaint_id !== "string") throw new Error("Select an accessible complaint.");
         const { data: complaint, error: readError } = await context.supabase
           .from("customer_complaints")
-          .select("customer_id,production_unit_id")
+          .select("customer_id,production_unit_id,status")
           .eq("id", complaint_id)
           .maybeSingle();
         if (readError || !complaint) throw new Error("Select an accessible complaint.");
+        if (complaint.status === "CLOSED")
+          throw new Error("Select an active complaint for follow-up work.");
         source = complaint;
       }
       payload = {
@@ -135,10 +137,12 @@ export const savePhase9Record = createServerFn({ method: "POST" })
       if (linkedComplaintId) {
         const { data: found, error } = await context.supabase
           .from("customer_complaints")
-          .select("customer_id,production_unit_id")
+          .select("customer_id,production_unit_id,status")
           .eq("id", linkedComplaintId)
           .maybeSingle();
         if (error || !found) throw new Error("The linked complaint is not accessible.");
+        if (found.status === "CLOSED")
+          throw new Error("Select an active complaint for follow-up work.");
         complaint = found;
       }
       if (
