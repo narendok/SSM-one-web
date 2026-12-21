@@ -402,12 +402,13 @@ function CreateDialog({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("customer_complaints")
-        .select("id,complaint_code,title")
+        .select("id,complaint_code,title,dispatch_id,production_unit_id,unit:production_units!customer_complaints_production_unit_id_fkey(serial_number),dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number)")
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data ?? [];
     },
   });
+  const sourceComplaint = complaints.isSuccess ? complaints.data.find((item) => item.id === values.complaint_id) : undefined;
   const mutation = useMutation({
     mutationFn: () => {
       const payload = Object.fromEntries(
@@ -494,6 +495,14 @@ function CreateDialog({
                       ))}
                     </SelectContent>
                   </Select>
+                  {sourceComplaint && (
+                    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                      <dt>Source dispatch</dt>
+                      <dd>{sourceComplaint.dispatch?.dispatch_number ?? (sourceComplaint.dispatch_id ? "Unavailable" : "Not linked")}</dd>
+                      <dt>Shipped serial</dt>
+                      <dd>{sourceComplaint.unit?.serial_number ?? (sourceComplaint.production_unit_id ? "Unavailable" : "Not linked")}</dd>
+                    </dl>
+                  )}
                   {complaints.isError && (
                     <p role="alert" className="text-sm text-muted-foreground">
                       Complaints could not be loaded.{" "}
