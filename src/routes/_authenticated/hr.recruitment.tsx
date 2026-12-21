@@ -43,6 +43,7 @@ function RecruitmentWorkspace({ actorId }: { actorId: string }) {
   const { user } = useAuth();
   const [requisitionOpen, setRequisitionOpen] = useState(false);
   const [postingOpen, setPostingOpen] = useState(false);
+  const [postingSource, setPostingSource] = useState<string | null>(null);
   const snapshot = useQuery({ queryKey: ["hr_recruitment_snapshot", actorId], queryFn: fetchRecruitmentSnapshot });
   const onboardingPlans = useQuery({ queryKey: ["hr_onboarding", actorId], queryFn: fetchOnboardingOverview });
   const publication = useMutation({
@@ -72,6 +73,7 @@ function RecruitmentWorkspace({ actorId }: { actorId: string }) {
   });
 
   const requisitionsById = new Map(snapshot.data?.requisitions.map((item) => [item.id, item]));
+  const visiblePostings = (snapshot.data?.postings ?? []).filter((posting) => !postingSource || posting.requisition_id === postingSource);
   const postingCounts = new Map<string, number>();
   for (const posting of snapshot.data?.postings ?? []) {
     if (posting.requisition_id) {
@@ -119,7 +121,9 @@ function RecruitmentWorkspace({ actorId }: { actorId: string }) {
                 {snapshot.data?.requisitions.map((requisition) => (
                   <TableRow key={requisition.id}>
                     <TableCell className="font-medium"><span className="mr-2 font-mono text-xs text-muted-foreground">{requisition.requisition_code ?? "Draft"}</span>{requisition.title}
-                      <p className="text-xs font-normal text-muted-foreground">{postingCounts.get(requisition.id) ?? 0} career openings</p>
+                      <Button type="button" size="sm" variant="link" className="block h-auto p-0 text-xs" onClick={() => setPostingSource(requisition.id)}>
+                        {postingCounts.get(requisition.id) ?? 0} career openings
+                      </Button>
                     </TableCell>
                     <TableCell>{requisition.department?.name ?? "—"}</TableCell>
                     <TableCell><Badge variant="outline">{requisition.status}</Badge></TableCell>
@@ -141,6 +145,10 @@ function RecruitmentWorkspace({ actorId }: { actorId: string }) {
         <Card>
           <CardHeader>
             <CardTitle>Career openings</CardTitle>
+            {postingSource && <div className="text-sm text-muted-foreground">
+              {requisitionsById.get(postingSource)?.title ?? "Selected requisition"}{" "}
+              <Button type="button" variant="link" size="sm" onClick={() => setPostingSource(null)}>Show all openings</Button>
+            </div>}
             <CardDescription>What candidates can already discover on Careers.</CardDescription>
           </CardHeader>
           <CardContent>
@@ -154,7 +162,7 @@ function RecruitmentWorkspace({ actorId }: { actorId: string }) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {snapshot.data?.postings.map((posting) => (
+                {visiblePostings.map((posting) => (
                   <TableRow key={posting.id}>
                     <TableCell>
                       <div>
@@ -188,7 +196,7 @@ function RecruitmentWorkspace({ actorId }: { actorId: string }) {
                     </TableCell>
                   </TableRow>
                 ))}
-                {!snapshot.data?.postings.length && <TableRow><TableCell colSpan={4} className="py-8 text-center text-muted-foreground">No openings yet.</TableCell></TableRow>}
+                {!visiblePostings.length && <TableRow><TableCell colSpan={4} className="py-8 text-center text-muted-foreground">{postingSource ? "No career openings linked to this requisition." : "No openings yet."}</TableCell></TableRow>}
               </TableBody>
             </Table>
           </CardContent>
