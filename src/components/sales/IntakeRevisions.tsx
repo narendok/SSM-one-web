@@ -41,10 +41,27 @@ export function IntakeRevisions({ actor, ids, labels, preview }: {
   if (history.isError) return <p role="alert">Revision history unavailable. Preview only. <Button variant="link" onClick={() => void history.refetch()}>Retry</Button></p>;
   if (!history.data) return <p>Loading revisions…</p>;
   const busy = change.isPending || history.isFetching;
+  const defaults = Object.keys(labels).map(Number);
+  const versions = new Map(history.data.filter((row) => row.published_at)
+    .map((row) => [row.revision, row.group_ids] as const));
+  versions.set(0, defaults);
   const describe = (items: number[]) => items.map((id) => labels[id]).join(", ");
+  function differences(from: number, to: number[]) {
+    const original = versions.get(from);
+    if (!original) return <p role="alert">Base revision {from} unavailable. Refresh history.</p>;
+    const added = to.filter((id) => !original.includes(id));
+    const removed = original.filter((id) => !to.includes(id));
+    if (!added.length && !removed.length) return <p>No group changes from revision {from}.</p>;
+    return <div className="rounded-md bg-muted p-2">
+      <p className="font-medium">Changes from revision {from}</p>
+      {!!added.length && <p>Added · {describe(added)}</p>}
+      {!!removed.length && <p>Removed · {describe(removed)}</p>}
+    </div>;
+  }
   return (
     <section className="mt-4 space-y-3 border-t pt-3 text-sm">
       <p>Organization default · revision {base} · {active ? describe(active.group_ids) : "All groups"}</p>
+      {differences(base, ids)}
       <label className="block">Reason for change
         <textarea className="block w-full rounded border bg-background p-2" maxLength={1000}
           value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)} />
@@ -56,9 +73,10 @@ export function IntakeRevisions({ actor, ids, labels, preview }: {
         const action = row.reviewed_at ? "publish" : "approve";
         return <div key={row.revision} className="space-y-1 border-t pt-2">
           <strong>Revision {row.revision} · {row.published_at ? "Published " + row.published_at : stale ? "Superseded" : row.reviewed_at ? "Approved" : "Draft"}</strong>
+          {differences(row.base_revision, row.group_ids)}
           <p>{describe(row.group_ids)}</p><p className="break-words">{row.rationale}</p>
           <Button variant="outline" disabled={busy} onClick={() => preview(row.group_ids)}>Preview revision</Button>
-          {!stale && !row.published_at && (action === "approve" && actor === row.author_id
+          {versions.has(row.base_revision) && !stale && !row.published_at && (action === "approve" && actor === row.author_id
             ? <p>Another administrator must approve this draft.</p>
             : <Button disabled={busy} onClick={() => change.mutate({ action, target: row.revision })}>
               {action === "approve" ? "Approve revision" : "Publish for new Sales enquiries"}

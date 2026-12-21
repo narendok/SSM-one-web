@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
-import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 import { IntakeGroupPreview } from "./IntakeGroupPreview";
 
 it("requires a group and previews only selected stable IDs without a submission bridge", () => {
@@ -15,4 +16,26 @@ it("requires a group and previews only selected stable IDs without a submission 
   fireEvent.click(preview);
   expect(screen.getByTitle("Sales intake preview").getAttribute("src"))
     .toBe("/auto-guided-requirement-wizard.html?previewGroups=2,6");
+});
+
+afterEach(cleanup);
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: async () => ({
+  data: [
+    { revision: 3, base_revision: 2, group_ids: [2, 6], author_id: "other", rationale: "Pilot", reviewed_at: null, published_at: null },
+    { revision: 2, base_revision: 0, group_ids: [1, 2], author_id: "other", rationale: "Initial", reviewed_at: "today", published_at: "today" },
+  ],
+}) } }));
+
+it("compares each revision to its own base and preserves edits while inspecting history", async () => {
+  render(<QueryClientProvider client={new QueryClient()}><IntakeGroupPreview actor="admin" /></QueryClientProvider>);
+  fireEvent.click(screen.getByText(/groups selected/));
+  await screen.findByText("Added · Production Batches");
+  expect(screen.getByText("Removed · Vehicle & Power")).toBeTruthy();
+  expect(screen.getByText("Changes from revision 0")).toBeTruthy();
+  const boxes = screen.getAllByRole("checkbox");
+  fireEvent.click(boxes[0]);
+  fireEvent.click(screen.getAllByRole("button", { name: "Preview revision" })[1]);
+  expect(screen.getByTitle("Sales intake preview").getAttribute("src")).toContain("previewGroups=1,2");
+  expect(boxes[0]).toHaveProperty("checked", false);
+  expect(boxes[6]).toHaveProperty("checked", true);
 });
