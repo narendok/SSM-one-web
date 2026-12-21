@@ -116,6 +116,16 @@ function OperationalRegister({
           vendor_name: record.vendor?.name ?? (record.vendor_id ? "Unavailable" : null),
         }));
       }
+      if (config.table === "supplier_ncrs") {
+        const { data, error } = await supabase.from("supplier_ncrs")
+          .select("id,ncr_number,vendor_id,grn_id,issue_summary,status,response_due_date,receipt:goods_receipt_notes!supplier_ncrs_grn_id_fkey(grn_number)")
+          .order("created_at", { ascending: false });
+        if (error) throw error;
+        return (data ?? []).map((record): Record<string, unknown> => ({
+          ...record,
+          grn_number: record.receipt?.grn_number ?? (record.grn_id ? "Unavailable" : null),
+        }));
+      }
       const { data, error } = await sb
         .from(config.table)
         .select("*")
@@ -217,7 +227,12 @@ function OperationalRegister({
                         ? <PermissionGate permission="procurement.view" fallback={record.purchase_order_number}>
                           <Link className="text-primary hover:underline" to="/procurement/orders" search={{ order: record.po_id }}>{record.purchase_order_number}</Link>
                         </PermissionGate>
-                        : String(record[column.key] ?? "—").replaceAll("_", " ")}
+                        : column.key === "grn_number" && typeof record.grn_id === "string" &&
+                          typeof record.grn_number === "string" && record.grn_number !== "Unavailable"
+                          ? <PermissionGate permission="procurement.view" fallback={record.grn_number}>
+                            <Link className="text-primary hover:underline" to="/procurement/inward" search={{ grn: record.grn_id, order: undefined }}>{record.grn_number}</Link>
+                          </PermissionGate>
+                          : String(record[column.key] ?? "—").replaceAll("_", " ")}
                     </TableCell>
                   ))}
                   {config.review && (
