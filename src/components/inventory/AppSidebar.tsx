@@ -254,7 +254,7 @@ export function AppSidebar() {
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton asChild isActive={isActive("/procurement/inward")}>
-                  <Link to="/procurement/inward" search={{ grn: undefined }}><PackageCheck className="h-4 w-4" /><span>Inwarding (GRN)</span></Link>
+                  <Link to="/procurement/inward" search={{ grn: undefined, order: undefined }}><PackageCheck className="h-4 w-4" /><span>Inwarding (GRN)</span></Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>

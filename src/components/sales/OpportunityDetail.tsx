@@ -578,7 +578,7 @@ export function OpportunityDetail({
     setEditingSpecification(false);
   }, [opportunity?.id, initialView]);
   const saved = refreshState?.opportunityId === opportunity?.id ? refreshState : null;
-  const confirmed = saved && specification?.id === saved.receipt.specificationId && version.data &&
+  const confirmed = saved && specification && specification.id === saved.receipt.specificationId && version.data &&
     version.data.version_number === specification.current_version &&
     (version.data.version_number > saved.receipt.versionNumber || version.data.id === saved.receipt.versionId);
   const specificationRefresh = confirmed ? null : saved;

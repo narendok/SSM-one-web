@@ -158,7 +158,7 @@ function InwardPage() {
                   </PermissionGate>
                   <PermissionGate permission="quality.view">
                     <Button asChild variant="link" size="sm">
-                      <Link to="/quality/incoming" search={{ grn: g.id }}>View inspections</Link>
+                      <Link to="/quality/incoming" search={{ grn: g.id, inspection: undefined }}>View inspections</Link>
                     </Button>
                   </PermissionGate>
                 </TableCell>

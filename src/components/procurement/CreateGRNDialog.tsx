@@ -208,7 +208,7 @@ export function CreateGRNDialog({
           (res.total_rejected ? `; ${res.total_rejected} rejected.` : "."),
         canInspect && res.grn_id ? {
           action: { label: "View inspections", onClick: () => void navigate({
-            to: "/quality/incoming", search: { grn: res.grn_id },
+            to: "/quality/incoming", search: { grn: res.grn_id, inspection: undefined },
           }) },
         } : undefined,
       );

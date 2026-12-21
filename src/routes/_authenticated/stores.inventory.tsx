@@ -157,12 +157,12 @@ function StoresInventoryContent() {
                   <TableCell>
                     {receipt ? <>
                       <PermissionGate permission="procurement.view" fallback={<span>{receipt.grn_number}</span>}>
-                        <Link className="text-primary hover:underline" to="/procurement/inward" search={{ grn: receipt.id }}>
+                        <Link className="text-primary hover:underline" to="/procurement/inward" search={{ grn: receipt.id, order: undefined }}>
                           {receipt.grn_number}
                         </Link>
                       </PermissionGate>
                       <PermissionGate permission="quality.view">
-                        <Link className="ml-2 text-xs text-primary hover:underline" to="/quality/incoming" search={{ grn: receipt.id }}>View inspections</Link>
+                        <Link className="ml-2 text-xs text-primary hover:underline" to="/quality/incoming" search={{ grn: receipt.id, inspection: undefined }}>View inspections</Link>
                       </PermissionGate>
                     </> : "—"}
                   </TableCell>

@@ -53,6 +53,7 @@ export function OperationalListPage({
   config,
   status,
   purchaseOrderId,
+  receiptId,
   onStatusChange,
 }: {
   config: OperationalConfig;
@@ -79,6 +80,7 @@ function OperationalRegister({
   config,
   status,
   purchaseOrderId,
+  receiptId,
   onStatusChange,
   actorId,
 }: {
