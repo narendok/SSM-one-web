@@ -16,17 +16,26 @@ async function request(action: string, args: Record<string, unknown> = {}) {
   return data;
 }
 
-export function IntakeRevisions({ actor, ids, labels, preview }: {
+export function useIntakeHistory(actor?: string) {
+  return useQuery({
+    queryKey: ["intake-revisions", actor],
+    queryFn: async () => revision.array().parse(await request("history")),
+    enabled: !!actor,
+    retry: false,
+  });
+}
+
+export function IntakeRevisions({ actor, ids, labels, preview, history, draftBase, reset }: {
+  history: ReturnType<typeof useIntakeHistory>;
+  draftBase: number | null;
+  reset: () => void;
   actor: string; ids: number[]; labels: Record<number, string>; preview: (ids: number[]) => void;
 }) {
   const [reason, setReason] = useState("");
-  const history = useQuery({
-    queryKey: ["intake-revisions", actor],
-    queryFn: async () => revision.array().parse(await request("history")),
-    retry: false,
-  });
+
   const active = history.data?.find((row) => row.published_at);
   const base = active?.revision ?? 0;
+  const outdated = draftBase !== null && draftBase !== base;
   const change = useMutation({
     mutationFn: async ({ action, target }: { action: "draft" | "approve" | "publish"; target: number }) =>
       revision.parse(await request(action, {
@@ -61,12 +70,16 @@ export function IntakeRevisions({ actor, ids, labels, preview }: {
   return (
     <section className="mt-4 space-y-3 border-t pt-3 text-sm">
       <p>Organization default · revision {base} · {active ? describe(active.group_ids) : "All groups"}</p>
-      {differences(base, ids)}
+      {outdated && <div role="alert">
+        Revision {base} is now active. Your selection is still based on revision {draftBase}.
+        <Button variant="link" onClick={() => { reset(); setReason(""); }}>Load current groups and discard draft</Button>
+      </div>}
+      {differences(draftBase ?? base, ids)}
       <label className="block">Reason for change
         <textarea className="block w-full rounded border bg-background p-2" maxLength={1000}
           value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)} />
       </label>
-      <Button disabled={busy || !ids.length || !reason.trim()} onClick={() => change.mutate({ action: "draft", target: base })}>Save draft</Button>
+      <Button disabled={busy || outdated || draftBase === null || ids.join() === (active?.group_ids ?? defaults).join() || !ids.length || !reason.trim()} onClick={() => change.mutate({ action: "draft", target: base })}>Save draft</Button>
       {change.error && <p role="alert">{change.error.message} <Button variant="link" onClick={() => void history.refetch()}>Refresh</Button></p>}
       {history.data.map((row) => {
         const stale = row.base_revision !== base;
