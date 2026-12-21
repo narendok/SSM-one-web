@@ -434,6 +434,22 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
     };
 
     const departmentId = data.departmentId ?? application.posting?.department_id ?? null;
+    let templateItems: Array<{
+      id: string; title: string; description: string | null; owner_kind: string;
+      due_offset_days: number; is_required: boolean; sort_order: number;
+    }> = [];
+    if (data.planId) {
+      const { data: plan, error: planError } = await sb.from("hr_onboarding_plans")
+        .select("department_id").eq("id", data.planId).eq("is_active", true).maybeSingle();
+      if (planError || !plan || (plan.department_id && plan.department_id !== departmentId)) {
+        throw new Error("Select an active onboarding plan for this department.");
+      }
+      const { data: items, error: templateError } = await sb.from("hr_onboarding_items")
+        .select("id,title,description,owner_kind,due_offset_days,is_required,sort_order")
+        .eq("plan_id", data.planId).order("sort_order");
+      if (templateError) throw new Error("Could not load onboarding checklist items.");
+      templateItems = items ?? [];
+    }
     const candidate = application.candidate as { full_name?: string | null; email?: string | null; phone?: string | null } | null;
     const fullName = candidate?.full_name?.trim();
     if (!fullName) throw new Error("The candidate profile is missing a name.");
@@ -490,15 +506,9 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
     if (onboardingError || !onboarding) throw new Error(onboardingError?.message ?? "Could not start onboarding.");
 
     if (data.planId) {
-      const { data: templateItems, error: templateError } = await sb
-        .from("hr_onboarding_items")
-        .select("id,title,description,owner_kind,due_offset_days,is_required,sort_order")
-        .eq("plan_id", data.planId)
-        .order("sort_order");
-      if (templateError) throw new Error(templateError.message);
       if (templateItems?.length) {
         const start = data.startDate ? new Date(`${data.startDate}T12:00:00`) : new Date();
-        const items = templateItems.map((item: any) => {
+        const items = templateItems.map((item) => {
           const dueDate = new Date(start);
           dueDate.setDate(dueDate.getDate() + item.due_offset_days);
           const ownerUserId = item.owner_kind === "manager" ? data.reportingManagerUserId : item.owner_kind === "hr" ? context.userId : null;
