@@ -285,7 +285,7 @@ it("registers a complaint from verified dispatch and reads back its reference", 
   expect(screen.getByText("SER-1", { selector: "td" })).toBeTruthy();
 });
 
-it("blocks a linked complaint when the completed dispatch is unavailable", async () => {
+it("requires explicit unlinking before saving when the completed dispatch is unavailable", async () => {
   mock.save.mockClear();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -295,17 +295,24 @@ it("blocks a linked complaint when the completed dispatch is unavailable", async
           ...config,
           table: "customer_complaints",
           columns: [],
-          inputs: [{ key: "dispatch_id", label: "Dispatch" }],
+          inputs: [{ key: "title", label: "Complaint title", required: true }, { key: "dispatch_id", label: "Dispatch" }],
         }}
         dispatchHandoffId="unavailable-dispatch"
       />
     </QueryClientProvider>,
   );
   expect((await screen.findByRole("alert")).textContent).toContain("This dispatch is unavailable");
+  fireEvent.change(screen.getByRole("textbox", { name: /^Complaint title/ }), { target: { value: "Connector fault" } });
   const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
   expect(save.disabled).toBe(true);
   fireEvent.click(save);
   expect(mock.save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Clear dispatch and serial" }));
+  expect(save.disabled).toBe(false);
+  fireEvent.click(save);
+  await waitFor(() => expect(mock.save).toHaveBeenCalledWith({
+    data: { table: "customer_complaints", payload: { title: "Connector fault" } },
+  }));
 });
 
 it("looks up an older dispatch by its exact number from Service Desk", async () => {
