@@ -30,20 +30,21 @@ export const Route = createFileRoute("/_authenticated/hr/recruitment")({
 });
 
 function RecruitmentPage() {
+  const { user } = useAuth();
   return (
     <PermissionGate permission="recruitment.manage" fallback={<p className="text-sm text-muted-foreground">You do not have access to recruitment.</p>}>
-      <RecruitmentWorkspace />
+      {user && <RecruitmentWorkspace key={user.id} actorId={user.id} />}
     </PermissionGate>
   );
 }
 
-function RecruitmentWorkspace() {
+function RecruitmentWorkspace({ actorId }: { actorId: string }) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const [requisitionOpen, setRequisitionOpen] = useState(false);
   const [postingOpen, setPostingOpen] = useState(false);
-  const snapshot = useQuery({ queryKey: ["hr_recruitment_snapshot"], queryFn: fetchRecruitmentSnapshot });
-  const onboardingPlans = useQuery({ queryKey: ["hr_onboarding"], queryFn: fetchOnboardingOverview });
+  const snapshot = useQuery({ queryKey: ["hr_recruitment_snapshot", actorId], queryFn: fetchRecruitmentSnapshot });
+  const onboardingPlans = useQuery({ queryKey: ["hr_onboarding", actorId], queryFn: fetchOnboardingOverview });
   const publication = useMutation({
     mutationFn: async (id: string) => {
       const client = supabase as unknown as {
@@ -60,9 +61,9 @@ function RecruitmentWorkspace() {
     },
     onError: (error: Error) => toast.error(error.message),
   });
-  const jobProfiles = useQuery({ queryKey: ["hr_job_profiles"], queryFn: fetchJobProfiles });
+  const jobProfiles = useQuery({ queryKey: ["hr_job_profiles", actorId], queryFn: fetchJobProfiles });
   const departments = useQuery({
-    queryKey: ["departments", "hr"],
+    queryKey: ["departments", "hr", actorId],
     queryFn: async () => {
       const { data, error } = await supabase.from("departments").select("id,name,code").eq("is_active", true).order("sort_order").order("name");
       if (error) throw error;
