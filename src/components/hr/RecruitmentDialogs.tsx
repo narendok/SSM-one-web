@@ -300,7 +300,7 @@ export function CreatePostingDialog({
           </div>
           <div className="space-y-1.5">
             <Label>Department</Label>
-            <Select value={form.departmentId} onValueChange={(value) => setForm((current) => ({ ...current, departmentId: value }))}>
+            <Select value={form.departmentId} disabled={Boolean(selectedRequisition)} onValueChange={(value) => setForm((current) => ({ ...current, departmentId: value }))}>
               <SelectTrigger><SelectValue placeholder="Choose department" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value={NONE}>Not set</SelectItem>
@@ -309,6 +309,7 @@ export function CreatePostingDialog({
                 ))}
               </SelectContent>
             </Select>
+            {selectedRequisition && <p className="text-xs text-muted-foreground">Department comes from the linked requisition.</p>}
           </div>
           <div className="space-y-1.5">
             <Label>Location</Label>
