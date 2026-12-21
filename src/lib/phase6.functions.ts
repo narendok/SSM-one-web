@@ -68,7 +68,7 @@ export const updateIncomingInspection = createServerFn({ method: "POST" })
       .select("id,status,findings,disposition_at")
       .eq("id", data.id)
       .maybeSingle();
-    if (readError || !saved || saved.status !== data.status ||
+    if (readError || !saved?.disposition_at || saved.status !== data.status ||
       (saved.findings?.trim() || null) !== (data.findings || null)) {
       throw new Error("The inspection decision could not be confirmed. Refresh the lot before retrying.");
     }

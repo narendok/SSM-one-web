@@ -17,9 +17,14 @@ vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from:
 
 import { reviewPhase6Record, savePhase6Record, updateIncomingInspection } from "./phase6.functions";
 
-it.each(["ACCEPTED", "HOLD", null])("confirms the requested inspection disposition (%s)", async (actual) => {
+it.each([
+  ["ACCEPTED", "2026-09-26", true],
+  ["HOLD", "2026-09-26", false],
+  ["ACCEPTED", null, false],
+  [null, null, false],
+] as const)("confirms inspection disposition %s with timestamp %s", async (actual, dispositionAt, confirmed) => {
   const id = "00000000-0000-4000-8000-000000000050";
-  const saved = actual ? { id, status: actual, findings: "Verified lot", disposition_at: "2026-09-26" } : null;
+  const saved = actual ? { id, status: actual, findings: "Verified lot", disposition_at: dispositionAt } : null;
   const eq = vi.fn(() => ({ maybeSingle: async () => ({ data: saved, error: null }) }));
   const rpc = vi.fn(async (name: string) => ({ data: name === "has_permission" ? true : null, error: null }));
   const handler = updateIncomingInspection as unknown as (input: unknown) => Promise<unknown>;
@@ -27,7 +32,7 @@ it.each(["ACCEPTED", "HOLD", null])("confirms the requested inspection dispositi
     data: { id, status: "ACCEPTED", findings: "Verified lot" },
     context: { userId: "reviewer", supabase: { rpc, from: () => ({ select: () => ({ eq }) }) } },
   });
-  if (actual === "ACCEPTED") await expect(result).resolves.toEqual(saved);
+  if (confirmed) await expect(result).resolves.toEqual(saved);
   else await expect(result).rejects.toThrow("could not be confirmed");
   expect(eq).toHaveBeenCalledWith("id", id);
 });
