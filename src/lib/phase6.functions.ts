@@ -97,6 +97,13 @@ export const reviewPhase6Record = createServerFn({ method: "POST" })
       _notes: data.notes ?? undefined,
     });
     if (error) throw new Error("Could not record this decision.");
+    if (data.recordType === "payment_milestone") {
+      const { data: saved, error: readError } = await context.supabase
+        .from("payment_milestones").select("status").eq("id", data.recordId).maybeSingle();
+      if (readError || saved?.status !== data.decision) {
+        throw new Error("The milestone decision could not be confirmed. Refresh the milestone before retrying.");
+      }
+    }
   });
 
 export const createRfq = createServerFn({ method: "POST" })

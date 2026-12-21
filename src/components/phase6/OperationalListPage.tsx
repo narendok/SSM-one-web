@@ -510,7 +510,10 @@ function ReviewDialog({
       onSaved();
       onOpenChange(false);
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error: Error) => {
+      onSaved();
+      toast.error(error.message);
+    },
   });
   if (!config.review) return null;
   return (
