@@ -333,7 +333,22 @@ it("clears a mismatched enquiry and preserves manual proposal edits on customer 
   choose(enquirySelect, /ENQ-001/);
   expect(summary.value).toBe(enquiries[0].requirement_summary);
   expect(screen.getByText("Selected wizard parameters (1)")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Guided Requirement Wizard" }));
+  const frame = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+  fireEvent(window, new MessageEvent("message", {
+    origin: window.location.origin, source: frame.contentWindow,
+    data: {
+      bridgeId: new URL(frame.src).searchParams.get("bridge"),
+      type: "SSM_GUIDED_REQUIREMENT_DRAFT",
+      wizardConfiguration: { voltageSystem: "24V", masterRequirements: { "INT-0047": "24 V" } },
+    },
+  }));
+  expect(screen.getByText("INT-0047")).toBeTruthy();
+  const power = summary.form!.elements.namedItem("powerAndUnits") as HTMLInputElement;
+  expect(power.value).toContain("24V");
   choose(customerSelect, /Contoso/);
+  expect(screen.queryByText("INT-0047")).toBeNull();
+  expect(power.value).toBe("");
   expect(enquirySelect.textContent).toContain("No linked enquiry");
   expect(summary.value).toBe("");
   expect(screen.queryByText("Selected wizard parameters (1)")).toBeNull();
