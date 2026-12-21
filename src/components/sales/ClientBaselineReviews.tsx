@@ -21,7 +21,17 @@ export function ClientBaselineReviews({ actorId }: { actorId: string }) {
     retry: false,
   });
 
-  if (result.isError) return <p role="alert">Baseline reviews could not be loaded.</p>;
+  if (result.isError) {
+    return (
+      <div role="alert" className="space-y-2">
+        <p>Baseline reviews could not be loaded.</p>
+        <Button type="button" variant="outline" size="sm" disabled={result.isFetching} onClick={() => void result.refetch()}>
+          {result.isFetching ? "Loading reviews…" : "Retry loading reviews"}
+        </Button>
+      </div>
+    );
+  }
+  if (result.isPending) return <p role="status">Loading baseline reviews…</p>;
   if (!result.isFetchedAfterMount || !result.data?.length) return null;
 
   return (

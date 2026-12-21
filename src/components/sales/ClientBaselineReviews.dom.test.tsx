@@ -76,3 +76,24 @@ it("requires fresh confirmation when an issued revision changes", async () => {
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Sign this revision" }).disabled).toBe(true);
   expect(sign).not.toHaveBeenCalled();
 });
+
+it("recovers the issued review after a failed read without submitting a signature", async () => {
+  const client = new QueryClient();
+  const user = userEvent.setup();
+  read.mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValueOnce([{
+    id: "review-one",
+    specification_version_id: "version-one",
+    specification_reference: "MASTER-001 · revision 1",
+    review_scope: { guidedParameters: [{ id: "INT-0001", value: "12 V" }] },
+    signed_at: null,
+  }]);
+  render(
+    <QueryClientProvider client={client}>
+      <ClientBaselineReviews actorId="client-one" />
+    </QueryClientProvider>,
+  );
+  await user.click(await screen.findByRole("button", { name: "Retry loading reviews" }));
+  expect(await screen.findByRole("cell", { name: "12 V" })).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Sign this revision" }).disabled).toBe(true);
+  expect(sign).not.toHaveBeenCalled();
+});
