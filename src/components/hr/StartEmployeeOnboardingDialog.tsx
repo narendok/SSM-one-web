@@ -77,7 +77,7 @@ export function StartEmployeeOnboardingDialog({ application, plans, reportingMan
 
   return <Dialog open={open} onOpenChange={changeOpen}><DialogContent><DialogHeader><DialogTitle>Create employee and begin onboarding</DialogTitle><DialogDescription>{fullName} will receive access only after their invitation is accepted.</DialogDescription></DialogHeader><form className="space-y-4" onSubmit={submit}><div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label>Employee code</Label><Input disabled value="Generated on save" /></div><div className="space-y-1.5"><Label htmlFor="official-email">Official email</Label><Input id="official-email" name="officialEmail" type="email" required defaultValue={activeApplication.candidate?.email ?? ""} /></div></div>{applicablePlans.length ? <div className="space-y-1.5"><Label>Onboarding plan</Label><Select value={planId || "__none"} onValueChange={(value) => setPlanId(value === "__none" ? "" : value)}><SelectTrigger aria-label="Onboarding plan"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="__none">No plan selected</SelectItem>{applicablePlans.map((plan) => <SelectItem key={plan.id} value={plan.id}>{plan.name}</SelectItem>)}</SelectContent></Select>
 {selectedPlan && <details className="rounded border p-2 text-sm">
-  <summary>Checklist preview ({selectedPlan.items?.length ?? 0} steps)</summary>
+  <summary>Checklist preview ({selectedPlan.items?.length ?? 0} {selectedPlan.items?.length === 1 ? "step" : "steps"})</summary>
   <ul className="mt-1 space-y-1">
     {selectedPlan.items?.map((item) => (
       <li key={item.id}>{item.title} · {item.owner_kind} · day {item.due_offset_days}{item.is_required ? " · required" : ""}</li>
