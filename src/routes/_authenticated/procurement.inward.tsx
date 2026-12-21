@@ -125,7 +125,7 @@ function InwardPage() {
         </Table>
       </Card>
 
-      <CreateGRNDialog open={open} onOpenChange={setOpen} />
+      <CreateGRNDialog open={open} onOpenChange={setOpen} poId={order} />
     </div>
   );
 }
