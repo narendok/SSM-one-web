@@ -94,6 +94,11 @@ function InwardPage() {
                 </TableCell>
                 <TableCell className="text-muted-foreground">{new Date(g.created_at).toLocaleDateString("en-IN")}</TableCell>
                 <TableCell>
+                  <PermissionGate permission="inventory.view">
+                    <Button asChild variant="link" size="sm">
+                      <Link to="/stores/inventory" search={{ grn: g.id }}>View receipt lots</Link>
+                    </Button>
+                  </PermissionGate>
                   <PermissionGate permission="quality.view">
                     <Button asChild variant="link" size="sm">
                       <Link to="/quality/incoming" search={{ grn: g.id }}>View inspections</Link>
