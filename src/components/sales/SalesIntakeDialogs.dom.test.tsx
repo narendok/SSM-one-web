@@ -281,7 +281,7 @@ it("clears a mismatched enquiry and preserves manual proposal edits on customer 
     created_at: customer.created_at, updated_at: customer.updated_at,
   };
   const enquiries = [
-    { ...detail, id: "enquiry-1", enquiry_number: "ENQ-001", customer, requirement_summary: "Northwind pilot" },
+    { ...detail, id: "enquiry-1", enquiry_number: "ENQ-001", customer, requirement_summary: "Northwind pilot\n\nSelected Master Parameters (1):\nINT-0012: Example region" },
     { ...detail, id: "enquiry-2", enquiry_number: "ENQ-002", customer: other, requirement_summary: "Contoso pilot" },
   ] satisfies Parameters<typeof OpportunityDialog>[0]["enquiries"];
   render(
@@ -298,10 +298,12 @@ it("clears a mismatched enquiry and preserves manual proposal edits on customer 
 
   choose(customerSelect, /Northwind/);
   choose(enquirySelect, /ENQ-001/);
-  expect(summary.value).toBe("Northwind pilot");
+  expect(summary.value).toBe(enquiries[0].requirement_summary);
+  expect(screen.getByText("Selected wizard parameters (1)")).toBeTruthy();
   choose(customerSelect, /Contoso/);
   expect(enquirySelect.textContent).toContain("No linked enquiry");
   expect(summary.value).toBe("");
+  expect(screen.queryByText("Selected wizard parameters (1)")).toBeNull();
 
   choose(enquirySelect, /ENQ-002/);
   expect(summary.value).toBe("Contoso pilot");

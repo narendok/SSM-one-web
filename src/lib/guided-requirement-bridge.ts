@@ -121,6 +121,19 @@ export function normalizeGuidedMasterSelections(
   );
 }
 
+/** Recover draft suggestions from the legacy enquiry summary when the whole block is present. */
+export function readEnquiryGuidedParameters(summary: string): GuidedMasterSpecFields["selectedParameters"] {
+  const sections = [...summary.matchAll(/^Selected Master Parameters \((\d+)\):\r?\n([\s\S]*?)(?=\r?\n\r?\nAdditional Guided Details:|(?![\s\S]))/gm)];
+  if (sections.length !== 1) return [];
+
+  const [, count, block] = sections[0];
+  const rows = block.trimEnd().split(/\r?\n/).map((line) => /^((?:INT-)\d{4}): (\S.*)$/.exec(line));
+  if (rows.length !== Number(count) || rows.length > 1000 || rows.some((row) => !row || row[2].length > 2000)) return [];
+
+  const parameters = rows.flatMap((row) => row ? [{ id: row[1], value: row[2] }] : []);
+  return new Set(parameters.map(({ id }) => id)).size === parameters.length ? parameters : [];
+}
+
 /** Turn the guided HTML wizard state into normalized draft fields plus reviewable suggestions. */
 export function guidedConfigurationToDraft(state: Record<string, unknown>): GuidedRequirementDraft {
   const text = (value: unknown) => displayValue(value);

@@ -3,6 +3,7 @@ import {
   guidedConfigurationToDraft,
   guidedStateToMasterSpecFields,
   normalizeGuidedMasterSelections,
+  readEnquiryGuidedParameters,
 } from "./guided-requirement-bridge";
 import { masterSpecificationDraftSchema } from "./master-specification";
 
@@ -92,6 +93,18 @@ describe("guided-requirement-bridge", () => {
       ["INT-0001", "Acme"],
       ["INT-0012", "India"],
     ]);
+  });
+
+  it("recovers complete enquiry parameter blocks and rejects ambiguous or truncated blocks", () => {
+    const header = "Selected Master Parameters (2):";
+    const complete = [header, "INT-0012: India", "INT-0047: 24 V"].join("\n");
+    expect(readEnquiryGuidedParameters("Pilot enquiry\n\n" + complete + "\n\nAdditional Guided Details:\n- Context")).toEqual([
+      { id: "INT-0012", value: "India" },
+      { id: "INT-0047", value: "24 V" },
+    ]);
+    expect(readEnquiryGuidedParameters(header + "\nINT-0012: India")).toEqual([]);
+    expect(readEnquiryGuidedParameters(complete.replace("INT-0047", "INT-0012"))).toEqual([]);
+    expect(readEnquiryGuidedParameters(complete + "\n\n" + complete)).toEqual([]);
   });
 
   it("handles masterRequirementsOnly mode cleanly", () => {

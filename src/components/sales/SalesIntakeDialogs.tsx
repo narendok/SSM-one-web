@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { CreateCustomerDialog } from "@/components/sales/CreateCustomerDialog";
 import { GuidedRequirementWizardDialog } from "@/components/sales/GuidedRequirementWizardDialog";
-import type { GuidedMasterSpecFields } from "@/lib/guided-requirement-bridge";
+import { readEnquiryGuidedParameters, type GuidedMasterSpecFields } from "@/lib/guided-requirement-bridge";
 
 const NONE = "none";
 const refresh = (queryClient: ReturnType<typeof useQueryClient>) => queryClient.invalidateQueries({ queryKey: ["sales_overview"] });
@@ -103,8 +103,13 @@ export function OpportunityDialog({ open, onOpenChange, customers, contacts, enq
   const create = useServerFn(createSalesOpportunity);
   const saveSpecification = useServerFn(saveMasterSpecification);
   const queryClient = useQueryClient();
-  const [customerId, setCustomerId] = useState(sourceEnquiry?.customer?.id ?? ""); const [contactId, setContactId] = useState(NONE); const [enquiryId, setEnquiryId] = useState(sourceEnquiry?.customer?.id ? sourceEnquiry.id : NONE); const [priority, setPriority] = useState<"low" | "medium" | "high" | "urgent">("medium"); const [ndaRequired, setNdaRequired] = useState(false); const [workstreams, setWorkstreams] = useState<string[]>(["HARDWARE"]); const [isSubmitting, setIsSubmitting] = useState(false); const [knownOpportunity, setKnownOpportunity] = useState<{ id: string; number: string | null } | null>(null); const [completedSave, setCompletedSave] = useState<{ opportunityNumber: string | null; specificationNumber: string; versionNumber: number } | null>(null); const [refreshError, setRefreshError] = useState<string | null>(null); const [isRefreshing, setIsRefreshing] = useState(false); const [recoveryDismissalError, setRecoveryDismissalError] = useState(false); const [wizardOpen, setWizardOpen] = useState(false); const proposalForm = useRef<HTMLFormElement>(null); const [selectedParameters, setSelectedParameters] = useState<GuidedMasterSpecFields["selectedParameters"]>([]); const [moreOptionsOpen, setMoreOptionsOpen] = useState(false); const submitLock = useRef(false);
+  const [customerId, setCustomerId] = useState(sourceEnquiry?.customer?.id ?? ""); const [contactId, setContactId] = useState(NONE); const [enquiryId, setEnquiryId] = useState(sourceEnquiry?.customer?.id ? sourceEnquiry.id : NONE); const [priority, setPriority] = useState<"low" | "medium" | "high" | "urgent">("medium"); const [ndaRequired, setNdaRequired] = useState(false); const [workstreams, setWorkstreams] = useState<string[]>(["HARDWARE"]); const [isSubmitting, setIsSubmitting] = useState(false); const [knownOpportunity, setKnownOpportunity] = useState<{ id: string; number: string | null } | null>(null); const [completedSave, setCompletedSave] = useState<{ opportunityNumber: string | null; specificationNumber: string; versionNumber: number } | null>(null); const [refreshError, setRefreshError] = useState<string | null>(null); const [isRefreshing, setIsRefreshing] = useState(false); const [recoveryDismissalError, setRecoveryDismissalError] = useState(false); const [wizardOpen, setWizardOpen] = useState(false); const proposalForm = useRef<HTMLFormElement>(null); const [wizardParameters, setWizardParameters] = useState<GuidedMasterSpecFields["selectedParameters"]>([]); const [moreOptionsOpen, setMoreOptionsOpen] = useState(false); const submitLock = useRef(false);
   const contactsForCustomer = useMemo(() => contacts.filter((contact) => contact.customer_id === customerId), [contacts, customerId]);
+
+  const linkedEnquiry = enquiries.find((item) => item.id === enquiryId && item.customer?.id === customerId);
+  const enquiryParameters = readEnquiryGuidedParameters(linkedEnquiry?.requirement_summary ?? "");
+  const selectionsById = new Map([...enquiryParameters, ...wizardParameters].map((row) => [row.id, row]));
+  const selectedParameters = [...selectionsById.values()];
 
   const autoFilledFields = useRef<Record<string, string>>(enquiryDraftFields(sourceEnquiry));
 
@@ -137,13 +142,13 @@ export function OpportunityDialog({ open, onOpenChange, customers, contacts, enq
     if (fields.workstreams.length > 0) {
       setWorkstreams((current) => [...new Set([...current, ...fields.workstreams])]);
     }
-    setSelectedParameters(fields.selectedParameters);
+    setWizardParameters(fields.selectedParameters);
     setMoreOptionsOpen(true);
     toast.success("Guided draft applied to empty fields. Review before saving.");
   }
 
   function resetCompletedDraft() {
-    setCustomerId(""); setContactId(NONE); setEnquiryId(NONE); setPriority("medium"); setNdaRequired(false); setWorkstreams(["HARDWARE"]); setCompletedSave(null); setRefreshError(null); setMoreOptionsOpen(false); setSelectedParameters([]);
+    setCustomerId(""); setContactId(NONE); setEnquiryId(NONE); setPriority("medium"); setNdaRequired(false); setWorkstreams(["HARDWARE"]); setCompletedSave(null); setRefreshError(null); setMoreOptionsOpen(false); setWizardParameters([]);
   }
 
   function handleOpenChange(nextOpen: boolean) {
