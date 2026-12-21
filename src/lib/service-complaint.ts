@@ -7,3 +7,17 @@ export function canAdvanceComplaint(from: ActiveComplaintState, to: ComplaintAct
     ? to === "PENDING_CUSTOMER" || to === "CLOSED"
     : to === "INVESTIGATING";
 }
+
+export const complaintQueues = {
+  all: "All complaints",
+  active: "All open",
+  mine: "My open",
+  unassigned: "Unassigned open",
+} as const;
+export type ComplaintQueue = keyof typeof complaintQueues;
+
+export function parseComplaintQueue(value: unknown): ComplaintQueue | undefined {
+  return typeof value === "string" && Object.hasOwn(complaintQueues, value)
+    ? (value as ComplaintQueue)
+    : undefined;
+}

@@ -1,3 +1,4 @@
+import { parseComplaintQueue } from "./service-complaint";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { departmentQuickView, departmentTaskFocus, fetchDepartmentDashboard } from "./department-dashboard";
 import type { ProjectTask } from "./tasks";
@@ -11,6 +12,24 @@ vi.mock("./tasks", async (importOriginal) => ({
 
 describe("department dashboard readback", () => {
   beforeEach(() => from.mockReset());
+
+  it("links the exact active complaint count to the corresponding register filter", async () => {
+    const statuses = vi.fn().mockResolvedValue({ count: 7, error: null });
+    from.mockImplementation((table) => ({
+      select: () => ({
+        eq: async () => ({ data: [] }),
+        in: table === "customer_complaints" ? statuses : async () => ({ count: 0 }),
+      }),
+    }));
+    const dashboard = await fetchDepartmentDashboard("operations");
+    const metric = dashboard.metrics.find((item) => item.complaintQueue);
+    expect(metric?.value).toBe(7);
+    expect(metric?.complaintQueue).toBe("active");
+    expect(statuses).toHaveBeenCalledWith("status", ["OPEN", "INVESTIGATING", "PENDING_CUSTOMER"]);
+    expect(parseComplaintQueue(metric?.complaintQueue)).toBe("active");
+    expect(parseComplaintQueue("constructor")).toBeUndefined();
+    expect(parseComplaintQueue(["mine"])).toBeUndefined();
+  });
 
   it("shows actual zero mechanical tasks and an unavailable CAD count", async () => {
     from.mockReturnValue({ select: () => ({ eq: async () => ({ data: [] }) }) });

@@ -85,6 +85,12 @@ vi.mock("@/integrations/supabase/client", () => ({
         }),
         order: () => ({
           in: (field: string, status: string[]) => ({
+            data: [
+              { id: "a", complaint_code: "CMP-A", status: "OPEN", owner_user_id: null },
+              { id: "b", complaint_code: "CMP-B", status: "INVESTIGATING", owner_user_id: "other" },
+              { id: "c", complaint_code: "CMP-C", status: "PENDING_CUSTOMER", owner_user_id: "service-reviewer" },
+              { id: "d", complaint_code: "CMP-D", status: "CLOSED" },
+            ].filter((item) => field === "status" && status.includes(item.status)),
             eq: (key: string, value: string) => mock.queue(field, status, key, value),
             is: (key: string, value: null) => mock.queue(field, status, key, value),
           }),
@@ -561,4 +567,28 @@ it("reviews an owned complaint through investigation, customer wait, resume and 
     });
   }
   expect(screen.queryByRole("button", { name: "Review ticket" })).toBeNull();
+});
+
+it("opens the dashboard queue across owners and requests a URL change for My open", async () => {
+  const change = vi.fn();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Phase9ListPage
+        queue="active"
+        onQueueChange={change}
+        config={{
+          ...config,
+          table: "customer_complaints",
+          columns: [{ key: "complaint_code", label: "Complaint" }],
+        }}
+      />
+    </QueryClientProvider>,
+  );
+  await screen.findByText("CMP-A");
+  expect(screen.getByText("CMP-B")).toBeTruthy();
+  expect(screen.getByText("CMP-C")).toBeTruthy();
+  expect(screen.queryByText("CMP-D")).toBeNull();
+  expect(screen.getByRole("button", { name: "All open" }).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "My open" }));
+  expect(change).toHaveBeenCalledWith("mine");
 });

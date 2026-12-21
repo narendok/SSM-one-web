@@ -1,4 +1,4 @@
-import { activeComplaintStates, type ActiveComplaintState, type ComplaintAction } from "@/lib/service-complaint";
+import { complaintQueues, type ComplaintQueue, activeComplaintStates, type ActiveComplaintState, type ComplaintAction } from "@/lib/service-complaint";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
@@ -63,10 +63,14 @@ export type Phase9Config = {
 };
 export function Phase9ListPage({
   config,
+  queue: routeQueue,
+  onQueueChange,
   dispatchHandoffId,
   onDispatchHandoffClosed,
 }: {
   config: Phase9Config;
+  queue?: ComplaintQueue;
+  onQueueChange?: (next: ComplaintQueue) => void;
   dispatchHandoffId?: string;
   onDispatchHandoffClosed?: () => void;
 }) {
@@ -80,7 +84,9 @@ export function Phase9ListPage({
   const isWarrantyRegister = config.table === "customer_warranty_claims";
   const columnCount =
     config.columns.length + (isComplaintRegister || isWarrantyRegister || isReturnRegister ? 1 : 0);
-  const [queue, setQueue] = useState<"all" | "mine" | "unassigned">("all");
+  const [localQueue, setLocalQueue] = useState<ComplaintQueue>("all");
+  const queue = routeQueue ?? localQueue;
+  const setQueue = onQueueChange ?? setLocalQueue;
   const queryClient = useQueryClient();
   const {
     data = [],
@@ -100,10 +106,8 @@ export function Phase9ListPage({
         if (queue !== "all") {
           if (!user) return [];
           query = query.in("status", [...activeComplaintStates]);
-          query =
-            queue === "mine"
-              ? query.eq("owner_user_id", user.id)
-              : query.is("owner_user_id", null);
+          if (queue === "mine") query = query.eq("owner_user_id", user.id);
+          if (queue === "unassigned") query = query.is("owner_user_id", null);
         }
         const { data, error } = await query;
         if (error) throw error;
@@ -177,7 +181,7 @@ export function Phase9ListPage({
       </div>
       {isComplaintRegister && (
         <div role="group" aria-label="Complaint queue" className="flex flex-wrap gap-2">
-          {(["all", "mine", "unassigned"] as const).map((key) => (
+          {(Object.keys(complaintQueues) as ComplaintQueue[]).map((key) => (
             <Button
               key={key}
               size="sm"
@@ -188,7 +192,7 @@ export function Phase9ListPage({
                 setQueue(key);
               }}
             >
-              {{ all: "All complaints", mine: "My open", unassigned: "Unassigned open" }[key]}
+              {complaintQueues[key]}
             </Button>
           ))}
         </div>
@@ -388,6 +392,7 @@ export function Phase9ListPage({
           }}
           onSaved={(id) => {
             if (config.table === "customer_complaints") {
+              void queryClient.invalidateQueries({ queryKey: ["department_dashboard", "operations"] });
               setQueue("all");
               setSavedComplaintId(id);
             }
@@ -1221,7 +1226,11 @@ function TakeComplaint({ id, code }: { id: string; code: string }) {
   const take = useMutation({
     mutationFn: () => takeServiceComplaint({ data: { complaintId: id } }),
     onError: (error) => toast.error(error.message),
-    onSettled: () => client.invalidateQueries({ queryKey: ["customer_complaints"] }),
+    onSettled: () => Promise.all([
+      client.invalidateQueries({ queryKey: ["customer_complaints"] }),
+      client.invalidateQueries({ queryKey: ["department_dashboard", "operations"] }),
+      client.invalidateQueries({ queryKey: ["warranty-complaints"] }),
+    ]),
   });
   return (
     <Button
@@ -1258,7 +1267,11 @@ function ComplaintReview({ record }: { record: Record<string, unknown> }) {
       setNote("");
       toast.success("Ticket updated · " + ticket.status.replaceAll("_", " "));
     },
-    onSettled: () => client.invalidateQueries({ queryKey: ["customer_complaints"] }),
+    onSettled: () => Promise.all([
+      client.invalidateQueries({ queryKey: ["customer_complaints"] }),
+      client.invalidateQueries({ queryKey: ["department_dashboard", "operations"] }),
+      client.invalidateQueries({ queryKey: ["warranty-complaints"] }),
+    ]),
   });
   if (!previous || typeof record.updated_at !== "string") return null;
   const stale = revision !== record.updated_at;
