@@ -183,6 +183,12 @@ it("saves linked enquiry parameters with proposal wizard overrides", async () =>
     },
   };
 
+  fireEvent(window, new MessageEvent("message", {
+    ...message, source: frame.contentWindow,
+    data: { ...message.data, wizardConfiguration: { masterRequirementsOnly: true, masterRequirements: {} } },
+  }));
+  expect(screen.getByText(/No parameters transferred/)).toBeTruthy();
+  expect(screen.getByTitle("Auto-Guided Requirement Wizard")).toBe(frame);
   fireEvent(window, new MessageEvent("message", { ...message, source: window }));
   expect(screen.getByTitle("Auto-Guided Requirement Wizard")).toBeTruthy();
   fireEvent(window, new MessageEvent("message", { ...message, source: frame.contentWindow }));

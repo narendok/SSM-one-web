@@ -31,6 +31,7 @@ export function GuidedRequirementWizardDialog({
 
   useEffect(() => {
     if (!open) return;
+    setLastStatus(null);
     function handleMessage(event: MessageEvent) {
       if (event.origin !== window.location.origin || event.source !== iframeRef.current?.contentWindow) return;
       if (event.data?.type !== "SSM_GUIDED_REQUIREMENT_DRAFT") return;
@@ -46,13 +47,17 @@ export function GuidedRequirementWizardDialog({
       }
 
       const mapped = guidedStateToMasterSpecFields(rawConfig as Record<string, unknown>);
-      if (mapped.mappedFieldCount > 0) onApplyDraft(mapped);
-      setLastStatus(`Applied ${mapped.mappedFieldCount} parameter(s) to draft. Review before saving.`);
+      const noChanges = mapped.mappedFieldCount === 0;
+      if (noChanges) {
+        setLastStatus("No parameters transferred. Select a requirement and send the draft again.");
+      } else {
+        onApplyDraft(mapped);
+      }
       iframeRef.current?.contentWindow?.postMessage(
-        { type: "SSM_GUIDED_REQUIREMENT_DRAFT_RECEIVED", bridgeId, saved: false, noChanges: mapped.mappedFieldCount === 0 },
+        { type: "SSM_GUIDED_REQUIREMENT_DRAFT_RECEIVED", bridgeId, saved: false, noChanges },
         window.location.origin,
       );
-      onOpenChange(false);
+      if (!noChanges) onOpenChange(false);
     }
 
     window.addEventListener("message", handleMessage);
@@ -78,7 +83,7 @@ export function GuidedRequirementWizardDialog({
             </Button>
           </div>
         </DialogHeader>
-        {lastStatus ? <p className="text-xs text-muted-foreground">{lastStatus}</p> : null}
+        {lastStatus ? <p role="status" className="text-xs text-muted-foreground">{lastStatus}</p> : null}
         <iframe
           ref={iframeRef}
           src={iframeSrc}
