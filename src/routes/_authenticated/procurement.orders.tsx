@@ -52,6 +52,7 @@ function OrdersPage() {
   const [prefill, setPrefill] = useState<PoDraftLine[] | undefined>(undefined);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [pendingOnly, setPendingOnly] = useState(false);
+  const [savedReceipt, setSavedReceipt] = useState<{ id: string; number: string } | null>(null);
   const [grnFor, setGrnFor] = useState<string | null>(null);
 
   const { data: orders = [], isLoading, isError, refetch } = useQuery({ queryKey: ["purchase_orders"], queryFn: fetchPurchaseOrders });
@@ -86,6 +87,14 @@ function OrdersPage() {
 
   return (
     <div className="space-y-4 p-4 md:p-6">
+      {savedReceipt && (
+        <p role="status" className="text-sm">
+          {savedReceipt.number} posted.{" "}
+          <Link className="text-primary underline" to="/procurement/inward" search={{ grn: savedReceipt.id, order: undefined }}>
+            Open saved receipt
+          </Link>
+        </p>
+      )}
       <div className="flex items-center gap-2">
         <h1 className="text-xl font-semibold flex-1">Purchase orders</h1>
         <Button onClick={() => { setPrefill(undefined); setCreating(true); }}>
@@ -176,7 +185,12 @@ function OrdersPage() {
         }}
         onReceive={(po) => { setDetailId(null); if (order) void navigate({ search: { order: undefined }, replace: true }); setGrnFor(po.id); }}
       />
-      <CreateGRNDialog open={!!grnFor} onOpenChange={(v) => !v && setGrnFor(null)} poId={grnFor} />
+      <CreateGRNDialog
+        open={!!grnFor}
+        onOpenChange={(open) => !open && setGrnFor(null)}
+        poId={grnFor}
+        onCreated={setSavedReceipt}
+      />
     </div>
   );
 }
