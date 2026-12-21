@@ -1,3 +1,4 @@
+import { iqcCutoff, iqcQueue, iqcReviewHours } from "@/components/phase6/iqcQueue";
 import { useAuth } from "@/hooks/useAuth";
 import { InspectionNcr } from "@/components/phase6/InspectionNcr";
 import { useState } from "react";
@@ -30,15 +31,25 @@ export const Route = createFileRoute("/_authenticated/quality/incoming")({
 function IncomingQualityPage({ actorId, grn, inspection }: { actorId: string; grn?: string; inspection?: string }) {
   const [findings, setFindings] = useState<Record<string, string>>({});
   const qc = useQueryClient();
-  const { data: inspections = [], isPending, isError, refetch } = useQuery({
-    queryKey: ["incoming_inspections", actorId, grn ?? "all", inspection ?? null],
+  const [overdueOnly, setOverdueOnly] = useState(false);
+  const overdue = useQuery({
+    queryKey: ["incoming_inspections", actorId, grn ?? "all", inspection ?? null, "overdue-count"],
+    refetchInterval: 60000,
     queryFn: async () => {
-      let query = supabase.from("incoming_inspections")
-        .select("id,grn_id,vendor_id,status,findings,disposition_at,grn:goods_receipt_notes(id,grn_number),grn_item:goods_receipt_items(lot_number,quantity_received,location:locations(label),component:components(part_number))")
-        .order("created_at", { ascending: false });
-      if (grn) query = query.eq("grn_id", grn);
-      if (inspection) query = query.eq("id", inspection);
-      const { data, error } = await query;
+      const query = supabase.from("incoming_inspections").select("id", { count: "exact", head: true });
+      const { count, error } = await iqcQueue(query, grn, inspection, iqcCutoff(Date.now()));
+      if (error || count === null) throw new Error("Inspection count unavailable");
+      return count;
+    },
+  });
+  const { data: inspections = [], isPending, isError, refetch } = useQuery({
+    queryKey: ["incoming_inspections", actorId, grn ?? "all", inspection ?? null, overdueOnly],
+    refetchInterval: overdueOnly ? 60000 : false,
+    queryFn: async () => {
+      const query = supabase.from("incoming_inspections")
+        .select("id,created_at,grn_id,vendor_id,status,findings,disposition_at,grn:goods_receipt_notes(id,grn_number),grn_item:goods_receipt_items(lot_number,quantity_received,location:locations(label),component:components(part_number))")
+        .order("created_at", { ascending: overdueOnly });
+      const { data, error } = await iqcQueue(query, grn, inspection, overdueOnly ? iqcCutoff(Date.now()) : undefined);
       if (error) throw error;
       return data ?? [];
     },
@@ -79,6 +90,19 @@ function IncomingQualityPage({ actorId, grn, inspection }: { actorId: string; gr
         {grn && <PermissionGate permission="procurement.view"><Button asChild variant="link" className="px-0"><Link to="/procurement/supplier-quality" search={{ grn }}>View supplier NCRs</Link></Button></PermissionGate>}
         {(grn || inspection) && <Button asChild variant="link" className="px-0"><Link to="/quality/incoming" search={{ grn: undefined, inspection: undefined }}>Show all inspections</Link></Button>}
       </div>
+      <div className="flex flex-wrap items-center gap-3 rounded-md border p-3">
+        <div className="flex-1">
+          <p role="status" className={overdue.data ? "font-medium text-destructive" : "font-medium"}>
+            {overdue.isError ? "Overdue count unavailable" : overdue.isPending ? "Checking queue…" :
+              `Pending or held over ${iqcReviewHours} hours: ${overdue.data}`}
+          </p>
+          <p className="text-xs text-muted-foreground">From inspection creation, within the current selection. Review overdue lots with the QA lead.</p>
+        </div>
+        {overdue.isError && <Button variant="link" onClick={() => void overdue.refetch()}>Retry count</Button>}
+        <Button variant="outline" aria-pressed={overdueOnly} onClick={() => setOverdueOnly(!overdueOnly)}>
+          {overdueOnly ? "Show all statuses" : "Review overdue"}
+        </Button>
+      </div>
       <Card className="overflow-x-auto">
         <Table>
           <TableHeader>
@@ -89,14 +113,14 @@ function IncomingQualityPage({ actorId, grn, inspection }: { actorId: string; gr
               <TableRow>
                 <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
                   {isError ? <>Incoming inspections could not be loaded. <Button variant="link" onClick={() => void refetch()}>Retry</Button></>
-                    : isPending ? "Loading inspections…" : (grn || inspection) ? "No accessible inspections match this source." : "No incoming inspections are awaiting review."}
+                    : isPending ? "Loading inspections…" : overdueOnly ? "No overdue inspections in this selection." : (grn || inspection) ? "No accessible inspections match this source." : "No incoming inspections are awaiting review."}
                 </TableCell>
               </TableRow>
             ) : inspections.map((item) => {
               const note = findings[item.id] ?? "";
               return (
                 <TableRow key={item.id}>
-                  <TableCell className="font-medium">{item.id.slice(0, 8)}</TableCell>
+                  <TableCell className="font-medium">{item.id.slice(0, 8)}<p className="text-xs text-muted-foreground">Queued {new Date(item.created_at).toLocaleString()}</p></TableCell>
                   <TableCell>
                     {item.grn ? <PermissionGate permission="procurement.view" fallback={item.grn.grn_number}>
                       <Link className="text-primary hover:underline" to="/procurement/inward" search={{ grn: item.grn.id, order: undefined }}>{item.grn.grn_number}</Link>
