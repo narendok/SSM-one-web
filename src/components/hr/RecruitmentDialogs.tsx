@@ -56,8 +56,15 @@ export function CreateRequisitionDialog({
     setForm({ title: "", departmentId: NONE, jobProfileId: NONE, employmentType: "Full-time", workMode: "On-site", location: "", headcount: "1", justification: "", targetStartDate: "" });
   }, [open]);
 
+  const selectedProfile = jobProfiles.find((profile) => profile.id === form.jobProfileId);
+  const departmentMismatch = Boolean(
+    selectedProfile?.department_id && form.departmentId !== NONE &&
+    selectedProfile.department_id !== form.departmentId,
+  );
+
   async function handleSubmit() {
     if (!form.title.trim()) return toast.error("Add a role title.");
+    if (departmentMismatch) return;
     setSaving(true);
     try {
       await submit({
@@ -150,9 +157,10 @@ export function CreateRequisitionDialog({
             <Textarea rows={5} value={form.justification} onChange={(event) => setForm((current) => ({ ...current, justification: event.target.value }))} placeholder="What gap will this hire close?" />
           </div>
         </div>
+        {departmentMismatch && <p role="alert" className="text-sm text-destructive">Choose the department assigned to this job profile, or select another profile.</p>}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={handleSubmit} disabled={saving}>{saving ? "Saving…" : "Create job opening"}</Button>
+          <Button onClick={handleSubmit} disabled={saving || departmentMismatch}>{saving ? "Saving…" : "Create job opening"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
