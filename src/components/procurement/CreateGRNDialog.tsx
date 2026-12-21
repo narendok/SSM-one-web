@@ -87,7 +87,7 @@ export function CreateGRNDialog({
   const [qaManufacturer, setQaManufacturer] = useState("");
   const [qaCategory, setQaCategory] = useState(NO_REASON);
   const [qaBusy, setQaBusy] = useState(false);
-  const [requestKey, setRequestKey] = useState("");
+  const [pendingReceipt, setPendingReceipt] = useState<Parameters<typeof createGrn>[0] | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -95,7 +95,7 @@ export function CreateGRNDialog({
       setInvoiceNo("");
       setInvoiceDate("");
       setRows({});
-      setRequestKey(crypto.randomUUID());
+      setPendingReceipt(null);
     }
   }, [open, poId]);
 
@@ -143,6 +143,7 @@ export function CreateGRNDialog({
 
   async function submit() {
     if (posting.current) return;
+    if (pendingReceipt) return postReceipt(pendingReceipt);
     if (!ordersReady || !po) return toast.error("Select an available purchase order awaiting delivery");
     if (!invoiceNo.trim()) return toast.error("Vendor invoice number is required");
 
@@ -184,19 +185,24 @@ export function CreateGRNDialog({
     }
     if (!items.length) return toast.error("Enter at least one accepted or rejected quantity");
 
+    const payload = {
+      po_id: po.id,
+      vendor_invoice_number: invoiceNo.trim(),
+      vendor_invoice_date: invoiceDate || null,
+      storage_notes: storeNotes.trim() || null,
+      items,
+      idempotency_key: crypto.randomUUID(),
+    };
+    setPendingReceipt(payload);
+    await postReceipt(payload);
+  }
+
+  async function postReceipt(payload: Parameters<typeof createGrn>[0]) {
     posting.current = true;
     setSaving(true);
-    const key = requestKey || crypto.randomUUID();
-    if (!requestKey) setRequestKey(key);
     try {
-      const res = await createGrn({
-        po_id: po.id,
-        vendor_invoice_number: invoiceNo.trim(),
-        vendor_invoice_date: invoiceDate || null,
-        storage_notes: storeNotes.trim() || null,
-        items,
-        idempotency_key: key,
-      });
+      const res = await createGrn(payload);
+      setPendingReceipt(null);
       toast.success(
         `${res.grn_number} posted. ${res.total_quantity} units are on quality hold pending incoming inspection` +
           (res.total_rejected ? `; ${res.total_rejected} rejected.` : "."),
@@ -232,13 +238,14 @@ export function CreateGRNDialog({
             <DialogTitle>New goods receipt note</DialogTitle>
           </DialogHeader>
 
+          <fieldset disabled={Boolean(pendingReceipt)}>
           <div className="grid gap-3 sm:grid-cols-4">
             <div className="space-y-1 sm:col-span-2">
               <Label>Purchase order *</Label>
-              <Select value={selected} disabled={!ordersReady || saving} onValueChange={(id) => {
+              <Select value={selected} disabled={!ordersReady || Boolean(pendingReceipt)} onValueChange={(id) => {
                 setSelected(id);
                 setRows({});
-                setRequestKey(crypto.randomUUID());
+                setPendingReceipt(null);
               }}>
                 <SelectTrigger><SelectValue placeholder="Select a sent PO" /></SelectTrigger>
                 <SelectContent>
@@ -358,9 +365,16 @@ export function CreateGRNDialog({
             </div>
           )}
 
+          </fieldset>
+
+          {pendingReceipt && !saving && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Receipt posting is unconfirmed. Retry sends the original invoice and quantities. To make corrections, cancel and check Goods Inward first.
+            </p>
+          )}
           <DialogFooter>
             <Button variant="outline" disabled={saving} onClick={() => { if (!posting.current) onOpenChange(false); }}>Cancel</Button>
-            <Button onClick={submit} disabled={saving || !ordersReady || !po}>{saving ? "Posting…" : "Post GRN for quality review"}</Button>
+            <Button onClick={submit} disabled={saving || (!pendingReceipt && (!ordersReady || !po))}>{saving ? "Posting…" : pendingReceipt ? "Retry original receipt" : "Post GRN for quality review"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
