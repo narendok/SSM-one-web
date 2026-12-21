@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { Input } from "@/components/ui/input";
@@ -149,7 +149,13 @@ function RecruitmentWorkspace({ actorId }: { actorId: string }) {
                     <TableCell>
                       <div>
                         <p className="font-medium"><span className="mr-2 font-mono text-xs text-muted-foreground">{posting.job_code ?? "Draft"}</span>{posting.title}</p>
-                        <p className="text-xs text-muted-foreground">/careers/{posting.slug}</p>
+                        {posting.is_published ? (
+                          <Link className="text-xs text-primary underline" to="/careers/$slug" params={{ slug: posting.slug }}>
+                            View public opening
+                          </Link>
+                        ) : (
+                          <p className="text-xs text-muted-foreground">/careers/{posting.slug}</p>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell>{posting.location ?? "—"}</TableCell>
