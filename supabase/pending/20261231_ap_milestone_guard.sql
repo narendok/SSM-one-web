@@ -12,6 +12,23 @@ CREATE INDEX ap_milestone_lookup ON public.ap_milestone_bindings(milestone_id);
 ALTER TABLE public.ap_milestone_bindings ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.ap_milestone_bindings FROM PUBLIC,anon,authenticated;
 
+-- Capture approval and payment separately, even when the legacy RPC reuses approval_notes.
+CREATE TABLE public.ap_milestone_history (
+ event_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ milestone_id uuid NOT NULL REFERENCES public.payment_milestones(id),
+ event_type text NOT NULL CHECK(event_type IN ('APPROVED','PAID')),
+ actor uuid NOT NULL, recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ approver uuid NOT NULL, approved_at timestamptz NOT NULL,
+ notes text, payment_reference text, evidence jsonb NOT NULL
+);
+ALTER TABLE public.ap_milestone_history ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.ap_milestone_history FROM PUBLIC,anon,authenticated;
+CREATE POLICY finance_history_read ON public.ap_milestone_history FOR SELECT TO authenticated USING (
+ public.has_permission(auth.uid(),'finance.view') AND EXISTS (
+ SELECT FROM public.payment_milestones m WHERE m.id=milestone_id)
+);
+GRANT SELECT ON public.ap_milestone_history TO authenticated;
+
 -- This attestation must come from the independently authorized approval matrix,
 -- never from the applicant, a passing comparison, or an exception request.
 CREATE TABLE public.ap_settlement_clearances (
@@ -32,7 +49,7 @@ BEGIN
    AND r.vendor_id=m.vendor_id AND r.currency=m.currency
  JOIN public.ap_verified_line_snapshot s ON s.reservation_id=r.id
    AND s.document_revision=NEW.document_revision AND s.policy_revision=NEW.policy_revision
- WHERE m.id=NEW.milestone_id AND m.status NOT IN ('PAID','CANCELLED','REJECTED','CLOSED')
+ WHERE m.id=NEW.milestone_id AND m.status NOT IN ('APPROVED','PAID','CANCELLED','REJECTED','CLOSED')
  FOR UPDATE OF m;
  IF NOT FOUND THEN RAISE EXCEPTION 'Settlement binding mismatch' USING ERRCODE='23514'; END IF;
  RETURN NEW;
@@ -43,7 +60,7 @@ CREATE TRIGGER validate_ap_binding BEFORE INSERT OR UPDATE OR DELETE ON public.a
 
 CREATE FUNCTION public.guard_ap_milestone() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE b record; clearance record; outcome text;
+DECLARE b record; clearance record; outcome text; evidence jsonb:='[]'; approved_evidence jsonb; reference text;
 BEGIN
  IF NOT EXISTS(SELECT FROM public.ap_milestone_bindings WHERE milestone_id=OLD.id) THEN RETURN NEW; END IF;
  IF NEW.requested_by IS DISTINCT FROM OLD.requested_by OR
@@ -51,7 +68,8 @@ BEGIN
       ROW(NEW.approved_by,NEW.approved_at) IS DISTINCT FROM ROW(OLD.approved_by,OLD.approved_at)) OR
     ROW(NEW.id,NEW.vendor_id,NEW.po_id,NEW.currency,NEW.amount) IS DISTINCT FROM
     ROW(OLD.id,OLD.vendor_id,OLD.po_id,OLD.currency,OLD.amount) OR
-    (OLD.status='PAID' AND NEW.status IS DISTINCT FROM OLD.status)
+    (OLD.status='PAID' AND ROW(NEW.status,NEW.approved_by,NEW.approved_at,NEW.approval_notes)
+      IS DISTINCT FROM ROW(OLD.status,OLD.approved_by,OLD.approved_at,OLD.approval_notes))
  THEN RAISE EXCEPTION 'Bound settlement changed' USING ERRCODE='23514'; END IF;
  IF NEW.status IS NOT DISTINCT FROM OLD.status OR NEW.status NOT IN ('PAID','APPROVED') THEN RETURN NEW; END IF;
  IF auth.uid() IS NULL OR NEW.approved_at IS NULL OR NEW.approved_by IS NULL OR
@@ -86,7 +104,25 @@ BEGIN
           AND x.document_revision=b.document_revision AND x.policy_revision=b.policy_revision
           AND x.review_result=outcome AND x.requester<>clearance.reviewer AND x.requested_at<=clearance.decided_at)))
    THEN RAISE EXCEPTION 'Recheck invoice evidence' USING ERRCODE='23514'; END IF;
+   evidence := evidence || jsonb_build_array(jsonb_build_object(
+     'reservation',b.reservation_id,'invoice',b.document_revision,'policy',b.policy_revision,
+     'decision',clearance.decision_id,'reviewer',clearance.reviewer,'decided',extract(epoch from clearance.decided_at),
+     'exception',clearance.exception_request_id,'outcome',outcome,'amount',NEW.amount,'currency',NEW.currency));
  END LOOP;
+ IF NEW.status='PAID' THEN
+   SELECT h.evidence INTO approved_evidence FROM public.ap_milestone_history h
+    WHERE h.milestone_id=OLD.id AND h.event_type='APPROVED' AND h.approver=OLD.approved_by
+      AND h.approved_at=OLD.approved_at ORDER BY h.recorded_at DESC LIMIT 1;
+   IF approved_evidence IS DISTINCT FROM evidence THEN
+     RAISE EXCEPTION 'Settlement evidence changed since approval' USING ERRCODE='23514';
+   END IF;
+   reference := btrim(substring(split_part(NEW.approval_notes,E'\n',1) FROM '^Payment reference: (.+)$'));
+   IF coalesce(reference,'') !~ '[^[:space:]]' OR length(reference)>120 OR position(chr(13) in reference)>0 THEN
+     RAISE EXCEPTION 'Payment reference required' USING ERRCODE='23514';
+   END IF;
+ END IF;
+ INSERT INTO public.ap_milestone_history(milestone_id,event_type,actor,approver,approved_at,notes,payment_reference,evidence)
+ VALUES(NEW.id,NEW.status,auth.uid(),NEW.approved_by,NEW.approved_at,NEW.approval_notes,reference,evidence);
  RETURN NEW;
 END $$;
 REVOKE ALL ON FUNCTION public.guard_ap_milestone() FROM PUBLIC,anon,authenticated;
