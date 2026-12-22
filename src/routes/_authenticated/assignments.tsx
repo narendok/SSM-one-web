@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useAuth } from "@/hooks/useAuth";
-import { useState } from "react";
+import { pendingReturn, postReturn, type ReturnRequest } from "@/lib/material-return";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { toast } from "sonner";
@@ -22,12 +23,19 @@ function AssignmentsPage() {
   const { user } = useAuth();
   const [lotId, setLotId] = useState("");
   const [posting, setPosting] = useState(false);
-  const [uncertain, setUncertain] = useState(false);
+  const busy = useRef(false);
+  const actor = user?.id ?? "";
+  const staff = !!actor && !actor.startsWith("user-");
+  let pending: ReturnRequest | null = null;
+  let storageFailed = false;
+  try { if (staff) pending = pendingReturn(sessionStorage, actor); }
+  catch { storageFailed = true; }
+  const locked = posting || !staff || !!pending || storageFailed;
   const [returning, setReturning] = useState<any | null>(null);
   const [retQty, setRetQty] = useState(0);
   const [returnRequestKey, setReturnRequestKey] = useState("");
 
-  const { data: rows = [], isLoading } = useQuery({
+  const { data: rows = [], isLoading, isFetching, isError } = useQuery({
     queryKey: ["assignments_all", user?.id],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -55,15 +63,6 @@ function AssignmentsPage() {
   const partial = returning && retQty < returning.quantity - returning.quantity_returned;
   const chooseLot = partial && lots.length > 1;
 
-  async function returnRow(row: any, qty: number, requestKey: `${string}-${string}-${string}-${string}-${string}` = crypto.randomUUID()) {
-    const { error } = await (supabase as any).rpc("post_material_return", {
-      _assignment_id: row.id,
-      _quantity: qty,
-      _idempotency_key: requestKey,
-    });
-    if (error) throw error;
-  }
-
   function refreshLists() {
     qc.invalidateQueries({ queryKey: ["assignments_all"] });
     for (const key of ["components", "return_lots", "inventory_lots", "inventory_lots_summary", "assign_held_lots", "assignable_parts"])
@@ -75,35 +74,47 @@ function AssignmentsPage() {
     const remaining = returning.quantity - returning.quantity_returned;
     if (!Number.isSafeInteger(retQty) || retQty <= 0 || retQty > remaining) return toast.error("Check the return quantity.");
     if (chooseLot && (!selected || retQty > selected.outstanding)) return toast.error("Return one lot at a time within its outstanding balance.");
-    setPosting(true);
-    try {
-      const { data, error } = await (supabase as any).rpc(chooseLot ? "post_selected_lot_return" : "post_material_return", {
-        _assignment_id: returning.id, _quantity: retQty, _idempotency_key: returnRequestKey,
-        ...(chooseLot ? { _lot_id: lotId } : {}),
-      });
-      if (error || !data?.return_number) {
-        if (["P0001", "22023", "42501"].includes(error?.code)) {
-          toast.error(error.message);
-          void options.refetch();
-          return;
-        }
-        throw new Error();
-      }
-      toast.success(data.return_number + " · Returned " + retQty + " pcs");
-      setReturning(null);
-      refreshLists();
-    } catch {
-      setUncertain(true);
-      toast.error("Return unconfirmed. Check the register before submitting another return.");
-      refreshLists();
-    } finally { setPosting(false); }
+    await runReturns([{
+      _assignment_id: returning.id, _quantity: retQty, _idempotency_key: returnRequestKey,
+      ...(chooseLot ? { _lot_id: lotId } : {}),
+    }]);
   }
 
-  async function handleReturnBundle(bundle: any[]) {
-    const pending = bundle.filter((r) => r.quantity - r.quantity_returned > 0);
-    for (const r of pending) await returnRow(r, r.quantity - r.quantity_returned);
-    toast.success(`Returned all ${pending.length} item${pending.length === 1 ? "" : "s"} in the bundle`);
-    refreshLists();
+  async function runReturns(requests: ReturnRequest[]) {
+    if (busy.current || !staff || !requests.length) return;
+    if (!navigator.onLine) return toast.error("Reconnect before returning stock.");
+    busy.current = true;
+    setPosting(true);
+    const receipts: string[] = [];
+    try {
+      for (const request of requests) {
+        if (!navigator.onLine) throw new Error("Connection lost");
+        const number = await postReturn(sessionStorage, actor, request,
+          (method, payload) => (supabase as any).rpc(method, payload));
+        receipts.push(number);
+      }
+      toast.success("Return confirmed · " + receipts.join(", "));
+      setReturning(null);
+    } catch (error) {
+      const failed = requests[receipts.length];
+      const name = rows.find(row => row.id === failed._assignment_id)?.component?.name ?? failed._assignment_id;
+      toast.error("Stopped at " + name + " · " + receipts.length + " of " + requests.length + " confirmed", {
+        description: [receipts.join(", "), error instanceof Error ? error.message : "Check the register"].filter(Boolean).join(" · "),
+        duration: Infinity, closeButton: true,
+      });
+      setReturning(null);
+    } finally {
+      busy.current = false;
+      setPosting(false);
+      refreshLists();
+    }
+  }
+
+  function handleReturnBundle(bundle: any[]) {
+    if (locked) return;
+    void runReturns(bundle.filter(row => row.quantity > row.quantity_returned).map(row => ({
+      _assignment_id: row.id, _quantity: row.quantity - row.quantity_returned, _idempotency_key: crypto.randomUUID(),
+    })));
   }
 
   const open = rows.filter((r) => r.status !== "returned");
@@ -119,6 +130,14 @@ function AssignmentsPage() {
 
   return (
     <div className="space-y-5">
+      {storageFailed && <p role="alert">Cannot read pending returns. Check tab storage before posting.</p>}
+      {pending && <Card className="space-y-2 p-4 text-sm" role="alert">
+        <p>Unconfirmed return · {pending._quantity} pcs · {rows.find(row => row.id === pending?._assignment_id)?.component?.name ?? pending._assignment_id}</p>
+        {pending._lot_id && <p>Lot {pending._lot_id}</p>}
+        <p className="break-all">Request {pending._idempotency_key}</p>
+        <p>Check the register. Retry sends only this item with the original request ID. Review remaining items separately.</p>
+        <Button disabled={posting} onClick={() => void runReturns([pending!])}>Retry original return</Button>
+      </Card>}
       <div>
         <h1 className="text-2xl font-bold">Assignments</h1>
         <p className="text-sm text-muted-foreground mt-0.5">Parts currently out with the R&amp;D team.</p>
@@ -127,7 +146,8 @@ function AssignmentsPage() {
       <div className="space-y-4">
         <div className="font-semibold">Open ({open.length})</div>
         {isLoading && <Card><div className="p-6 text-center text-muted-foreground">Loading…</div></Card>}
-        {!isLoading && bundles.length === 0 && <Card><div className="p-6 text-center text-muted-foreground">Nothing out right now.</div></Card>}
+        {isError && <p role="alert">Assignment refresh failed. <button onClick={refreshLists}>Retry refresh</button></p>}
+        {!isError && !isLoading && bundles.length === 0 && <Card><div className="p-6 text-center text-muted-foreground">Nothing out right now.</div></Card>}
         {bundles.map((b) => {
           const first = b.rows[0];
           const isBundle = b.rows.length > 1 || !!first.batch_id;
@@ -145,10 +165,10 @@ function AssignmentsPage() {
                   </div>
                 </div>
                 {b.rows.length > 1 && (
-                  <Button size="sm" variant="outline" onClick={() => handleReturnBundle(b.rows)}>Return all</Button>
+                  <Button size="sm" variant="outline" disabled={locked || isFetching || isError} onClick={() => handleReturnBundle(b.rows)}>Return all</Button>
                 )}
               </div>
-              <AssignTable rows={b.rows} isLoading={false} onReturn={(r) => { setLotId(''); setUncertain(false); setReturning(r); setRetQty(r.quantity - r.quantity_returned); setReturnRequestKey(crypto.randomUUID()); }} />
+              <AssignTable rows={b.rows} isLoading={false} onReturn={locked || isFetching || isError ? undefined : (r) => { setLotId(''); setReturning(r); setRetQty(r.quantity - r.quantity_returned); setReturnRequestKey(crypto.randomUUID()); }} />
             </Card>
           );
         })}
@@ -171,20 +191,20 @@ function AssignmentsPage() {
                 <strong>{returning.assignee?.name}</strong>.<br />
                 Outstanding: {returning.quantity - returning.quantity_returned} of {returning.quantity}
               </p>
-              <Input aria-label="Return quantity" disabled={posting || uncertain} type="number" min={1} max={returning.quantity - returning.quantity_returned} value={retQty} onChange={(e) => setRetQty(Number(e.target.value))} />
+              <Input aria-label="Return quantity" disabled={locked} type="number" min={1} max={returning.quantity - returning.quantity_returned} value={retQty} onChange={(e) => setRetQty(Number(e.target.value))} />
             </div>
           )}
           {options.isError && <p role="alert">Unable to verify lots. <button onClick={() => void options.refetch()}>Retry</button></p>}
           {chooseLot && <label className="grid gap-2 text-sm">Returned lot · one per partial return
-            <select value={lotId} disabled={posting || uncertain} className="rounded border bg-background p-2" onChange={event => setLotId(event.target.value)}>
+            <select value={lotId} disabled={locked} className="rounded border bg-background p-2" onChange={event => setLotId(event.target.value)}>
               <option value="">Select actual lot</option>
               {lots.map(lot => <option key={lot.id} value={lot.id}>{lot.label || "Lot"} · {lot.id} · {lot.outstanding} outstanding</option>)}
             </select>
           </label>}
-          {uncertain && <p role="alert">Unconfirmed request {returnRequestKey}. Reconcile in the register before starting another return.</p>}
+
           <DialogFooter>
             <Button variant="outline" disabled={posting} onClick={() => setReturning(null)}>Cancel</Button>
-            <Button disabled={posting || uncertain || !options.isSuccess || options.isFetching || (chooseLot && !selected)} onClick={handleReturn}>Confirm return</Button>
+            <Button disabled={locked || !options.isSuccess || options.isFetching || (chooseLot && !selected)} onClick={handleReturn}>Confirm return</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
