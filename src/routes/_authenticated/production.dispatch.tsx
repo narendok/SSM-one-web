@@ -1,3 +1,5 @@
+import { useAuth } from "@/hooks/useAuth";
+import { productionCustomerLabel, productionCustomerOptions } from "@/lib/production-customers";
 import { useState } from "react";
 import { z } from "zod";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -5,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Package, Send, Truck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { createPhase7Dispatch } from "@/lib/production.functions";
-import { PermissionGate } from "@/components/PermissionGate";
+import { PermissionGate, usePermission } from "@/components/PermissionGate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -41,7 +43,11 @@ export const Route = createFileRoute("/_authenticated/production/dispatch")({
   validateSearch: (search: Record<string, unknown>) => ({
     shipment: z.string().uuid().optional().catch(undefined).parse(search.shipment),
   }),
-  component: () => <PermissionGate permission="production.view"><DispatchPage /></PermissionGate>,
+  component: () => (
+    <PermissionGate permission="production.view">
+      <DispatchPage />
+    </PermissionGate>
+  ),
   head: () => ({
     meta: [
       { title: "Production dispatch — SSM One" },
@@ -56,8 +62,11 @@ export const Route = createFileRoute("/_authenticated/production/dispatch")({
     ],
   }),
 });
-const sb = supabase as any;
+const sb = supabase;
 function DispatchPage() {
+  const { user } = useAuth();
+
+  const canApprove = usePermission("production.approve");
   const { shipment } = Route.useSearch();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -68,18 +77,19 @@ function DispatchPage() {
     isError,
     refetch,
   } = useQuery({
-    queryKey: ["production_dispatches", shipment ?? "all"],
+    queryKey: ["production_dispatches", user?.id, shipment ?? "all"],
+    enabled: Boolean(user),
     queryFn: async () => {
       let query = sb
         .from("production_dispatches")
         .select(
-          "*, customer:customers(name), units:production_dispatch_units(production_unit:production_units(serial_number))",
+          "*, customer:customers(id,legal_name,display_name,customer_code), units:production_dispatch_units(production_unit:production_units(serial_number))",
         )
         .order("created_at", { ascending: false });
       if (shipment) query = query.eq("id", shipment);
       const { data, error } = await query;
       if (error) throw error;
-      return data as any[];
+      return data ?? [];
     },
   });
   const savedDispatch = dispatches.find((item) => item.id === savedDispatchId);
@@ -92,41 +102,55 @@ function DispatchPage() {
             Dispatch only packaged units with an approved finished-goods release.
           </p>
         </div>
-        {!shipment && <PermissionGate permission="production.approve">
-          <Button onClick={() => setOpen(true)}>
-            <Send />
-            Create dispatch
-          </Button>
-        </PermissionGate>}
+        {!shipment && (
+          <PermissionGate permission="production.approve">
+            <Button onClick={() => setOpen(true)}>
+              <Send />
+              Create dispatch
+            </Button>
+          </PermissionGate>
+        )}
       </div>
-      {shipment && <Button asChild variant="link" className="px-0"><Link to="/production/dispatch" search={{ shipment: undefined }}>Show all dispatches</Link></Button>}
-      {!shipment && <div className="grid gap-3 sm:grid-cols-3">
-        <Metric
-          icon={<Truck />}
-          label="Dispatched"
-          value={
-            isPending || isError
-              ? null
-              : dispatches.filter((item) => item.status === "DISPATCHED").length
-          }
-        />
-        <Metric
-          icon={<Package />}
-          label="Drafts"
-          value={isPending || isError ? null : dispatches.filter((item) => item.status === "DRAFT").length}
-        />
-        <Metric
-          icon={<Send />}
-          label="Units shipped"
-          value={
-            isPending || isError
-              ? null
-              : dispatches
-                  .filter((item) => item.status === "DISPATCHED")
-                  .reduce((sum, item) => sum + (item.units?.length ?? 0), 0)
-          }
-        />
-      </div>}
+      {shipment && (
+        <Button asChild variant="link" className="px-0">
+          <Link to="/production/dispatch" search={{ shipment: undefined }}>
+            Show all dispatches
+          </Link>
+        </Button>
+      )}
+      {!shipment && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Metric
+            icon={<Truck />}
+            label="Dispatched"
+            value={
+              isPending || isError
+                ? null
+                : dispatches.filter((item) => item.status === "DISPATCHED").length
+            }
+          />
+          <Metric
+            icon={<Package />}
+            label="Drafts"
+            value={
+              isPending || isError
+                ? null
+                : dispatches.filter((item) => item.status === "DRAFT").length
+            }
+          />
+          <Metric
+            icon={<Send />}
+            label="Units shipped"
+            value={
+              isPending || isError
+                ? null
+                : dispatches
+                    .filter((item) => item.status === "DISPATCHED")
+                    .reduce((sum, item) => sum + (item.units?.length ?? 0), 0)
+            }
+          />
+        </div>
+      )}
       <Card className="overflow-x-auto">
         <Table>
           <TableHeader>
@@ -160,20 +184,25 @@ function DispatchPage() {
             ) : dispatches.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
-                  {shipment ? "This production dispatch is unavailable." : "No production dispatches yet."}
+                  {shipment
+                    ? "This production dispatch is unavailable."
+                    : "No production dispatches yet."}
                 </TableCell>
               </TableRow>
             ) : (
               dispatches.map((item) => (
-                <TableRow key={item.id} className={item.id === savedDispatchId ? "bg-primary/5" : undefined}>
+                <TableRow
+                  key={item.id}
+                  className={item.id === savedDispatchId ? "bg-primary/5" : undefined}
+                >
                   <TableCell className="font-medium">{item.dispatch_number}</TableCell>
-                  <TableCell>{item.customer?.name ?? "—"}</TableCell>
+                  <TableCell>{productionCustomerLabel(item.customer, item.customer_id)}</TableCell>
                   <TableCell>{item.carrier_name ?? "—"}</TableCell>
                   <TableCell>{item.tracking_reference ?? "—"}</TableCell>
                   <TableCell>{item.dispatched_at?.slice(0, 10) ?? "—"}</TableCell>
                   <TableCell>
                     {item.units
-                      ?.map((line: any) => line.production_unit?.serial_number)
+                      ?.map((line) => line.production_unit?.serial_number)
                       .filter(Boolean)
                       .join(", ") || "—"}
                   </TableCell>
@@ -206,8 +235,9 @@ function DispatchPage() {
             : "Dispatch saved. Its reference will appear once the register refreshes."}
         </p>
       )}
-      {open && !shipment && (
+      {open && canApprove && !shipment && (
         <CreateDispatch
+          key={user?.id}
           open={open}
           onClose={() => setOpen(false)}
           onSaved={(id) => {
@@ -250,6 +280,7 @@ function CreateDispatch({
   onClose: () => void;
   onSaved: (id: string) => void;
 }) {
+  const { user } = useAuth();
   const [customerId, setCustomerId] = useState("");
   const [recipient, setRecipient] = useState("");
   const [carrier, setCarrier] = useState("");
@@ -262,7 +293,7 @@ function CreateDispatch({
     isError: unitsError,
     refetch: reloadUnits,
   } = useQuery({
-    queryKey: ["production_dispatch_candidates"],
+    queryKey: ["production_dispatch_candidates", user?.id],
     queryFn: async () => {
       const { data, error } = await sb
         .from("production_units")
@@ -271,24 +302,16 @@ function CreateDispatch({
         )
         .eq("unit_status", "PACKED");
       if (error) throw error;
-      return (data as any[]).filter((item) => item.release?.status === "RELEASED");
+      return (data ?? []).filter((item) => item.release?.status === "RELEASED");
     },
-    enabled: open,
+    enabled: Boolean(user && open),
   });
   const {
     data: customers = [],
     isError: customersError,
     isSuccess: customersReady,
     refetch: reloadCustomers,
-  } = useQuery({
-    queryKey: ["production_dispatch_customers"],
-    queryFn: async () => {
-      const { data, error } = await sb.from("customers").select("id,name").order("name");
-      if (error) throw error;
-      return data as any[];
-    },
-    enabled: open,
-  });
+  } = useQuery(productionCustomerOptions(user?.id, open));
   const eligibleUnitIds = selected.filter((id) => units.some((unit) => unit.id === id));
   const mutation = useMutation({
     mutationFn: () =>
@@ -331,7 +354,7 @@ function CreateDispatch({
               <SelectContent>
                 {customers.map((item) => (
                   <SelectItem key={item.id} value={item.id}>
-                    {item.name}
+                    {productionCustomerLabel(item)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -408,7 +431,8 @@ function CreateDispatch({
               eligibleUnitIds.length !== selected.length ||
               unitsError ||
               unitsPending ||
-              (Boolean(customerId) && !customersReady) ||
+              (Boolean(customerId) &&
+                (!customersReady || !customers.some((row) => row.id === customerId))) ||
               mutation.isPending
             }
             onClick={() => mutation.mutate()}
