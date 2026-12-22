@@ -206,6 +206,25 @@ BEGIN
     END IF;
     RAISE EXCEPTION 'Request key conflicts with a different caller or payload';
   END IF;
+  -- Only validate new submissions here. Exact historical retries retain their receipt.
+  IF p_requirement_data ? 'guidedParameters' THEN
+    IF jsonb_typeof(p_requirement_data->'guidedParameters') IS DISTINCT FROM 'array' THEN
+      RAISE EXCEPTION 'Invalid guided requirement rows';
+    END IF;
+    IF jsonb_array_length(p_requirement_data->'guidedParameters') > 1000 OR EXISTS (
+      SELECT 1 FROM jsonb_array_elements(p_requirement_data->'guidedParameters') AS r(item)
+      WHERE jsonb_typeof(item->'id') IS DISTINCT FROM 'string'
+         OR item->>'id' !~ '^INT-[0-9]{4}$'
+         OR jsonb_typeof(item->'value') IS DISTINCT FROM 'string'
+         OR item->>'value' !~ '[^[:space:]]'
+         OR length(item->>'value') > 2000
+    ) OR EXISTS (
+      SELECT 1 FROM jsonb_array_elements(p_requirement_data->'guidedParameters') AS r(item)
+      GROUP BY item->>'id' HAVING count(*) > 1
+    ) THEN
+      RAISE EXCEPTION 'Invalid guided requirement rows';
+    END IF;
+  END IF;
   INSERT INTO public.customer_requirements (
     opportunity_id, customer_id, title, status, current_revision, customer_reference,
     requirement_data, submitted_at, created_by

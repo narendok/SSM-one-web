@@ -16,6 +16,28 @@ BEGIN
     IS DISTINCT FROM '[{"id":"INT-0012","value":"Example region","question":"What is the target country/market?","unit":"Text / Choice"}]'::jsonb
   THEN RAISE EXCEPTION 'LOCAL_CASE_FAIL saved requirement revision did not retain guided rows'; END IF;
   SELECT count(*), (SELECT count(*) FROM public.customer_requirement_revisions), (SELECT count(*) FROM public.activity_log WHERE action = 'external_submitted'), (SELECT count(*) FROM public.external_requirement_submission_requests) INTO v_headers, v_revisions, v_audits, v_receipts FROM public.customer_requirements;
+  DECLARE invalid_rows jsonb;
+  BEGIN
+    FOR invalid_rows IN SELECT * FROM jsonb_array_elements('[
+      null, {}, [null], [{"id":"INT-0012"}],
+      [{"id":"INT-0012","value":12}],
+      [{"id":"INT-0012","value":"  "}],
+      [{"id":"INT-012","value":"Market"}],
+      [{"id":"INT-0012","value":"A"},{"id":"INT-0012","value":"B"}]
+    ]'::jsonb)
+    UNION ALL SELECT jsonb_build_array(jsonb_build_object('id','INT-0012','value',repeat('x',2001)))
+    UNION ALL SELECT jsonb_agg(jsonb_build_object('id','INT-' || lpad(n::text,4,'0'),'value','A')) FROM generate_series(1,1001) AS series(n)
+    LOOP
+      BEGIN
+        PERFORM public.submit_external_customer_requirement(
+          '00000000-0000-4000-8000-000000000020', '00000000-0000-4000-8000-000000000010',
+          'Invalid rows', NULL, jsonb_build_object('description','Pilot','guidedParameters',invalid_rows), gen_random_uuid());
+        RAISE EXCEPTION 'LOCAL_CASE_FAIL malformed guided rows accepted';
+      EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM <> 'Invalid guided requirement rows' THEN RAISE; END IF;
+      END;
+    END LOOP;
+  END;
   BEGIN PERFORM public.submit_external_customer_requirement('00000000-0000-4000-8000-000000000020', '00000000-0000-4000-8000-000000000010', 'Changed payload', 'REQ-LOCAL', '{"description":"Synthetic requirement description","guidedParameters":[{"id":"INT-0012","value":"Example region","question":"What is the target country/market?","unit":"Text / Choice"}]}'::jsonb, '00000000-0000-4000-8000-000000000090'); RAISE EXCEPTION 'LOCAL_CASE_FAIL changed payload replay accepted'; EXCEPTION WHEN OTHERS THEN IF SQLSTATE <> 'P0001' OR SQLERRM <> 'Request key conflicts with a different caller or payload' THEN RAISE; END IF; END;
   PERFORM set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000002', true);
   BEGIN PERFORM public.submit_external_customer_requirement('00000000-0000-4000-8000-000000000020', '00000000-0000-4000-8000-000000000010', 'Synthetic local requirement', 'REQ-LOCAL', '{"description":"Synthetic requirement description","guidedParameters":[{"id":"INT-0012","value":"Example region","question":"What is the target country/market?","unit":"Text / Choice"}]}'::jsonb, '00000000-0000-4000-8000-000000000090'); RAISE EXCEPTION 'LOCAL_CASE_FAIL actor-mismatched replay accepted'; EXCEPTION WHEN OTHERS THEN IF SQLSTATE <> 'P0001' OR SQLERRM <> 'Request key conflicts with a different caller or payload' THEN RAISE; END IF; END;
