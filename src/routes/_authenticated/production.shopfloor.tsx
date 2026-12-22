@@ -1,3 +1,4 @@
+import { useAuth } from "@/hooks/useAuth";
 import { readInventoryPages } from "@/lib/assignment-pages";
 import { shopFloorError, unitResults, unitReceipt, matchesUnitReceipt } from "@/lib/shop-floor";
 import { useMemo, useState } from "react";
@@ -154,58 +155,87 @@ function RecordUnitDialog({ unit, mode, onOpenChange, onSaved }: { unit: any | n
     {mode === "test" && <div className="grid gap-2"><Label>Test type</Label><Input disabled={mutation.isPending || !!receipt} value={testType} onChange={(event) => setTestType(event.target.value)} /></div>}<div className="grid gap-2"><Label>Result</Label><Select disabled={mutation.isPending || !!receipt} value={result} onValueChange={setResult}><SelectTrigger aria-label="Result"><SelectValue placeholder="Select result" /></SelectTrigger><SelectContent>{options.map((option) => <SelectItem value={option} key={option}>{pretty(option)}</SelectItem>)}</SelectContent></Select></div><div className="grid gap-2"><Label>Notes</Label><Textarea disabled={mutation.isPending || !!receipt} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Findings, evidence, or handover note" /></div></div><DialogFooter><Button variant="outline" disabled={mutation.isPending} onClick={() => onOpenChange(false)}>{receipt ? "Close" : "Cancel"}</Button><Button disabled={mutation.isPending || (!receipt && blocked)} onClick={() => mutation.mutate()}><TestTube2 className="size-4" /> {receipt ? "Verify again" : "Save record"}</Button></DialogFooter></DialogContent></Dialog>;
 }
 function EolApprovalDialog({ unit, onClose }: { unit: { id: string; serial_number: string }; onClose: () => void }) {
-  const [note, setNote] = useState("");
+  const { user } = useAuth();
+  const [review, setReview] = useState({ id: "", note: "" });
+  const [receipt, setReceipt] = useState("");
   const test = useQuery({
-    queryKey: ["production-eol-review", unit.id],
+    queryKey: ["production-eol-review", user?.id, unit.id],
+    enabled: Boolean(user),
+    retry: false,
     queryFn: async () => {
-      const { data, error } = await supabase.from("production_unit_tests")
-        .select("id,result,tested_at,approved_at")
-        .eq("production_unit_id", unit.id)
-        .ilike("test_type", "EOL")
-        .order("tested_at", { ascending: false })
-        .order("created_at", { ascending: false })
-        .order("id", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (error) throw error;
-      return data;
+      // Preserve DB order, including ties. Stop only at an exact normalized EOL type.
+      let offset = 0;
+      let expected: number | undefined;
+      for (;;) {
+        const { data, error, count } = await supabase.from("production_unit_tests")
+          .select("id,test_type,result,tested_at,tested_by,approved_at,approved_by,notes,measured_data", { count: "exact" })
+          .eq("production_unit_id", unit.id).ilike("test_type", "%EOL%")
+          .order("tested_at", { ascending: false }).order("created_at", { ascending: false })
+          .order("id", { ascending: false }).range(offset, offset + 24);
+        if (error || !data || count === null || (expected !== undefined && count !== expected)
+          || offset + data.length > count || (!data.length && offset < count)) throw new Error("Incomplete test history");
+        expected = count;
+        const match = data.find(row => row.test_type.replace(/^ +| +$/g, "").toUpperCase() === "EOL");
+        if (match) return match;
+        offset += data.length;
+        if (offset === count) return null;
+      }
     },
   });
+  const current = test.isSuccess ? test.data : null;
+  const note = current?.id === review.id ? review.note : "";
+  const approved = Boolean(current?.approved_at && current.approved_by);
+  const reason = !current ? "" : current.result !== "PASS" ? "A passing retest is required."
+    : Boolean(current.approved_at) !== Boolean(current.approved_by) ? "Incomplete approval record. Contact QA."
+    : approved ? "Approved" : !current.tested_by ? "Test operator missing."
+    : current.tested_by === user?.id ? "Another reviewer must approve your test."
+    : !(Date.parse(current.tested_at) <= Date.now()) ? "Check the recorded test time." : "";
   const approval = useMutation({
+    retry: false,
     mutationFn: async (testId: string) => {
+      if (reason || !note.trim() || current?.id !== testId || test.isFetching || receipt === testId)
+        throw new Error("Review the latest EOL evidence first.");
       const { data, error } = await sb.rpc("approve_production_eol_test", {
         p_unit: unit.id, p_test: testId, p_note: note.trim(),
       });
       if (error?.code === "PGRST202") throw new Error("EOL approval is unavailable in this environment.");
       if (error || data !== testId) throw new Error(error?.message ?? "Approval could not be confirmed.");
-    },
-    onSuccess: async () => {
-      toast.success("EOL approval recorded");
-      await test.refetch();
+      setReceipt(testId);
+      const latest = await test.refetch();
+      if (!latest.isSuccess || latest.data?.id !== testId || latest.data.approved_by !== user?.id || !latest.data.approved_at)
+        throw new Error("Approval returned an ID. Refresh the latest evidence before taking further action.");
+      toast.success("EOL approval verified");
     },
     onError: (error: Error) => toast.error(error.message),
   });
-  const current = test.isSuccess ? test.data : null;
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !approval.isPending) onClose(); }}>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Review EOL test</DialogTitle>
           <DialogDescription>{unit.serial_number}</DialogDescription>
         </DialogHeader>
         {test.isPending && <p>Loading EOL evidence…</p>}
-        {test.isError && <p role="alert">EOL evidence is unavailable. <Button variant="link" onClick={() => void test.refetch()}>Retry</Button></p>}
+        {test.isError && <p role="alert">EOL evidence is unavailable.</p>}
         {test.isSuccess && !current && <p>No recorded EOL test for this unit.</p>}
-        {current && <p>{current.result} · {current.tested_at.slice(0, 10)} UTC · {current.approved_at ? "Approved" : "Approval pending"}</p>}
-        {current?.result === "PASS" && !current.approved_at && (
-          <>
+        {current && <>
+          <p>{current.result} · {new Date(current.tested_at).toLocaleString()}</p>
+          <p className="break-words text-sm">{current.notes || "No test notes recorded."}</p>
+          <details><summary className="cursor-pointer">Measurements</summary>
+            <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all text-xs">{JSON.stringify(current.measured_data, null, 2) ?? "No measurements"}</pre>
+          </details>
+          {reason && <p role="status">{reason}</p>}
+          {!reason && receipt !== current.id && <>
             <Label htmlFor="production-eol-note">Review note</Label>
-            <Textarea id="production-eol-note" maxLength={2000} value={note} onChange={(event) => setNote(event.target.value)} />
-            <Button disabled={!note.trim() || approval.isPending} onClick={() => approval.mutate(current.id)}>
+            <Textarea id="production-eol-note" maxLength={2000} disabled={approval.isPending}
+              value={note} onChange={event => setReview({ id: current.id, note: event.target.value })} />
+            <Button disabled={!note.trim() || approval.isPending || test.isFetching} onClick={() => approval.mutate(current.id)}>
               Approve EOL test
             </Button>
-          </>
-        )}
+          </>}
+        </>}
+        {approval.isError && !approved && <p role="alert">{approval.error.message}</p>}
+        <Button variant="outline" disabled={test.isFetching || approval.isPending} onClick={() => void test.refetch()}>Refresh evidence</Button>
       </DialogContent>
     </Dialog>
   );

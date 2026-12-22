@@ -5,11 +5,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import { Route } from "@/routes/_authenticated/production.shopfloor";
 import { matchesUnitReceipt, unitReceipt, requireUnitResult } from "./shop-floor";
 
-const mocks = vi.hoisted(() => ({ execute: vi.fn(), from: vi.fn() }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from } }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), execute: vi.fn(), from: vi.fn() }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from, rpc: mocks.rpc } }));
 vi.mock("./production.functions", () => ({ recordPhase7UnitExecution: mocks.execute,
   recordPhase7UnitTest: vi.fn(), recordPhase7UnitInspection: vi.fn() }));
-vi.mock("@/components/PermissionGate", () => ({ PermissionGate: () => null }));
+vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "qa" } }) }));
+vi.mock("@/components/PermissionGate", () => ({ PermissionGate: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -116,4 +117,46 @@ it.each(["inspection", "test"] as const)("checks %s evidence and unit identity",
   expect(matchesUnitReceipt(receipt, { ...row, production_unit_id: "other" })).toBe(false);
   expect(matchesUnitReceipt(receipt, { ...row, result: "FAIL" })).toBe(false);
   expect(matchesUnitReceipt(receipt, { ...row, findings: "", notes: "" })).toBe(false);
+});
+
+const pass = { id: "eol", test_type: " eOl ", result: "PASS", tested_at: "2025-02-03T12:00Z",
+  tested_by: "operator", notes: "Bench evidence", measured_data: { voltage: 12 } };
+
+async function openEol(range: ReturnType<typeof vi.fn>) {
+  mount();
+  const button = await screen.findByText("Review EOL");
+  mocks.from.mockImplementation(() => ({
+    select() { return this; }, eq() { return this; }, ilike() { return this; }, order() { return this; }, range,
+  }));
+  fireEvent.click(button);
+}
+
+it("blocks approval when the latest normalized EOL failed", async () => {
+  await openEol(vi.fn().mockResolvedValueOnce({ count: 3, data: [{ ...pass, test_type: "Pre-EOL" }] })
+    .mockResolvedValueOnce({ count: 3, data: [{ ...pass, result: "FAIL" }, pass] }));
+  await screen.findByText("A passing retest is required.");
+  expect(screen.queryByText("Approve EOL test")).toBeNull();
+});
+
+it("requires independent review and shows evidence", async () => {
+  await openEol(vi.fn().mockResolvedValue({ count: 1, data: [{ ...pass, tested_by: "qa" }] }));
+  await screen.findByText("Another reviewer must approve your test.");
+  expect(screen.getByText("Bench evidence")).toBeTruthy();
+  expect(screen.getByText(/voltage/)).toBeTruthy();
+  expect(screen.queryByText("Approve EOL test")).toBeNull();
+});
+
+it("checks the approval receipt and retries only the read", async () => {
+  const range = vi.fn().mockResolvedValueOnce({ count: 1, data: [pass] })
+    .mockResolvedValueOnce({ count: 1, data: [pass] })
+    .mockResolvedValue({ count: 1, data: [{ ...pass, approved_by: "qa", approved_at: "2025-02-04" }] });
+  mocks.rpc.mockResolvedValueOnce({ data: "eol" });
+  await openEol(range);
+  fireEvent.change(await screen.findByLabelText("Review note"), { target: { value: "Reviewed" } });
+  fireEvent.click(screen.getByText("Approve EOL test"));
+  await screen.findByText(/Approval returned an ID/);
+  expect(screen.queryByText("Approve EOL test")).toBeNull();
+  fireEvent.click(screen.getByText("Refresh evidence"));
+  await screen.findByText("Approved");
+  expect(mocks.rpc).toHaveBeenCalledTimes(1);
 });
