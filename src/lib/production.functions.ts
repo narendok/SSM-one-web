@@ -1,3 +1,4 @@
+import { productionWriteError } from "./dispatch-readback";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
@@ -88,7 +89,7 @@ export const createPhase7PpapPackage = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await requireProductionAccess(context, "production.edit");
     const { data: id, error } = await context.supabase.rpc("create_phase7_ppap_package", { _work_order_id: data.workOrderId, _customer_id: data.customerId || undefined, _revision: data.revision?.trim() || "A", _evidence_notes: data.evidenceNotes?.trim() || undefined });
-    if (error || !id) throw new Error(error?.message || "Could not create the PPAP package.");
+    if (error || !id) throw new Error(productionWriteError(error, "Could not create the PPAP package."));
     return id as string;
   });
 
@@ -98,7 +99,7 @@ export const decidePhase7PpapPackage = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await requireProductionAccess(context, "production.approve");
     const { error } = await context.supabase.rpc("decide_phase7_ppap_package", { _package_id: data.packageId, _status: data.status, _notes: data.notes?.trim() || undefined });
-    if (error) throw new Error(error.message || "Could not update the PPAP package.");
+    if (error) throw new Error(productionWriteError(error, "Could not update the PPAP package."));
   });
 
 export const decidePhase7FinishedGoodsRelease = createServerFn({ method: "POST" })
@@ -118,6 +119,6 @@ export const createPhase7Dispatch = createServerFn({ method: "POST" })
     await requireProductionAccess(context, "production.approve");
     if (!data.unitIds.length) throw new Error("Select at least one released unit.");
     const { data: id, error } = await context.supabase.rpc("create_phase7_dispatch", { _customer_id: data.customerId || undefined, _recipient_name: data.recipientName?.trim() || undefined, _carrier_name: data.carrierName?.trim() || undefined, _tracking_reference: data.trackingReference?.trim() || undefined, _notes: data.notes?.trim() || undefined, _unit_ids: data.unitIds });
-    if (error || !id) throw new Error(error?.message || "Could not create the dispatch.");
+    if (error || !id) throw new Error(productionWriteError(error, "Could not create the dispatch."));
     return id as string;
   });

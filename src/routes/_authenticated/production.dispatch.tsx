@@ -1,3 +1,5 @@
+import { readInventoryPages } from "@/lib/assignment-pages";
+import { dispatchReadback, type DispatchReceipt } from "@/lib/dispatch-readback";
 import { useAuth } from "@/hooks/useAuth";
 import { productionCustomerLabel, productionCustomerOptions } from "@/lib/production-customers";
 import { useState } from "react";
@@ -70,9 +72,12 @@ function DispatchPage() {
   const { shipment } = Route.useSearch();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [savedDispatchId, setSavedDispatchId] = useState<string | null>(null);
+  const [saved, setSaved] = useState<(DispatchReceipt & { actor: string }) | null>(null);
+  const receipt = saved && saved.actor === user?.id && !shipment ? saved : null;
+  const savedDispatchId = receipt?.id;
   const {
     data: dispatches = [],
+    isFetching,
     isPending,
     isError,
     refetch,
@@ -80,19 +85,24 @@ function DispatchPage() {
     queryKey: ["production_dispatches", user?.id, shipment ?? "all"],
     enabled: Boolean(user),
     queryFn: async () => {
-      let query = sb
-        .from("production_dispatches")
-        .select(
-          "*, customer:customers(id,legal_name,display_name,customer_code), units:production_dispatch_units(production_unit:production_units(serial_number))",
-        )
-        .order("created_at", { ascending: false });
-      if (shipment) query = query.eq("id", shipment);
-      const { data, error } = await query;
-      if (error) throw error;
-      return data ?? [];
+      return readInventoryPages(async (start, end) => {
+        let query = sb
+          .from("production_dispatches")
+          .select(
+            "*, customer:customers(id,legal_name,display_name,customer_code), units:production_dispatch_units(production_unit_id,production_unit:production_units(serial_number))",
+            { count: "exact" },
+          )
+          .order("created_at", { ascending: false })
+          .order("id");
+        if (shipment) query = query.eq("id", shipment);
+        const { data, count, error } = await query.range(start, end);
+        if (error) throw error;
+        return { data, count };
+      });
     },
   });
   const savedDispatch = dispatches.find((item) => item.id === savedDispatchId);
+  const check = receipt ? dispatchReadback(receipt, isError ? undefined : savedDispatch) : null;
   return (
     <div className="space-y-4 p-4 md:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -210,17 +220,18 @@ function DispatchPage() {
                     <Badge>{item.status}</Badge>
                   </TableCell>
                   <TableCell>
-                    {item.status === "DISPATCHED" && (
-                      <PermissionGate permission="customer_service.view">
-                        <PermissionGate permission="customer_service.edit">
-                          <Button asChild variant="link" size="sm">
-                            <Link to="/customer-service" search={{ dispatch: item.id }}>
-                              Register complaint
-                            </Link>
-                          </Button>
+                    {item.status === "DISPATCHED" &&
+                      (item.id !== savedDispatchId || check === "confirmed") && (
+                        <PermissionGate permission="customer_service.view">
+                          <PermissionGate permission="customer_service.edit">
+                            <Button asChild variant="link" size="sm">
+                              <Link to="/customer-service" search={{ dispatch: item.id }}>
+                                Register complaint
+                              </Link>
+                            </Button>
+                          </PermissionGate>
                         </PermissionGate>
-                      </PermissionGate>
-                    )}
+                      )}
                   </TableCell>
                 </TableRow>
               ))
@@ -228,20 +239,35 @@ function DispatchPage() {
           </TableBody>
         </Table>
       </Card>
-      {savedDispatchId && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {savedDispatch?.dispatch_number
-            ? `Dispatch ${savedDispatch.dispatch_number} created.`
-            : "Dispatch saved. Its reference will appear once the register refreshes."}
-        </p>
+      {receipt && (
+        <div
+          role={check === "mismatch" ? "alert" : "status"}
+          className="rounded-md border p-3 text-sm"
+        >
+          <p>Dispatch {savedDispatch?.dispatch_number ?? receipt.id}</p>
+          {check === "confirmed"
+            ? "Customer, tracking and shipped units verified."
+            : check === "pending"
+              ? "Record matches. Waiting for dispatched status."
+              : isFetching
+                ? "Checking saved dispatch…"
+                : check === "mismatch"
+                  ? "Customer, tracking or shipped units differ. Review the dispatch before handoff. Do not submit again."
+                  : "Saved record unavailable. Check the register before submitting another dispatch."}
+          {check !== "confirmed" && (
+            <Button variant="link" disabled={isFetching} onClick={() => void refetch()}>
+              Refresh dispatch
+            </Button>
+          )}
+        </div>
       )}
       {open && canApprove && !shipment && (
         <CreateDispatch
           key={user?.id}
           open={open}
           onClose={() => setOpen(false)}
-          onSaved={(id) => {
-            setSavedDispatchId(id);
+          onSaved={(result) => {
+            if (user) setSaved({ ...result, actor: user.id });
             void qc.invalidateQueries({ queryKey: ["production_dispatches"] });
             void qc.invalidateQueries({ queryKey: ["production_dispatch_candidates"] });
             void qc.invalidateQueries({ queryKey: ["complaint-dispatches"] });
@@ -278,7 +304,7 @@ function CreateDispatch({
 }: {
   open: boolean;
   onClose: () => void;
-  onSaved: (id: string) => void;
+  onSaved: (result: DispatchReceipt) => void;
 }) {
   const { user } = useAuth();
   const [customerId, setCustomerId] = useState("");
@@ -295,14 +321,20 @@ function CreateDispatch({
   } = useQuery({
     queryKey: ["production_dispatch_candidates", user?.id],
     queryFn: async () => {
-      const { data, error } = await sb
-        .from("production_units")
-        .select(
-          "id,serial_number,work_order:work_orders(work_order_number),release:production_finished_goods_releases(status)",
-        )
-        .eq("unit_status", "PACKED");
-      if (error) throw error;
-      return (data ?? []).filter((item) => item.release?.status === "RELEASED");
+      const packed = await readInventoryPages(async (start, end) => {
+        const { data, count, error } = await sb
+          .from("production_units")
+          .select(
+            "id,serial_number,work_order:work_orders(work_order_number),release:production_finished_goods_releases(status)",
+            { count: "exact" },
+          )
+          .eq("unit_status", "PACKED")
+          .order("id")
+          .range(start, end);
+        if (error) throw error;
+        return { data, count };
+      });
+      return packed.filter((item) => item.release?.status === "RELEASED");
     },
     enabled: Boolean(user && open),
   });
@@ -314,20 +346,19 @@ function CreateDispatch({
   } = useQuery(productionCustomerOptions(user?.id, open));
   const eligibleUnitIds = selected.filter((id) => units.some((unit) => unit.id === id));
   const mutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (submitted: Omit<DispatchReceipt, "id">) =>
       createPhase7Dispatch({
         data: {
-          customerId: customerId || null,
+          customerId: submitted.customerId,
           recipientName: recipient || null,
           carrierName: carrier || null,
-          trackingReference: tracking || null,
+          trackingReference: submitted.tracking,
           notes: notes || null,
-          unitIds: eligibleUnitIds,
+          unitIds: submitted.unitIds,
         },
       }),
-    onSuccess: (id) => {
-      toast.success("Production dispatch created");
-      onSaved(id);
+    onSuccess: (id, submitted) => {
+      onSaved({ ...submitted, id });
     },
     onError: (error: Error) => toast.error(error.message),
   });
@@ -422,7 +453,7 @@ function CreateDispatch({
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" disabled={mutation.isPending} onClick={onClose}>
             Cancel
           </Button>
           <Button
@@ -435,7 +466,13 @@ function CreateDispatch({
                 (!customersReady || !customers.some((row) => row.id === customerId))) ||
               mutation.isPending
             }
-            onClick={() => mutation.mutate()}
+            onClick={() =>
+              mutation.mutate({
+                customerId: customerId || null,
+                tracking: tracking.trim() || null,
+                unitIds: eligibleUnitIds,
+              })
+            }
           >
             Create dispatch
           </Button>

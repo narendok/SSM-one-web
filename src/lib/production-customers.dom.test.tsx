@@ -1,13 +1,19 @@
 /** @vitest-environment jsdom */
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Route as Dispatch } from "@/routes/_authenticated/production.dispatch";
 import { Route as Ppap } from "@/routes/_authenticated/production.ppap";
 import { productionCustomerOptions, productionCustomerLabel } from "./production-customers";
 import type { ComponentType, ReactNode } from "react";
 
-const state = vi.hoisted(() => ({ permissions: ["production.view"], selects: [] as string[] }));
+const state = vi.hoisted(() => ({
+  unitId: "wrong",
+  submit: vi.fn(),
+  permissions: ["production.view"],
+  selects: [] as string[],
+}));
 vi.mock("@/hooks/useAuth", () => ({
   useAuth: () => ({
     user: { id: "user" },
@@ -22,7 +28,7 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
 vi.mock("@/lib/production.functions", () => ({
-  createPhase7Dispatch: vi.fn(),
+  createPhase7Dispatch: state.submit,
   createPhase7PpapPackage: vi.fn(),
   decidePhase7PpapPackage: vi.fn(),
 }));
@@ -33,10 +39,22 @@ vi.mock("@/integrations/supabase/client", () => ({
         state.selects.push(fields);
         return this;
       },
+      eq() {
+        return this;
+      },
       order() {
         return this;
       },
       range(start: number) {
+        if (table === "production_dispatches") return { count: 1, data: this.data };
+        if (table === "production_units")
+          return {
+            count: 2,
+            data:
+              start === 0
+                ? [{ id: "blocked", serial_number: "SN-000", release: { status: "PENDING" } }]
+                : this.data,
+          };
         return { count: 2, data: [{ ...customer, id: String(start) }] };
       },
       data:
@@ -47,10 +65,19 @@ vi.mock("@/integrations/supabase/client", () => ({
                 customer,
                 dispatch_number: "D-1",
                 status: "DISPATCHED",
-                units: [{ production_unit: { serial_number: "SN-123" } }],
+                customer_id: null,
+                tracking_reference: null,
+                units: [
+                  {
+                    production_unit_id: state.unitId,
+                    production_unit: { serial_number: "SN-123" },
+                  },
+                ],
               },
             ]
-          : [{ id: "pkg", customer, package_number: "PPAP-1", status: "SUBMITTED" }],
+          : table === "production_units"
+            ? [{ id: "unit", serial_number: "SN-123", release: { status: "RELEASED" } }]
+            : [{ id: "pkg", customer, package_number: "PPAP-1", status: "SUBMITTED" }],
     }),
   },
 }));
@@ -108,4 +135,21 @@ it("reads every permitted customer page and distinguishes missing access", async
   ]);
   expect(productionCustomerLabel(null, "linked")).toBe("Customer unavailable");
   expect(productionCustomerLabel({ ...customer, display_name: "Acme" })).toBe("Acme · C-1");
+});
+it("holds a mismatched service shortcut until a read-only refresh verifies the shipment", async () => {
+  state.permissions.push("production.approve", "customer_service.view", "customer_service.edit");
+  state.submit.mockResolvedValueOnce("dispatch");
+  const actor = userEvent.setup();
+  page(Dispatch);
+  await actor.click(await screen.findByRole("button", { name: "Create dispatch" }));
+  const form = within(await screen.findByRole("dialog"));
+  await actor.click(await form.findByRole("checkbox"));
+  await actor.click(form.getByRole("button", { name: "Create dispatch" }));
+  expect(await screen.findByText(/shipped units differ/)).toBeTruthy();
+  expect(screen.queryByText("Register complaint")).toBeNull();
+  state.unitId = "unit";
+  await actor.click(screen.getByRole("button", { name: "Refresh dispatch" }));
+  expect(await screen.findByText(/shipped units verified/)).toBeTruthy();
+  expect(screen.getByText("Register complaint")).toBeTruthy();
+  expect(state.submit).toHaveBeenCalledTimes(1);
 });
