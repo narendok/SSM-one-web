@@ -1,3 +1,4 @@
+import { readAssignments } from "@/lib/assignment-pages";
 import { createFileRoute } from "@tanstack/react-router";
 import { useAuth } from "@/hooks/useAuth";
 import { pendingReturn, postReturn, type ReturnRequest } from "@/lib/material-return";
@@ -38,12 +39,16 @@ function AssignmentsPage() {
   const { data: rows = [], isLoading, isFetching, isError } = useQuery({
     queryKey: ["assignments_all", user?.id],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("assignments")
-        .select("*, component:components(*), assignee:rd_members(*), location:locations(*)")
-        .order("assigned_at", { ascending: false });
-      if (error) throw error;
-      return data as any[];
+      return readAssignments(async (from, to) => {
+        const { data, error, count } = await supabase
+          .from("assignments")
+          .select("*, component:components(*), assignee:rd_members(*), location:locations(*)", { count: "exact" })
+          .order("assigned_at", { ascending: false })
+          .order("id")
+          .range(from, to);
+        if (error) throw error;
+        return { data, count };
+      }) as Promise<any[]>;
     },
   });
 
@@ -60,6 +65,8 @@ function AssignmentsPage() {
   });
   const lots = options.data ?? [];
   const selected = lots.find(lot => lot.id === lotId);
+  const latest = returning && rows.find(row => row.id === returning.id);
+  const stale = returning && (!latest || latest.quantity !== returning.quantity || latest.quantity_returned !== returning.quantity_returned);
   const partial = returning && retQty < returning.quantity - returning.quantity_returned;
   const chooseLot = partial && lots.length > 1;
 
@@ -194,6 +201,7 @@ function AssignmentsPage() {
               <Input aria-label="Return quantity" disabled={locked} type="number" min={1} max={returning.quantity - returning.quantity_returned} value={retQty} onChange={(e) => setRetQty(Number(e.target.value))} />
             </div>
           )}
+          {(stale || isError) && <p role="alert">Close this dialog, refresh assignments and check the outstanding quantity again.</p>}
           {options.isError && <p role="alert">Unable to verify lots. <button onClick={() => void options.refetch()}>Retry</button></p>}
           {chooseLot && <label className="grid gap-2 text-sm">Returned lot · one per partial return
             <select value={lotId} disabled={locked} className="rounded border bg-background p-2" onChange={event => setLotId(event.target.value)}>
@@ -204,7 +212,7 @@ function AssignmentsPage() {
 
           <DialogFooter>
             <Button variant="outline" disabled={posting} onClick={() => setReturning(null)}>Cancel</Button>
-            <Button disabled={locked || !options.isSuccess || options.isFetching || (chooseLot && !selected)} onClick={handleReturn}>Confirm return</Button>
+            <Button disabled={locked || stale || isError || isFetching || !options.isSuccess || options.isFetching || (chooseLot && !selected)} onClick={handleReturn}>Confirm return</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
