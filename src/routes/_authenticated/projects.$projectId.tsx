@@ -1,3 +1,5 @@
+import { PermissionGate } from "@/components/PermissionGate";
+import { ProjectMaterials } from "@/components/projects/ProjectMaterials";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -177,6 +179,11 @@ function ProjectDetailPage() {
         </TabsList>
 
         <TabsContent value="overview" className="pt-4 space-y-5">
+          {user && !user.id.startsWith("user-") && !getSampleProjectById(projectId) && (
+            <PermissionGate permission="engineering.view">
+              <ProjectMaterials actor={user.id} projectId={projectId} />
+            </PermissionGate>
+          )}
           <ProjectAnalysisSummary project={project} actorId={user?.id} />
           <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <SnapshotCard

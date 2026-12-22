@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { issueLimit, loadLotTotals } from "@/lib/inventory-lot-totals";
 import { issueSchema, issueSlot, rememberIssue, validateIssueItems, type IssuePayload } from "@/lib/material-issue";
 import { useAuth } from "@/hooks/useAuth";
@@ -39,6 +40,13 @@ interface Line {
 }
 
 export function AssignDialog({ open, onOpenChange, components, onSaved }: Props) {
+  const stockClient = useQueryClient();
+  function refreshStock() {
+    for (const key of ["assignments_all", "inventory_lots", "inventory_lots_summary", "assignable_parts", "assign_held_lots", "components"]) {
+      void stockClient.invalidateQueries({ queryKey: [key] });
+    }
+    repaint(n => n + 1);
+  }
   const [assigneeId, setAssigneeId] = useState("");
   const [projectId, setProjectId] = useState("");
   const [notes, setNotes] = useState("");
@@ -209,7 +217,7 @@ export function AssignDialog({ open, onOpenChange, components, onSaved }: Props)
     } finally {
       busy.current = false;
       setSaving(false);
-      repaint(n => n + 1);
+      refreshStock();
     }
   }
 
@@ -235,7 +243,7 @@ export function AssignDialog({ open, onOpenChange, components, onSaved }: Props)
             <Button variant="outline" disabled={saving} onClick={() => {
               if (window.confirm("Have you reconciled this request in the issue register? This removes only the local retry record.")) {
                 sessionStorage.removeItem(issueSlot(actor));
-                repaint(n => n + 1);
+                refreshStock();
                 onOpenChange(false);
               }
             }}>Clear after reconciliation</Button>
