@@ -93,3 +93,38 @@ it.each([
     context: { userId: "hr", supabase: { from, rpc: async () => ({ data: true }) } },
   })).resolves.toMatchObject({ onboardingId: "saved", existing: true, checklistIncomplete: review });
 });
+
+const adminFrom = vi.hoisted(() => vi.fn());
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: { from: adminFrom, auth: { admin: {
+    listUsers: async () => ({ data: { users: [{ id: "linked", email: "new@example.org" }] } }),
+  } } },
+}));
+
+it.each([1, 2])("requires both provisioning receipts without a template (%i returned)", async (count) => {
+  const insert = vi.fn(() => ({ select: async () => ({
+    data: Array.from({ length: count }, () => ({ source_item_id: null })),
+  }) }));
+  adminFrom.mockImplementation((table: string) => table === "hr_employee_onboarding_items" ? { insert } : {
+    insert: () => ({ select: () => ({ single: async () => ({ data: { id: table } }) }) }),
+  });
+  const from = (table: string) => ({
+    insert: async () => ({ error: null }),
+    select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: table === "hr_applications"
+      ? { stage: "hired", status: "hired", candidate: { full_name: "New Hire" },
+          posting: { department_id: "dept", department: { code: "EOL" } } }
+      : null }) }) }),
+  });
+  const handler = launchEmployeeOnboarding as unknown as (args: unknown) => Promise<{ checklistIncomplete?: boolean }>;
+  const result = await handler({
+    data: { applicationId: "app", officialEmail: "new@example.org", startDate: "2026-12-03" },
+    context: { userId: "hr", supabase: { from, rpc: async () => ({ data: true }) } },
+  });
+  expect(insert).toHaveBeenCalledWith([
+    expect.objectContaining({ owner_user_id: "hr", due_date: "2026-12-03", is_required: true,
+      description: expect.stringContaining("EOL-07") }),
+    expect.objectContaining({ owner_kind: "hr", is_required: true,
+      description: expect.stringContaining("TRAINEE_SUPERVISED") }),
+  ]);
+  expect(Boolean(result.checklistIncomplete)).toBe(count !== 2);
+});

@@ -1,3 +1,4 @@
+import { provisioningReview } from "./hr-provisioning";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -450,7 +451,7 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
 
     const { data: application, error: applicationError } = await sb
       .from("hr_applications")
-      .select("id,stage,status,candidate:hr_candidates(full_name,email,phone),posting:hr_job_postings(department_id)")
+      .select("id,stage,status,candidate:hr_candidates(full_name,email,phone),posting:hr_job_postings(department_id,department:departments(code))")
       .eq("id", data.applicationId)
       .maybeSingle();
     if (applicationError || !application) throw new Error("Candidate application was not found.");
@@ -554,33 +555,37 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
     }).select("id").single();
     if (onboardingError || !onboarding) throw new Error(onboardingError?.message ?? "Could not start onboarding.");
 
-    if (data.planId) {
-      if (templateItems?.length) {
-        const start = new Date(data.startDate ?? startedAt.slice(0, 10));
-        const items = templateItems.map((item) => {
-          const dueDate = new Date(start);
-          dueDate.setUTCDate(dueDate.getUTCDate() + item.due_offset_days);
-          const ownerUserId = item.owner_kind === "manager" ? data.reportingManagerUserId : item.owner_kind === "hr" ? context.userId : null;
-          return {
-            onboarding_id: onboarding.id,
-            source_item_id: item.id,
-            title: item.title,
-            description: item.description,
-            owner_kind: item.owner_kind,
-            owner_user_id: ownerUserId,
-            due_date: dueDate.toISOString().slice(0, 10),
-            is_required: item.is_required,
-            sort_order: item.sort_order,
-          };
-        });
-        const { data: receipt, error: itemError } = await supabaseAdmin.from("hr_employee_onboarding_items")
-          .insert(items).select("source_item_id");
-        if (itemError || checklistNeedsReview(templateItems, receipt)) {
-          return {
-            employeeId: employee.id, onboardingId: onboarding.id, employeeCode: employee.employee_code,
-            invitationStatus: matchedUser ? "account_linked" : "pending", checklistIncomplete: true, existing: false,
-          };
-        }
+    {
+      const start = new Date(data.startDate ?? startedAt.slice(0, 10));
+      const planned = templateItems.map((item) => {
+        const dueDate = new Date(start);
+        dueDate.setUTCDate(dueDate.getUTCDate() + item.due_offset_days);
+        const ownerUserId = item.owner_kind === "manager" ? data.reportingManagerUserId : item.owner_kind === "hr" ? context.userId : null;
+        return {
+          onboarding_id: onboarding.id,
+          source_item_id: item.id,
+          title: item.title,
+          description: item.description,
+          owner_kind: item.owner_kind,
+          owner_user_id: ownerUserId,
+          due_date: dueDate.toISOString().slice(0, 10),
+          is_required: item.is_required,
+          sort_order: item.sort_order,
+        };
+      });
+      const reviews = provisioningReview(application.posting?.department?.code).map((step, index) => ({
+        ...step, onboarding_id: onboarding.id, source_item_id: null, owner_kind: "hr",
+        owner_user_id: context.userId, due_date: start.toISOString().slice(0, 10),
+        is_required: true, sort_order: (planned.at(-1)?.sort_order ?? 0) + index + 1,
+      }));
+      const items = [...planned, ...reviews];
+      const { data: receipt, error: itemError } = await supabaseAdmin.from("hr_employee_onboarding_items")
+        .insert(items).select("source_item_id");
+      if (itemError || receipt?.length !== items.length || checklistNeedsReview(templateItems, receipt)) {
+        return {
+          employeeId: employee.id, onboardingId: onboarding.id, employeeCode: employee.employee_code,
+          invitationStatus: matchedUser ? "account_linked" : "pending", checklistIncomplete: true, existing: false,
+        };
       }
     }
     let invitationStatus: "account_linked" | "sent" | "pending" = matchedUser ? "account_linked" : "pending";
