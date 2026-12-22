@@ -1,3 +1,4 @@
+import { MyStationPracticals } from "@/components/hr/MyStationPracticals";
 import { MyLifecycleWork } from "@/components/projects/MyLifecycleWork";
 import { MyFeasibilityReviews } from "@/components/sales/MyFeasibilityReviews";
 import { MyDirectPilotReviews } from "@/components/sales/MyDirectPilotReviews";
@@ -45,6 +46,7 @@ function TasksPage() {
           move work between stages.
         </p>
       </div>
+      {user && <MyStationPracticals key={"practicals-" + user.id} actorId={user.id} />}
       {user && <MyFeasibilityReviews key={user.id} actorId={user.id} />}
       {user && <MyDirectPilotReviews key={user.id} actorId={user.id} />}
       {user && <MyLifecycleWork key={user.id} actorId={user.id} />}
