@@ -43,7 +43,7 @@ it("checks Sales authority before either write", async () => {
   expect(log).not.toHaveBeenCalled();
 });
 
-function propose(overrides = {}, contactId = "person") {
+function propose(overrides = {}, contactId = "person", auditResult = async () => ({ error: null })) {
   const rows = {
     customers: { id: "customer", status: "active" },
     customer_contacts: { customer_id: "customer", is_active: true },
@@ -53,7 +53,7 @@ function propose(overrides = {}, contactId = "person") {
   const insert = vi.fn(() => ({
     select: () => ({ single: async () => ({ data: { id: "proposal", opportunity_number: "P1" } }) }),
   }));
-  const audit = vi.fn(async () => ({ error: null }));
+  const audit = vi.fn(auditResult);
   const supabase = {
     rpc: async () => ({ data: true }),
     from(table) {
@@ -95,5 +95,15 @@ it.each(["person", null])("retains the enquiry link with optional contact %s", a
   expect(insert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     customer_id: "customer", enquiry_id: "source", primary_contact_id: contact,
   }));
+  expect(audit).toHaveBeenCalledOnce();
+});
+
+it.each([
+  async () => ({ error: { message: "log failed" } }),
+  async () => { throw new Error("response lost"); },
+])("preserves a committed proposal receipt on unconfirmed audit write %#", async write => {
+  const { result, insert, audit } = propose({}, "person", write);
+  expect(await result).toEqual({ id: "proposal", opportunityNumber: "P1", activityConfirmed: false });
+  expect(insert).toHaveBeenCalledOnce();
   expect(audit).toHaveBeenCalledOnce();
 });

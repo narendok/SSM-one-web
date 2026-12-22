@@ -576,3 +576,18 @@ it("keeps linked proposal answers in the demo session without calling live creat
     auth.clearStoredTestSession();
   }
 });
+
+it("attaches the specification to the committed opportunity even when audit confirmation is missing", async () => {
+  createOpportunity.mockResolvedValueOnce({ id: "existing", opportunityNumber: "OP-42", activityConfirmed: false });
+  saveSpecification.mockResolvedValueOnce({ specificationNumber: "SPEC-42", versionNumber: 1 });
+  const { onOpenChange } = renderDialog();
+  render(<Toaster />);
+  await completeRequiredFields();
+  fireEvent.submit(screen.getByRole("button", { name: "Save proposed project" }).closest("form")!);
+  expect(await screen.findByText("Check the activity log for OP-42")).toBeTruthy();
+  expect(saveSpecification).toHaveBeenCalledExactlyOnceWith({
+    data: expect.objectContaining({ opportunityId: "existing", expectedVersion: 0 }),
+  });
+  expect(createOpportunity).toHaveBeenCalledOnce();
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+});

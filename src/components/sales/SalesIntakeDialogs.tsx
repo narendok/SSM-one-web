@@ -320,6 +320,13 @@ export function OpportunityDialog({ actor, open, onOpenChange, customers, contac
       }
       const opportunity = await create({ data: { opportunityNumber: null, customerId, contactId: contactId === NONE ? null : contactId, enquiryId: enquiryId === NONE ? null : enquiryId, name, application: blank(form, "application"), productType: blank(form, "productFamily"), primarySalesOwnerUserId: null, ndaRequired, estimatedVolume: blank(form, "estimatedVolume"), targetTimeline: blank(form, "targetTimeline"), priority, nextAction: blank(form, "nextAction"), nextActionDate: blank(form, "nextActionDate") } });
       setKnownOpportunity({ id: opportunity.id, number: opportunity.opportunityNumber });
+      if (opportunity.activityConfirmed === false) {
+        toast.warning("Check the activity log for " + (opportunity.opportunityNumber || opportunity.id), {
+          description: "The opportunity was created. Ask a Sales lead to verify its creation event before retrying any audit action. Do not create another proposal.",
+          duration: Infinity,
+          closeButton: true,
+        });
+      }
       let receipt: { specificationNumber: string; versionNumber: number };
       try {
         receipt = await saveSpecification({ data: { specificationId: null, opportunityId: opportunity.id, expectedVersion: 0, changeSummary: "Initial SYNTHETIC or proposed intake Master Specification", draft } });
