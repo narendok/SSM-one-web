@@ -1,5 +1,7 @@
 import { lotStockBucket } from "@/lib/inventory";
-import { useMemo, useState } from "react";
+import { issueSchema, issueSlot, rememberIssue, validateIssueItems, type IssuePayload } from "@/lib/material-issue";
+import { useAuth } from "@/hooks/useAuth";
+import { useMemo, useState, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -35,7 +37,15 @@ export function AssignDialog({ open, onOpenChange, components, onSaved }: Props)
   const [projectId, setProjectId] = useState("");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
-  const [requestKey, setRequestKey] = useState("");
+  const { user } = useAuth();
+  const actor = user?.id ?? "";
+  const busy = useRef(false);
+  const [, repaint] = useState(0);
+  let pending: IssuePayload | null = null;
+  let storageError = false;
+  try {
+    if (actor) pending = issueSchema.nullable().parse(JSON.parse(sessionStorage.getItem(issueSlot(actor)) ?? "null"));
+  } catch { storageError = true; }
   const [search, setSearch] = useState("");
   const [lines, setLines] = useState<Line[]>(() =>
     components.map((c) => ({ part: c, locationId: c.locations[0]?.id ?? "", qty: 1 }))
@@ -129,12 +139,14 @@ export function AssignDialog({ open, onOpenChange, components, onSaved }: Props)
     if (lines.length === 0) return toast.error("Add at least one component");
     if (!qualityLots.isSuccess || qualityLots.isFetching) return toast.error("Wait for released stock to be verified");
 
+    const balances = new Map<string, number>();
     for (const l of lines) {
       const loc = l.part.locations.find((x) => x.id === l.locationId);
       if (!loc) return toast.error(`Choose a location for ${l.part.name}`);
       const heldQty = qualityLots.data.get(`${l.part.id}::${l.locationId}`) ?? 0;
       const releasedQty = Math.max(0, loc.quantity - heldQty);
-      if (!Number.isFinite(l.qty) || l.qty <= 0) return toast.error(`${l.part.name}: quantity must be at least 1`);
+      balances.set(l.part.id + "::" + l.locationId, releasedQty);
+      if (!Number.isSafeInteger(l.qty) || l.qty <= 0) return toast.error(`${l.part.name}: enter a whole quantity of at least 1`);
       if (l.qty > releasedQty) {
         return toast.error(
           `${l.part.name}: only ${releasedQty} pcs are released for issue at this location (${heldQty} pcs on QC hold).`
@@ -142,38 +154,46 @@ export function AssignDialog({ open, onOpenChange, components, onSaved }: Props)
       }
     }
 
-    setSaving(true);
-    const project = projects.find((p) => p.id === projectId);
-    const assignee = members.find((m) => m.id === assigneeId);
-    const key = requestKey || crypto.randomUUID();
-    if (!requestKey) setRequestKey(key);
-    const { data, error } = await (supabase as any).rpc("post_material_issue", {
-      _assignee_id: assigneeId,
-      _project_id: project?.id ?? null,
-      _project_name: project?.name ?? null,
-      _notes: notes.trim() || null,
-      _items: lines.map((line) => ({ component_id: line.part.id, location_id: line.locationId, quantity: line.qty })),
-      _idempotency_key: key,
+    const project = projects.find(p => p.id === projectId);
+    const items = lines.map(line => ({ component_id: line.part.id, location_id: line.locationId, quantity: line.qty }));
+    try { validateIssueItems(items, balances); }
+    catch (error) { return toast.error((error as Error).message); }
+    await postIssue({
+      _assignee_id: assigneeId, _project_id: project?.id ?? null, _project_name: project?.name ?? null,
+      _notes: notes.trim() || null, _items: items, _idempotency_key: crypto.randomUUID(),
     });
-    if (error || !data?.issue_number) {
-      setSaving(false);
-      void qualityLots.refetch();
-      return toast.error(error?.message ?? "Material issue could not be confirmed.");
-    }
+  }
 
-    toast.success(
-      lines.length === 1
-        ? `${data.issue_number}: assigned ${lines[0].qty}× ${lines[0].part.name} to ${assignee?.name}`
-        : `${data.issue_number}: assigned ${lines.length} items to ${assignee?.name} as one bundle`,
-      { description: assignee?.email ? `Notification queued for ${assignee.email}` : undefined }
-    );
-    setSaving(false);
-    setRequestKey("");
-    onSaved(lines[0].part.id);
+  async function postIssue(request: IssuePayload) {
+    if (busy.current) return;
+    if (!navigator.onLine) return toast.error("Reconnect before posting. No issue was queued.");
+    if (!actor || actor.startsWith("user-")) return toast.error("Material issue requires a signed-in staff account.");
+    busy.current = true;
+    setSaving(true);
+    try {
+      rememberIssue(sessionStorage, actor, request);
+      const { data, error } = await (supabase as any).rpc("post_material_issue", request);
+      if (error || !data?.issue_number) {
+        if (error?.code === "P0001" || error?.code === "42501" || error?.code === "22023") {
+          sessionStorage.removeItem(issueSlot(actor));
+        }
+        void qualityLots.refetch();
+        return toast.error(error?.message ?? "Material issue could not be confirmed.");
+      }
+      sessionStorage.removeItem(issueSlot(actor));
+      toast.success(data.issue_number + ": material issue confirmed");
+      onSaved(request._items[0].component_id);
+    } catch {
+      toast.error("Issue not confirmed. Check the issue register before retrying.");
+    } finally {
+      busy.current = false;
+      setSaving(false);
+      repaint(n => n + 1);
+    }
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={next => { if (!saving) onOpenChange(next); }}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>Controlled Material Issue</DialogTitle>
@@ -181,6 +201,25 @@ export function AssignDialog({ open, onOpenChange, components, onSaved }: Props)
             Issue parts or wire harnesses to an active project team member from verified released stock.
           </DialogDescription>
         </DialogHeader>
+        {storageError ? <p role="alert">Cannot read the pending issue. Check browser storage before posting.</p> :
+          pending ? <div className="space-y-3 text-sm">
+            <p role="alert">{saving ? "Confirming material issue…" : "Previous issue unconfirmed. Check the issue register before retrying this exact request."}</p>
+            <p className="break-all">Request {pending._idempotency_key}</p>
+            <p>{members.find(m => m.id === pending._assignee_id)?.name ?? pending._assignee_id} · {pending._project_name ?? "No project"}</p>
+            <p>{pending._notes}</p>
+            <ul>{pending._items.map((item, index) => <li key={index} className="break-all">
+              {item.quantity} × {item.component_id} · Location {item.location_id}
+            </li>)}</ul>
+            <Button disabled={saving} onClick={() => void postIssue(pending!)}>Retry original issue</Button>
+            <Button variant="outline" disabled={saving} onClick={() => {
+              if (window.confirm("Have you reconciled this request in the issue register? This removes only the local retry record.")) {
+                sessionStorage.removeItem(issueSlot(actor));
+                repaint(n => n + 1);
+                onOpenChange(false);
+              }
+            }}>Clear after reconciliation</Button>
+          </div> : <>
+
 
         <div className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -301,6 +340,7 @@ export function AssignDialog({ open, onOpenChange, components, onSaved }: Props)
           {lines.length > 0 && qualityLots.isFetching && <p className="text-sm text-muted-foreground">Checking released stock…</p>}
           <Button onClick={handleAssign} disabled={saving || !qualityLots.isSuccess || qualityLots.isFetching}>{saving ? "Assigning…" : lines.length > 1 ? `Assign ${lines.length} items` : "Assign"}</Button>
         </DialogFooter>
+        </>}
       </DialogContent>
     </Dialog>
   );
