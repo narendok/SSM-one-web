@@ -67,3 +67,29 @@ it("requires an identifiable employee before allowing a self-service checklist u
   })).rejects.toThrow("You do not have permission");
   expect(update).not.toHaveBeenCalled();
 });
+
+it.each([
+  { ids: ["a"], review: true },
+  { ids: ["a", "old"], review: true },
+  { ids: ["a", "a", "b"], review: true },
+  { ids: ["b", null, "a"], review: false },
+  { ids: null, review: true },
+])("checks every saved template step on retry without rewriting $ids", async ({ ids, review }) => {
+  const from = (table: string) => ({
+    select: () => ({ eq: () => {
+      if (table === "hr_onboarding_items") return { data: [{ id: "a" }, { id: "b" }] };
+      if (table === "hr_employee_onboarding_items") return {
+        data: ids?.map(source_item_id => ({ source_item_id })) ?? null,
+        error: ids ? null : { message: "read failed" },
+      };
+      return { maybeSingle: async () => ({ data: table === "hr_applications"
+        ? { stage: "hired", status: "hired" }
+        : { id: "saved", employee_id: "employee", plan_id: "plan" } }) };
+    } }),
+  });
+  const handler = launchEmployeeOnboarding as unknown as (args: unknown) => Promise<unknown>;
+  await expect(handler({
+    data: { applicationId: "application" },
+    context: { userId: "hr", supabase: { from, rpc: async () => ({ data: true }) } },
+  })).resolves.toMatchObject({ onboardingId: "saved", existing: true, checklistIncomplete: review });
+});

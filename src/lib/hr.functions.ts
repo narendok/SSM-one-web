@@ -428,6 +428,19 @@ export const createOnboardingItem = createServerFn({ method: "POST" })
     return { id: item.id };
   });
 
+function checklistNeedsReview(
+  expected: { id: string }[] | null,
+  saved: { source_item_id: string | null }[] | null,
+) {
+  if (!expected || !saved) return true;
+  const counts = new Map<string, number>();
+  for (const { source_item_id: id } of saved) {
+    if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  // Custom steps and retired template items cannot substitute for a current step.
+  return expected.some(({ id }) => counts.get(id) !== 1);
+}
+
 export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data) => launchOnboardingSchema.parse(data))
@@ -455,9 +468,8 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
           sb.from("hr_onboarding_items").select("id").eq("plan_id", existingOnboarding.plan_id),
           sb.from("hr_employee_onboarding_items").select("source_item_id").eq("onboarding_id", existingOnboarding.id),
         ]);
-        const savedSourceIds = new Set((savedItems.data ?? []).map((item: { source_item_id: string | null }) => item.source_item_id));
         checklistIncomplete = Boolean(template.error || savedItems.error ||
-          ((template.data ?? []).length > 0 && ![...savedSourceIds].some(Boolean)));
+          checklistNeedsReview(template.data, savedItems.data));
       }
       return {
         employeeId: existingOnboarding.employee_id,
@@ -561,8 +573,9 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
             sort_order: item.sort_order,
           };
         });
-        const { error: itemError } = await supabaseAdmin.from("hr_employee_onboarding_items").insert(items);
-        if (itemError) {
+        const { data: receipt, error: itemError } = await supabaseAdmin.from("hr_employee_onboarding_items")
+          .insert(items).select("source_item_id");
+        if (itemError || checklistNeedsReview(templateItems, receipt)) {
           return {
             employeeId: employee.id, onboardingId: onboarding.id, employeeCode: employee.employee_code,
             invitationStatus: matchedUser ? "account_linked" : "pending", checklistIncomplete: true, existing: false,
