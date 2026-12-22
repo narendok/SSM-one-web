@@ -43,7 +43,7 @@ it("checks Sales authority before either write", async () => {
   expect(log).not.toHaveBeenCalled();
 });
 
-function propose(overrides = {}, contactId = "person", auditResult = async () => ({ error: null })) {
+function propose(overrides = {}, contactId = "person", auditResult = async () => ({ error: null }), enquiry = false) {
   const rows = {
     customers: { id: "customer", status: "active" },
     customer_contacts: { customer_id: "customer", is_active: true },
@@ -57,7 +57,7 @@ function propose(overrides = {}, contactId = "person", auditResult = async () =>
   const supabase = {
     rpc: async () => ({ data: true }),
     from(table) {
-      if (table === "sales_opportunities") return { insert };
+      if (table === "sales_opportunities" || (enquiry && table === "sales_enquiries")) return { insert };
       if (table === "activity_log") return { insert: audit };
       return { select: () => ({ eq: (key, id) => {
         expect(key).toBe("id");
@@ -66,7 +66,7 @@ function propose(overrides = {}, contactId = "person", auditResult = async () =>
       } }) };
     },
   };
-  const result = createSalesOpportunity({
+  const result = (enquiry ? createSalesEnquiry : createSalesOpportunity)({
     context: { supabase, userId: "sales" },
     data: { customerId: "customer", enquiryId: "source", contactId, name: "Pilot" },
   });
@@ -106,4 +106,10 @@ it.each([
   expect(await result).toEqual({ id: "proposal", opportunityNumber: "P1", activityConfirmed: false });
   expect(insert).toHaveBeenCalledOnce();
   expect(audit).toHaveBeenCalledOnce();
+});
+
+it("rejects a contact reassigned before enquiry save", async () => {
+  const { result, insert } = propose({ customer_contacts: { customer_id: "other", is_active: true } }, "person", undefined, true);
+  await expect(result).rejects.toThrow(/active contact/);
+  expect(insert).not.toHaveBeenCalled();
 });

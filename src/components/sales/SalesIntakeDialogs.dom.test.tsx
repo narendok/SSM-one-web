@@ -591,3 +591,21 @@ it("attaches the specification to the committed opportunity even when audit conf
   expect(createOpportunity).toHaveBeenCalledOnce();
   expect(onOpenChange).toHaveBeenCalledWith(false);
 });
+
+it("selects the matching customer when Sales starts with a known contact", async () => {
+  createEnquiry.mockResolvedValueOnce({ id: "saved" });
+  const contact = { id: "person", customer_id: customer.id, full_name: "Pat", job_title: null, email: null,
+    phone: null, mobile: null, is_primary: true, is_active: true };
+  render(<QueryClientProvider client={new QueryClient()}>
+    <EnquiryDialog open onOpenChange={vi.fn()} customers={[customer]} contacts={[contact]} employees={[]} />
+  </QueryClientProvider>);
+  fireEvent.click(screen.getAllByRole("combobox")[1]);
+  fireEvent.click(await screen.findByRole("option", { name: "Pat · CUST-001" }));
+  expect(screen.getAllByRole("combobox")[0].textContent).toContain("Northwind");
+  const summary = screen.getByPlaceholderText(/What is being requested/) as HTMLTextAreaElement;
+  fireEvent.change(summary, { target: { value: "Pilot batch" } });
+  fireEvent.submit(summary.form!);
+  await waitFor(() => expect(createEnquiry).toHaveBeenCalledWith({
+    data: expect.objectContaining({ contactId: contact.id, customerId: customer.id }),
+  }));
+});

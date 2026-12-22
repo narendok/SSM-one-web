@@ -54,6 +54,8 @@ describe("Sales overview linked records", () => {
     const sales = await fetchSalesOverview();
     expect(sales.customers.some(row => row.customer_code === "CUST-TATA-CV")).toBe(true);
     for (const [rows, table] of [
+      [sales.customers, "customers"],
+      [sales.contacts, "customer_contacts"],
       [sales.requirements, "customer_requirements"],
       [sales.feasibilityReviews, "requirement_feasibility_reviews"],
       [sales.masterSpecifications, "master_specifications"],

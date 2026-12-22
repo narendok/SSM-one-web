@@ -21,7 +21,27 @@ async function logSalesActivity(sb: any, userId: string, entityType: string, ent
 
 export const createCustomer = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator((data) => customerSchema.parse(data)).handler(async ({ data, context }) => { const sb = context.supabase as any; await requireSales(sb, context.userId); const normalizedName = data.legalName.replace(/\s+/g, " ").trim(); const { data: nameMatches, error: nameError } = await sb.from("customers").select("id,customer_code,legal_name,primary_email,primary_phone").neq("status", "archived").ilike("legal_name", normalizedName).limit(5); const { data: emailMatches, error: emailError } = data.primaryEmail ? await sb.from("customers").select("id,customer_code,legal_name,primary_email,primary_phone").neq("status", "archived").eq("primary_email", data.primaryEmail).limit(5) : { data: [], error: null }; const { data: phoneMatches, error: phoneError } = data.primaryPhone ? await sb.from("customers").select("id,customer_code,legal_name,primary_email,primary_phone").neq("status", "archived").eq("primary_phone", data.primaryPhone).limit(5) : { data: [], error: null }; if (nameError || emailError || phoneError) throw new Error("Could not check existing customers."); const matches = [...new Map([...(nameMatches ?? []), ...(emailMatches ?? []), ...(phoneMatches ?? [])].map((item: any) => [item.id, item])).values()]; if (matches.length && !data.createAnywayReason) throw new Error(`Possible existing customer: ${(matches ?? []).map((item: any) => `${item.customer_code} — ${item.legal_name}`).join("; ")}. Use the existing customer or confirm why a new record is needed.`); const { data: customer, error } = await sb.from("customers").insert({ legal_name: normalizedName, display_name: data.displayName, customer_type: data.customerType, industry: data.industry, primary_email: data.primaryEmail, primary_phone: data.primaryPhone, account_owner_user_id: data.accountOwnerUserId, created_by: context.userId }).select("id,customer_code").single(); if (error || !customer) throw new Error(error?.message ?? "Could not create customer."); await logSalesActivity(sb, context.userId, "customer", customer.id, "created", `Created customer: ${customer.customer_code} — ${normalizedName}`); if (data.createAnywayReason) await logSalesActivity(sb, context.userId, "customer", customer.id, "duplicate_override", data.createAnywayReason); return { id: customer.id, customerCode: customer.customer_code }; });
 export const createCustomerContact = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator((data) => contactSchema.parse(data)).handler(async ({ data, context }) => { const sb = context.supabase as any; await requireSales(sb, context.userId); const { data: contact, error } = await sb.from("customer_contacts").insert({ customer_id: data.customerId, full_name: data.fullName, job_title: data.jobTitle, email: data.email, phone: data.phone, mobile: data.mobile, is_primary: data.isPrimary, created_by: context.userId }).select("id").single(); if (error || !contact) throw new Error(error?.message ?? "Could not create customer contact."); await logSalesActivity(sb, context.userId, "customer_contact", contact.id, "created", `Created customer contact: ${data.fullName}`); return { id: contact.id }; });
-export const createSalesEnquiry = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator((data) => enquirySchema.parse(data)).handler(async ({ data, context }) => { const sb = context.supabase as any; await requireSales(sb, context.userId); const { data: enquiry, error } = await sb.from("sales_enquiries").insert({ enquiry_number: data.enquiryNumber, customer_id: data.customerId, contact_id: data.contactId, source: data.source, enquiry_date: data.enquiryDate, requirement_summary: data.requirementSummary, application: data.application, product_type: data.productType, estimated_volume: data.estimatedVolume, expected_timeline: data.expectedTimeline, priority: data.priority, sales_owner_user_id: data.salesOwnerUserId, next_action: data.nextAction, next_action_date: data.nextActionDate, created_by: context.userId }).select("id,enquiry_number,requirement_summary").single(); if (error || !enquiry) throw new Error(error?.message ?? "Could not create enquiry.");
+async function verifySalesCustomer(sb: any, data: { customerId: string | null; contactId: string | null }) {
+  if (!data.customerId) {
+    if (data.contactId) throw new Error("Select a customer for this contact.");
+    return;
+  }
+  const customer = await sb.from("customers").select("id,status").eq("id", data.customerId).single();
+  if (customer.error || customer.data?.id !== data.customerId || customer.data.status === "archived") {
+    throw new Error("Customer unavailable. Refresh Sales and select an active customer.");
+  }
+  if (data.contactId) {
+    const contact = await sb.from("customer_contacts").select("customer_id,is_active")
+      .eq("id", data.contactId).single();
+    if (contact.error || contact.data?.customer_id !== data.customerId || contact.data.is_active !== true) {
+      throw new Error("Select an active contact for this customer.");
+    }
+  }
+}
+
+export const createSalesEnquiry = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator((data) => enquirySchema.parse(data)).handler(async ({ data, context }) => { const sb = context.supabase as any; await requireSales(sb, context.userId);
+  await verifySalesCustomer(sb, data);
+  const { data: enquiry, error } = await sb.from("sales_enquiries").insert({ enquiry_number: data.enquiryNumber, customer_id: data.customerId, contact_id: data.contactId, source: data.source, enquiry_date: data.enquiryDate, requirement_summary: data.requirementSummary, application: data.application, product_type: data.productType, estimated_volume: data.estimatedVolume, expected_timeline: data.expectedTimeline, priority: data.priority, sales_owner_user_id: data.salesOwnerUserId, next_action: data.nextAction, next_action_date: data.nextActionDate, created_by: context.userId }).select("id,enquiry_number,requirement_summary").single(); if (error || !enquiry) throw new Error(error?.message ?? "Could not create enquiry.");
   // The insert has committed. A separate activity write must not prompt a second insert.
   let activityConfirmed = false;
   try {
@@ -40,17 +60,7 @@ export const createSalesEnquiry = createServerFn({ method: "POST" }).middleware(
 });
 export const createSalesOpportunity = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator((data) => opportunitySchema.parse(data)).handler(async ({ data, context }) => { const sb = context.supabase as any; await requireSales(sb, context.userId);
   // Recheck the current visible source rows before the existing non-atomic insert.
-  const customer = await sb.from("customers").select("id,status").eq("id", data.customerId).single();
-  if (customer.error || customer.data?.id !== data.customerId || customer.data.status === "archived") {
-    throw new Error("Customer unavailable. Refresh Sales and select an active customer.");
-  }
-  if (data.contactId) {
-    const contact = await sb.from("customer_contacts").select("customer_id,is_active")
-      .eq("id", data.contactId).single();
-    if (contact.error || contact.data?.customer_id !== data.customerId || contact.data.is_active !== true) {
-      throw new Error("Select an active contact for this customer.");
-    }
-  }
+  await verifySalesCustomer(sb, data);
   if (data.enquiryId) {
     const source = await sb.from("sales_enquiries").select("customer_id,contact_id,status")
       .eq("id", data.enquiryId).single();

@@ -83,8 +83,12 @@ export async function fetchSalesOverview(): Promise<{ customers: SalesCustomer[]
     };
   }
   const [customers, contacts, enquiries, opportunities, clientProjects, masterSpecifications, requirements, feasibilityReviews, commercialRecords, baselines, portalAccess, handovers, departments, employees, supportTickets] = await Promise.all([
-    sb.from("customers").select(CUSTOMER_SELECT).neq("status", "archived").order("created_at", { ascending: false }),
-    sb.from("customer_contacts").select("id,customer_id,full_name,job_title,email,phone,mobile,is_primary,is_active,customer:customers(id,legal_name,customer_code)").eq("is_active", true).order("full_name"),
+    readSalesRegister((start, end) =>
+      sb.from("customers").select(CUSTOMER_SELECT, { count: "exact" }).neq("status", "archived").order("created_at", { ascending: false }).order("id").range(start, end),
+    ),
+    readSalesRegister((start, end) =>
+      sb.from("customer_contacts").select("id,customer_id,full_name,job_title,email,phone,mobile,is_primary,is_active,customer:customers(id,legal_name,customer_code)", { count: "exact" }).eq("is_active", true).order("full_name").order("id").range(start, end),
+    ),
     fetchEnquiries(),
     fetchOpportunities(),
     sb.from("projects").select("*").eq("status", "active").eq("drive_project_class", "CLIENT").is("archived_at", null).order("name"),
