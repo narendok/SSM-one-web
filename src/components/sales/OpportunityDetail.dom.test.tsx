@@ -417,3 +417,24 @@ it.each([
     from.mockReset();
   }
 });
+
+it("separates historical reviews from current analysis and retains both internal notes", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const rows = [1, 2].map(n => ({
+    id: String(n), requirement_id: "req", source_revision_id: String(n), source_revision_number: n,
+    department_id: "hw", reviewer_user_id: "eng", status: "feasible_with_conditions",
+    assumptions: "Supply " + n, risks: "Heat " + n,
+  } as import("@/lib/sales").FeasibilityReview));
+  render(<QueryClientProvider client={client}>
+    <OpportunityDetail initialView="feasibility" opportunity={opportunity} specification={null}
+      requirements={[{ id: "req", opportunity_id: opportunity.id, customer_id: "customer-id", current_revision: 2 } as import("@/lib/sales").CustomerRequirement]}
+      reviews={rows} departments={[]} employees={[]}
+      feasibilityProvenance={{ available: false, error: "Not installed" }}
+      onViewSpecification={() => undefined} onOpenChange={() => undefined} />
+  </QueryClientProvider>);
+  for (const text of ["Revision 1 · Other revision", "Revision 2 · Current", "Supply 1", "Heat 1", "1 recorded assignments"])
+    expect(screen.getByText(text)).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Client preview" }));
+  expect(screen.queryByText("Heat 1")).toBeNull();
+  expect(screen.queryByText("Revision 2 · Current")).toBeNull();
+});

@@ -1,3 +1,4 @@
+import { reviewRevision } from "./review-revision";
 import { readbackWarning } from "@/lib/specification-readback";
 import { useIntakePolicy } from "./useIntakePolicy";
 import { RevisionParameterLabel } from "@/components/sales/RevisionParameterLabel";
@@ -618,6 +619,8 @@ export function OpportunityDetail({
       : null;
   const linkedRequirements = requirements.filter((item) => item.opportunity_id === opportunity?.id &&
     item.customer_id === opportunity?.customer?.id);
+  const revisionOf = (row: FeasibilityReview) => reviewRevision(row,
+    linkedRequirements.find(req => req.id === row.requirement_id)?.current_revision);
   const linkedReviews = reviews.filter((review) =>
     linkedRequirements.some((requirement) => requirement.id === review.requirement_id),
   );
@@ -801,7 +804,7 @@ export function OpportunityDetail({
                   specificationData={version.data?.specification_data}
                   sourceLoading={version.isLoading}
                   sourceError={version.isError}
-                  reviews={linkedReviews}
+                  reviews={linkedReviews.filter(row => revisionOf(row) === "current")}
                   departments={departments}
                   employees={employees}
                   onOpenSource={() => setActiveTab("customer-inputs")}
@@ -868,8 +871,13 @@ export function OpportunityDetail({
                                   value={label(review.status)}
                                 />
                                 <WorkspaceField
-                                  label="Conditions"
-                                  value={review.assumptions || review.risks}
+                                  label="Requirement revision"
+                                  value={revisionOf(review) === "unverified"
+                                    ? "Revision unverified"
+                                    : `Revision ${review.source_revision_number} · ${revisionOf(review) === "current" ? "Current" : "Other revision"}`}
+                                />
+                                <WorkspaceField label="Assumptions" value={review.assumptions} />
+                                <WorkspaceField label="Risks" value={review.risks}
                                 />
                               </div>
                             );

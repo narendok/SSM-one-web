@@ -1,3 +1,4 @@
+import { reviewRevision } from "./review-revision";
 import { useMemo, useState } from "react";
 import { Plus, Search, LayoutDashboard, Share2, ArrowUpRight } from "lucide-react";
 import type {
@@ -76,15 +77,9 @@ function feasibilitySummary(
       counts: "No assigned team",
       nextAction: "Review routing is unavailable",
     };
-  const current = linkedReviews.filter(
-    (review) =>
-      review.source_revision_id &&
-      review.source_revision_number != null &&
-      review.source_revision_number === revisions.get(review.requirement_id),
-  );
-  const unverified = linkedReviews.filter(
-    (review) => !review.source_revision_id || review.source_revision_number == null,
-  ).length;
+  const state = (row: FeasibilityReview) => reviewRevision(row, revisions.get(row.requirement_id));
+  const current = linkedReviews.filter((review) => state(review) === "current");
+  const unverified = linkedReviews.filter((review) => state(review) === "unverified").length;
   const historical = linkedReviews.length - current.length - unverified;
   const completed = current.filter((review) => completedReviewStatuses.has(review.status)).length;
   const pending = current.length - completed;
@@ -103,12 +98,14 @@ function feasibilitySummary(
     nextAction = "Check condition resolution";
   if (current.some((row) => row.status === "not_feasible")) nextAction = "Review negative verdict";
   const departments = new Set(
-    linkedReviews
+    current
       .map((review) => review.department_id)
       .filter((value): value is string => Boolean(value)),
   ).size;
   return {
-    label: `${departments} assigned ${departments === 1 ? "department" : "departments"}`,
+    label: !current.length
+      ? "No verified current assignment"
+      : `${departments} assigned ${departments === 1 ? "department" : "departments"}`,
     counts,
     nextAction,
   };
@@ -171,7 +168,11 @@ export function EnquiriesWorkspace({
       owner: "Owner not assigned",
       nextAction: opportunity.next_action ?? "No next action",
       status: opportunity.status,
-      feasibility: feasibilitySummary(opportunity.id, requirements, reviews),
+      feasibility: feasibilitySummary(
+        opportunity.id,
+        requirements.filter((row) => row.customer_id === opportunity.customer?.id),
+        reviews,
+      ),
       isSample:
         Boolean(opportunity.customer?.is_sample) ||
         isMarkedSample(opportunity.customer?.legal_name) ||

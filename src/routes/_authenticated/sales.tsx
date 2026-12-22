@@ -601,7 +601,7 @@ export function LinkedOpportunity({
         opportunity={opportunityDetail}
         specification={selectedSpecification}
         requirements={sales.data?.requirements ?? []}
-        reviews={sales.data?.feasibilityReviews ?? []}
+        reviews={sales.data?.enquiryReviews ?? sales.data?.feasibilityReviews ?? []}
         departments={sales.data?.departments ?? []}
         employees={sales.data?.employees ?? []}
         feasibilityProvenance={
