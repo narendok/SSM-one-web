@@ -89,7 +89,7 @@ export function Phase9ListPage({
   onDispatchHandoffClosed?: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [receipt, setReceipt] = useState<{ actor?: string; id: string; dispatch: string | null; unit: string | null } | null>(null);
+  const [receipt, setReceipt] = useState<{ actor?: string; id: string; table: string; links: Record<string, string | null> } | null>(null);
   const [warrantyClaim, setWarrantyClaim] = useState<WarrantyReviewClaim | null>(null);
   const [activeReturn, setActiveReturn] = useState<ReturnReviewRecord | null>(null);
   const { user } = useAuth();
@@ -180,11 +180,14 @@ export function Phase9ListPage({
       return data as Record<string, unknown>[];
     },
   });
-  const savedComplaintId = isComplaintRegister && user && receipt?.actor === user.id ? receipt.id : null;
-  const saved = savedComplaintId && !isError ? data.find(row => row.id === savedComplaintId) : null;
-  const mismatch = saved && ((saved.dispatch_id ?? null) !== receipt?.dispatch ||
-    (saved.production_unit_id ?? null) !== receipt?.unit);
-  const savedComplaintCode = !mismatch && saved?.complaint_code;
+  const activeReceipt = receipt && user && receipt.actor === user.id && receipt.table === config.table
+    ? receipt : null;
+  const savedId = activeReceipt?.id;
+  const saved = savedId && !isError && !isFetching ? data.find(row => row.id === savedId) : null;
+  const mismatch = saved && activeReceipt && Object.entries(activeReceipt.links)
+    .some(([field, expected]) => (saved[field] ?? null) !== expected);
+  const kind = isComplaintRegister ? "Complaint" : isWarrantyRegister ? "Warranty claim" : "Return";
+  const code = !mismatch && saved?.[isComplaintRegister ? "complaint_code" : isWarrantyRegister ? "claim_code" : "return_code"];
   return (
     <section className="space-y-5 p-4 md:p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -250,7 +253,7 @@ export function Phase9ListPage({
               </TableRow>
             ) : data.length ? (
               data.map((record) => (
-                <TableRow key={String(record.id)} className={record.id === savedComplaintId ? "bg-primary/5" : undefined}>
+                <TableRow key={String(record.id)} className={record.id === savedId ? "bg-primary/5" : undefined}>
                   {config.columns.map((column) => (
                     <TableCell key={column.key}>
                       {column.key === "dispatch_number" && typeof record.dispatch_id === "string" &&
@@ -395,15 +398,15 @@ export function Phase9ListPage({
             onSaved={() => void queryClient.invalidateQueries({ queryKey: [config.table] })}
           />
         )}
-        {savedComplaintId && (
+        {savedId && (
           <div role={mismatch ? "alert" : "status"} className="text-sm text-muted-foreground">
-            {savedComplaintCode
-              ? `Complaint ${String(savedComplaintCode)} registered.`
+            {code
+              ? `${kind} ${String(code)} registered.`
               : mismatch
-                ? "The saved complaint has a different dispatch or unit. Check the link before continuing. Do not submit again."
-                : "Complaint saved. Waiting to verify the reference and shipment."}
-            {!savedComplaintCode && <Button variant="link" disabled={isFetching} onClick={() => void refetch()}>
-              Refresh complaint
+                ? isComplaintRegister ? "The saved complaint has a different dispatch or unit. Check the link before continuing. Do not submit again." : "The saved record has different source links. Check the complaint, claim and unit before continuing. Do not submit again."
+                : kind + " saved. Waiting to verify the reference and source links."}
+            {!code && <Button variant="link" disabled={isFetching} onClick={() => void refetch()}>
+              Refresh {kind.toLowerCase()}
             </Button>}
           </div>
         )}
@@ -416,11 +419,16 @@ export function Phase9ListPage({
             setOpen(next);
             if (!next && dispatchHandoffId) onDispatchHandoffClosed?.();
           }}
-          onSaved={(id, submitted) => {
+          onSaved={(id, links) => {
+            if (isComplaintRegister || isWarrantyRegister || isReturnRegister) {
+              setReceipt({id, actor: user?.id, table: config.table, links});
+            }
+            if (isComplaintRegister) void queryClient.invalidateQueries({queryKey: ["warranty-complaints"]});
+            if (isWarrantyRegister) void queryClient.invalidateQueries({queryKey: ["return-warranty-claims"]});
             if (config.table === "customer_complaints") {
               void queryClient.invalidateQueries({ queryKey: ["department_dashboard", "operations"] });
               setQueue("all");
-              setReceipt({ id, actor: user?.id, dispatch: submitted.dispatch_id || null, unit: submitted.production_unit_id || null });
+
             }
             void queryClient.invalidateQueries({ queryKey: [config.table] });
           }}
@@ -440,7 +448,7 @@ function CreateDialog({
   initialDispatchId?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSaved: (id: string, submitted: Record<string, string>) => void;
+  onSaved: (id: string, links: Record<string, string | null>) => void;
 }) {
   const { user } = useAuth();
   const [values, setValues] = useState<Record<string, string>>((): Record<string, string> => initialDispatchId ? { dispatch_id: initialDispatchId } : {});
@@ -526,7 +534,7 @@ function CreateDialog({
       selectedClaim.production_unit_id !== sourceComplaint.production_unit_id,
   );
   const mutation = useMutation({
-    mutationFn: (submitted: Record<string, string>) => {
+    mutationFn: ({submitted}: {submitted: Record<string, string>; links: Record<string, string | null>}) => {
       const payload = Object.fromEntries(
         config.inputs
           .filter((i) => submitted[i.key] !== undefined && submitted[i.key] !== "")
@@ -534,11 +542,11 @@ function CreateDialog({
       );
       return savePhase9Record({ data: { table: config.table, payload } });
     },
-    onSuccess: (record, submitted) => {
-      if (!isComplaint) toast.success("Record saved");
+    onSuccess: (record, {links}) => {
+      if (!isComplaint && !usesComplaintSource) toast.success("Record saved");
       resetSerial();
       setValues({});
-      onSaved(record.id, submitted);
+      onSaved(record.id, links);
       onOpenChange(false);
     },
     onError: (error: Error) => toast.error(error.message),
@@ -908,7 +916,18 @@ function CreateDialog({
                 (!dispatches.isSuccess ||
                   !dispatches.data.some((item) => item.id === values.dispatch_id)))
             }
-            onClick={() => mutation.mutate(values)}
+            onClick={() => {
+              const links: Record<string, string | null> = {};
+              if (isComplaint) {
+                links.dispatch_id = values.dispatch_id || null;
+                links.production_unit_id = values.production_unit_id || null;
+              } else if (usesComplaintSource) {
+                links.complaint_id = values.complaint_id || null;
+                links.production_unit_id = selectedClaim?.production_unit_id ?? sourceComplaint?.production_unit_id ?? null;
+                if (config.table === "customer_returns") links.warranty_claim_id = values.warranty_claim_id || null;
+              }
+              mutation.mutate({submitted: values, links});
+            }}
           >
             {mutation.isPending ? "Saving…" : "Save"}
           </Button>

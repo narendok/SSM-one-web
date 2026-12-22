@@ -25,6 +25,7 @@ const mock = vi.hoisted(() => ({
   save: vi.fn(),
   complaintSaved: false,
   savedUnit: "unit-1",
+  returnClaim: null as string | null,
   dispatchById: vi.fn(),
   dispatchByNumber: vi.fn(),
   shippedUnits: vi.fn(),
@@ -121,6 +122,7 @@ vi.mock("@/integrations/supabase/client", () => ({
                   {
                     id: "return",
                     return_code: "RMA-1",
+                    ...(mock.returnClaim ? { warranty_claim_id: mock.returnClaim, complaint_id: "complaint", production_unit_id: "unit-1" } : {}),
                     ...(mock.serializedReturn ? { production_unit_id: "rma-unit", received_date: "2026-09-26" } : {}),
                     status: returnFixture.status,
                     disposition: returnFixture.disposition,
@@ -176,6 +178,7 @@ afterEach(() => {
   mock.claimUnit = "unit-1";
   mock.complaintSaved = false;
   mock.savedUnit = "unit-1";
+  mock.returnClaim = null;
   mock.ship.mockReset();
   mock.readShipment.mockReset().mockResolvedValue(null);
   mock.decide.mockReset();
@@ -473,6 +476,7 @@ it("submits the approved EOL test and tracking for a repaired shipment", async (
 it.each([true, false])("previews claim-linked return evidence before saving (unit matches %s)", async (matches) => {
   mock.complaintSaved = true;
   mock.claimUnit = matches ? "unit-1" : "different-unit";
+  mock.returnClaim = "other";
   mock.save.mockReset().mockResolvedValue({ id: "return" });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -518,6 +522,12 @@ it.each([true, false])("previews claim-linked return evidence before saving (uni
       },
     }),
   );
+  expect(await screen.findByText(/different source links/)).toBeTruthy();
+  expect(screen.queryByText("Return RMA-1 registered.")).toBeNull();
+  mock.returnClaim = "claim";
+  fireEvent.click(screen.getByRole("button", {name:"Refresh return"}));
+  expect(await screen.findByText("Return RMA-1 registered.")).toBeTruthy();
+  expect(mock.save).toHaveBeenCalledTimes(1);
 });
 
 it.each([true, false])("refreshes the actual complaint owner after assignment (won %s)", async (won) => {
@@ -620,4 +630,36 @@ it("opens the dashboard queue across owners and requests a URL change for My ope
   expect(screen.getByRole("button", { name: "All open" }).getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(screen.getByRole("button", { name: "My open" }));
   expect(change).toHaveBeenCalledWith("mine");
+});
+
+it("confirms a warranty claim only after reading back the original complaint unit", async () => {
+  mock.complaintSaved = true;
+  mock.claimUnit = "other";
+  mock.save.mockReset().mockResolvedValue({ id: "claim" });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Phase9ListPage config={{ ...config, createLabel: "Register warranty", inputs: [
+        { key: "complaint_id", label: "Complaint" },
+      ] }} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Register warranty" }));
+  const source = await screen.findByRole("combobox", { name: "Complaint" });
+  await waitFor(() => expect(source.hasAttribute("disabled")).toBe(false));
+  const previous = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  try {
+    fireEvent.keyDown(source, { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: /CMP-123/ }));
+  } finally {
+    HTMLElement.prototype.scrollIntoView = previous;
+  }
+  await screen.findByText("SER-1");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText(/different source links/)).toBeTruthy();
+  mock.claimUnit = "unit-1";
+  fireEvent.click(screen.getByRole("button", { name: "Refresh warranty claim" }));
+  expect(await screen.findByText("Warranty claim WAR-1 registered.")).toBeTruthy();
+  expect(mock.save).toHaveBeenCalledTimes(1);
 });
