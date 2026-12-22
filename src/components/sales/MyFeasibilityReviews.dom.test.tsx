@@ -21,6 +21,11 @@ it("refreshes the exact assignment and retires its response form when a source c
     render(<QueryClientProvider client={client}><MyFeasibilityReviews actorId="reviewer" /></QueryClientProvider>);
     fireEvent.click(await screen.findByText("Retry"));
     fireEvent.change(await screen.findByLabelText("Findings"), { target: { value: "draft" } });
+    fireEvent.change(screen.getByLabelText("Verdict"), { target: { value: "feasible_with_conditions" } });
+    const submit = screen.getByText("Record feasibility response") as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Risks"), { target: { value: "Thermal limit" } });
+    expect(submit.disabled).toBe(false);
     await client.invalidateQueries({ queryKey: ["my-feasibility-reviews", "reviewer"] });
     expect(await screen.findByText(/Earlier assignment/)).toBeTruthy();
     expect(screen.getByText(/Requirement revision 2.*Master Specification revision 4/)).toBeTruthy();

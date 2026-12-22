@@ -36,6 +36,12 @@ BEGIN
     THEN RAISE EXCEPTION 'A rejected review left side effects'; END IF;
   END LOOP;
   UPDATE public.customer_requirements SET current_revision=1;
+  BEGIN
+    PERFORM public.record_requirement_feasibility_response(target_review,'feasible_with_conditions','Ready',NULL,E'\t ',request_id);
+    RAISE EXCEPTION 'Accepted empty conditions';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'A conditional verdict requires a condition or risk' THEN RAISE; END IF;
+  END;
   PERFORM public.record_requirement_feasibility_response(target_review,'feasible','Ready',NULL,NULL,request_id);
   UPDATE public.master_specifications SET current_version=2;
   IF public.record_requirement_feasibility_response(target_review,'feasible','Ready',NULL,NULL,request_id)

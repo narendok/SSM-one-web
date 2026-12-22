@@ -119,6 +119,25 @@ BEGIN
 END;
 $$;
 RESET ROLE;
+-- Legacy conditional verdicts without details must still block signing.
+UPDATE public.requirement_feasibility_reviews
+SET status = 'feasible_with_conditions', assumptions = NULL, risks = NULL;
+SET ROLE authenticated;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.list_sales_signed_baseline_requirements(
+      '00000000-0000-4000-8000-000000000020', '00000000-0000-4000-8000-000000000071'
+    ) WHERE 'HARDWARE: review conditions or risks still need resolution.' = ANY(blockers)
+  ) THEN RAISE EXCEPTION 'Open condition did not appear in readiness'; END IF;
+  PERFORM public.lock_sales_signed_baseline('00000000-0000-4000-8000-000000000080', 1,
+    '00000000-0000-4000-8000-000000000071', '00000000-0000-4000-8000-000000000090');
+  RAISE EXCEPTION 'Open condition did not block approval' USING ERRCODE = '22023';
+EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM <> 'Pinned feasibility reviews contain unresolved conditions or risks' THEN RAISE; END IF;
+END;
+$$;
+RESET ROLE;
 UPDATE public.requirement_feasibility_reviews
 SET status = 'feasible_with_conditions', assumptions = 'Verify bench range', risks = 'Thermal limit needs evidence';
 SET ROLE authenticated;

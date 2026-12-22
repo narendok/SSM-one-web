@@ -49,6 +49,10 @@ GRANT EXECUTE ON FUNCTION public.list_my_sales_feasibility_reviews() TO authenti
 CREATE FUNCTION public.require_current_feasibility_response_source()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $guard$
 BEGIN
+  IF NEW.status = 'feasible_with_conditions' AND
+     concat_ws(' ', NEW.assumptions, NEW.risks) !~ '[^[:space:]]' THEN
+    RAISE EXCEPTION 'A conditional verdict requires a condition or risk';
+  END IF;
   PERFORM 1
     FROM public.customer_requirements requirement
     JOIN public.customer_requirement_revisions revision

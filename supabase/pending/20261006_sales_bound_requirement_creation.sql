@@ -886,7 +886,7 @@ BEGIN
   IF v_required_department_ids IS NULL OR cardinality(v_required_department_ids) <> jsonb_array_length(v_workstreams) THEN RAISE EXCEPTION 'Master Specification workstreams do not map to verified departments; applicability is TBC'; END IF;
   SELECT count(*) INTO v_review_count FROM public.requirement_feasibility_reviews review WHERE review.source_revision_id = v_revision.id AND review.requirement_id = v_requirement.id AND review.source_revision_number = v_revision.revision_number AND review.master_specification_version_id = v_master_version.id AND review.master_specification_version_number = v_master_version.version_number AND review.applicable_workstreams = v_workstreams AND review.department_id = ANY(v_required_department_ids) AND review.status IN ('feasible', 'feasible_with_conditions');
   IF v_review_count <> cardinality(v_required_department_ids) THEN RAISE EXCEPTION 'Every applicable department requires a pinned terminal feasible review before baseline approval'; END IF;
-  SELECT count(*) INTO v_unresolved_conditions FROM public.requirement_feasibility_reviews review WHERE review.source_revision_id = v_revision.id AND review.department_id = ANY(v_required_department_ids) AND review.status = 'feasible_with_conditions' AND (NULLIF(btrim(coalesce(review.assumptions, '')), '') IS NOT NULL OR NULLIF(btrim(coalesce(review.risks, '')), '') IS NOT NULL)
+  SELECT count(*) INTO v_unresolved_conditions FROM public.requirement_feasibility_reviews review WHERE review.source_revision_id = v_revision.id AND review.department_id = ANY(v_required_department_ids) AND review.status = 'feasible_with_conditions'
     AND NOT EXISTS (
       SELECT 1 FROM public.sales_feasibility_condition_resolutions resolution
       WHERE resolution.review_id = review.id AND resolution.source_revision_id = v_revision.id
@@ -1216,12 +1216,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
         WHEN review.status NOT IN ('feasible', 'feasible_with_conditions')
           THEN workstream.code || ': feasibility verdict is pending.'
         WHEN review.status = 'feasible_with_conditions' AND resolution.review_id IS NULL
-          AND (NULLIF(btrim(review.assumptions), '') IS NOT NULL OR NULLIF(btrim(review.risks), '') IS NOT NULL)
+
           THEN workstream.code || ': review conditions or risks still need resolution.'
       END ORDER BY workstream.code
     ) FILTER (WHERE review.id IS NULL OR review.status NOT IN ('feasible', 'feasible_with_conditions')
       OR (review.status = 'feasible_with_conditions' AND resolution.review_id IS NULL
-        AND (NULLIF(btrim(review.assumptions), '') IS NOT NULL OR NULLIF(btrim(review.risks), '') IS NOT NULL))) AS blockers
+      )) AS blockers
     FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(scope.workstreams) = 'array'
       THEN scope.workstreams ELSE '[]'::jsonb END) workstream(code)
     LEFT JOIN public.departments department ON department.code = workstream.code

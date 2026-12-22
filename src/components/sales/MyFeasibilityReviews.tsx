@@ -78,7 +78,8 @@ function ReviewForm({ review, onSaved }: { review: Review; onSaved: () => Promis
     onSuccess: onSaved,
   });
   const open = ["pending", "in_review"].includes(review.status);
-  const valid = verdict && findings.trim();
+  const needsCondition = verdict === "feasible_with_conditions" && !assumptions.trim() && !risks.trim();
+  const valid = verdict && findings.trim() && !needsCondition;
 
   return (
     <article className="space-y-2 border-t pt-3">
@@ -111,6 +112,9 @@ function ReviewForm({ review, onSaved }: { review: Review; onSaved: () => Promis
               {(open ? risks : review.risks) || "None recorded"}
             </dd>
           </div>
+          {review.status === "feasible_with_conditions" && !review.assumptions?.trim() && !review.risks?.trim() && (
+            <div><dt>Incomplete review</dt><dd role="alert">Ask Sales for a new review. No condition or risk was recorded.</dd></div>
+          )}
           {review.status === "feasible_with_conditions" &&
             (review.assumptions?.trim() || review.risks?.trim()) && (
               <div className="space-y-2">
@@ -207,6 +211,7 @@ function ReviewForm({ review, onSaved }: { review: Review; onSaved: () => Promis
                 onChange={(event) => setRisks(event.target.value)}
               />
             </label>
+            {needsCondition && <p role="status">Record a condition or risk before submitting this verdict.</p>}
           </fieldset>
           <Button type="submit" size="sm" disabled={!valid || response.isPending}>
             {response.isError ? "Retry response" : "Record feasibility response"}
