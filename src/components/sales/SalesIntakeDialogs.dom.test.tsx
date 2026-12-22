@@ -609,3 +609,28 @@ it("selects the matching customer when Sales starts with a known contact", async
     data: expect.objectContaining({ contactId: contact.id, customerId: customer.id }),
   }));
 });
+
+it.each([true, false])("only carries an active enquiry contact into the proposal (active %s)", async active => {
+  const contact = { id: "person", customer_id: customer.id, full_name: "Pat", job_title: null,
+    email: null, mobile: null, phone: null, is_primary: true, is_active: active };
+  const source = {
+    id: "enquiry", enquiry_number: "ENQ-1", contact_id: contact.id, customer,
+    source: "manual", enquiry_date: "2026-10-09", priority: "medium", status: "draft",
+    requirement_summary: "Pilot", application: null, product_type: null, estimated_volume: null,
+    expected_timeline: null, next_action: null, next_action_date: null, notes: null,
+    created_at: customer.created_at, updated_at: customer.updated_at,
+  };
+  createOpportunity.mockResolvedValue({ id: "opp", opportunityNumber: "OP-1" });
+  saveSpecification.mockResolvedValue({ specificationNumber: "MS-1", versionNumber: 1 });
+  render(<QueryClientProvider client={new QueryClient()}>
+    <OpportunityDialog open onOpenChange={vi.fn()} sourceEnquiry={source} enquiries={[source]}
+      customers={[customer]} contacts={[contact, { ...contact, id: "other", full_name: "Sam", is_active: true }]} />
+  </QueryClientProvider>);
+  if (active) expect(screen.getAllByRole("combobox")[1].textContent).toContain("Pat");
+  else expect(screen.getByText(/enquiry contact is unavailable/)).toBeTruthy();
+  fireEvent.change(screen.getByPlaceholderText("Possible / proposed project name"), { target: { value: "Pilot project" } });
+  fireEvent.submit(screen.getByText("Save proposed project").closest("form")!);
+  await waitFor(() => expect(createOpportunity).toHaveBeenCalledWith({
+    data: expect.objectContaining({ contactId: active ? "person" : null, enquiryId: "enquiry" }),
+  }));
+});
