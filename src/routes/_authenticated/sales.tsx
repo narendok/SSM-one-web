@@ -1,3 +1,4 @@
+import { DemoProposalDetail } from "@/components/sales/DemoProposalDetail";
 import { RevisionParameterLabel } from "@/components/sales/RevisionParameterLabel";
 import { SalesEnquiryWithSettings } from "@/components/sales/SalesEnquiryWithSettings";
 import { OpportunityDetail } from "@/components/sales/OpportunityDetail";
@@ -589,6 +590,9 @@ export function LinkedOpportunity({
       )
     : null;
   if (!opportunityDetail) return null;
+  if (opportunityId.startsWith("demo-proposal-")) {
+    return <DemoProposalDetail actor={user?.id} id={opportunityId} onClose={onClose} />;
+  }
   return (
       <OpportunityDetail
         actorId={user?.id}

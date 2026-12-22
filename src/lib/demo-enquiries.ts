@@ -1,4 +1,5 @@
-import type { SalesEnquiry } from "./sales";
+import type { masterSpecificationDraftSchema } from "./master-specification";
+import type { SalesOpportunity, SalesEnquiry } from "./sales";
 
 let owner = "";
 let drafts: SalesEnquiry[] = [];
@@ -6,6 +7,7 @@ let drafts: SalesEnquiry[] = [];
 export function resetDemoEnquiries() {
   owner = "";
   drafts = [];
+  proposals = [];
 }
 
 export function demoEnquiries(actor: string) {
@@ -19,4 +21,20 @@ export function saveDemoEnquiry(actor: string, row: Omit<SalesEnquiry, "id" | "e
   const id = "demo-enquiry-" + crypto.randomUUID();
   drafts.unshift({ ...structuredClone(row), id, enquiry_number: "DEMO-" + (drafts.length + 1) });
   return id;
+}
+
+type DemoProposal = SalesOpportunity & { specification: ReturnType<typeof masterSpecificationDraftSchema.parse> };
+let proposals: DemoProposal[] = [];
+
+export function demoProposals(actor: string) {
+  return owner === actor ? structuredClone(proposals) : [];
+}
+
+export function saveDemoProposal(actor: string, row: Omit<DemoProposal, "id" | "opportunity_number">) {
+  if (!actor) throw new Error("Open a demo session first.");
+  if (owner !== actor) resetDemoEnquiries();
+  owner = actor;
+  const opportunity_number = "DEMO-P-" + (proposals.length + 1);
+  proposals.unshift({ ...structuredClone(row), id: "demo-proposal-" + crypto.randomUUID(), opportunity_number });
+  return opportunity_number;
 }

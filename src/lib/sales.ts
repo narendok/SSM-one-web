@@ -1,4 +1,4 @@
-import { demoEnquiries } from "./demo-enquiries";
+import { demoProposals, demoEnquiries } from "./demo-enquiries";
 import { getStoredTestSession } from "./demo-auth";
 import { readSalesRegister } from "./sales-register";
 import { supabase } from "@/integrations/supabase/client";
@@ -71,7 +71,7 @@ export async function fetchSalesOverview(): Promise<{ customers: SalesCustomer[]
       customers: structuredClone(SAMPLE_OEM_CUSTOMERS),
       contacts: structuredClone(SAMPLE_CONTACTS),
       enquiries: [...demoEnquiries(demo.user.id), ...structuredClone(SAMPLE_ENQUIRIES)],
-      opportunities: structuredClone(SAMPLE_OPPORTUNITIES),
+      opportunities: [...demoProposals(demo.user.id), ...structuredClone(SAMPLE_OPPORTUNITIES)],
       clientProjects: structuredClone(SAMPLE_LIFECYCLE_PROJECTS),
       requirements: structuredClone(SAMPLE_REQUIREMENTS),
       commercialRecords: structuredClone(SAMPLE_COMMERCIAL_RECORDS),

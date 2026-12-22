@@ -531,3 +531,40 @@ it("saves wizard selections into the demo overview only and clears them on logou
     auth.clearStoredTestSession();
   }
 });
+
+it("keeps linked proposal answers in the demo session without calling live creation handlers", async () => {
+  const auth = await import("@/lib/demo-auth");
+  const { fetchSalesOverview } = await import("@/lib/sales");
+  const { DemoProposalDetail } = await import("./DemoProposalDetail");
+  const demo = auth.setStoredTestSession(auth.DEPARTMENT_TEST_ACCOUNTS[0]);
+  const close = vi.fn();
+  const source = {
+    id: "demo-enquiry-a", enquiry_number: "DEMO-1", customer,
+    source: "manual", enquiry_date: "2026-10-09", priority: "medium", status: "draft",
+    requirement_summary: "Pilot\n\nSelected Master Parameters (1):\nINT-0047: 24 V",
+    application: null, product_type: null, estimated_volume: null, expected_timeline: null,
+    next_action: null, next_action_date: null, notes: null,
+    created_at: customer.created_at, updated_at: customer.updated_at,
+  };
+  try {
+    render(<QueryClientProvider client={new QueryClient()}>
+      <OpportunityDialog actor={demo.user.id} open onOpenChange={close}
+        sourceEnquiry={source} enquiries={[source]} customers={[customer]} contacts={[]} />
+    </QueryClientProvider>);
+    await completeRequiredFields();
+    fireEvent.submit(screen.getByText("Save proposed project").closest("form")!);
+    await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+    expect(createOpportunity).not.toHaveBeenCalled();
+    expect(saveSpecification).not.toHaveBeenCalled();
+    const row = (await fetchSalesOverview()).opportunities.find(item => item.enquiry_id === source.id);
+    expect(row?.name).toBe("Manual proposal name");
+    cleanup();
+    render(<DemoProposalDetail actor={demo.user.id} id={row!.id} onClose={vi.fn()} />);
+    expect(screen.getByRole("cell", { name: "24 V" })).toBeTruthy();
+    auth.clearStoredTestSession();
+    auth.setStoredTestSession(demo.account);
+    expect((await fetchSalesOverview()).opportunities.some(item => item.id === row!.id)).toBe(false);
+  } finally {
+    auth.clearStoredTestSession();
+  }
+});
