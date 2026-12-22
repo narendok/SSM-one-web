@@ -52,7 +52,7 @@ function OnboardingWorkspace({ onboardingId }: { onboardingId?: string }) { cons
           {onboarding.checklistIncomplete && <Button variant="outline" size="sm"
             disabled={completion.isPending || finalize.isPending}
             onClick={() => finalize.mutate({ id: onboarding.id, action: "restore_checklist" })}>
-            Restore checklist from current plan
+            Restore missing checklist steps
           </Button>}
           {onboarding.welcome_kit_status === "pending" && <Button variant="outline" size="sm"
             disabled={completion.isPending || finalize.isPending}

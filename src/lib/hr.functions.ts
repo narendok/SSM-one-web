@@ -447,18 +447,18 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
       throw new Error("Only a hired candidate can begin employee onboarding.");
     }
     const { data: existingOnboarding, error: existingOnboardingError } = await sb.from("hr_employee_onboardings")
-      .select("id,employee_id,plan_id,employee:employees(employee_code,user_id)")
+      .select("*,employee:employees(employee_code,user_id)")
       .eq("application_id", data.applicationId).maybeSingle();
     if (existingOnboardingError) throw new Error(existingOnboardingError.message);
     if (existingOnboarding) {
       let checklistIncomplete = false;
-      if (existingOnboarding.plan_id) {
+      if (existingOnboarding.plan_id || existingOnboarding.provisioning_reviews) {
         const [template, savedItems] = await Promise.all([
-          sb.from("hr_onboarding_items").select("id").eq("plan_id", existingOnboarding.plan_id),
-          sb.from("hr_employee_onboarding_items").select("source_item_id").eq("onboarding_id", existingOnboarding.id),
+          existingOnboarding.plan_id ? sb.from("hr_onboarding_items").select("id").eq("plan_id", existingOnboarding.plan_id) : { data: [], error: null },
+          sb.from("hr_employee_onboarding_items").select("source_item_id,title,owner_kind,is_required").eq("onboarding_id", existingOnboarding.id),
         ]);
         checklistIncomplete = Boolean(template.error || savedItems.error ||
-          checklistNeedsReview(template.data, savedItems.data));
+          checklistNeedsReview(template.data, savedItems.data, existingOnboarding.provisioning_reviews));
       }
       return {
         employeeId: existingOnboarding.employee_id,
@@ -532,7 +532,8 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
     }
 
     const startedAt = new Date().toISOString();
-    const { data: onboarding, error: onboardingError } = await supabaseAdmin.from("hr_employee_onboardings").insert({
+    const snapshot = provisioningReview(application.posting?.department?.code);
+    const onboardingFields = {
       application_id: data.applicationId,
       employee_id: employee.id,
       plan_id: data.planId,
@@ -540,7 +541,14 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
       started_at: startedAt,
       welcome_kit_status: data.welcomeKitRequired ? "pending" : "not_required",
       created_by: context.userId,
-    }).select("id").single();
+    };
+    const create = (fields: typeof onboardingFields & { provisioning_reviews?: typeof snapshot }) =>
+      supabaseAdmin.from("hr_employee_onboardings").insert(fields).select("id").single();
+    const attempt = await create({ ...onboardingFields, provisioning_reviews: snapshot });
+    // Only retry a schema-cache rejection before the pending column is installed.
+    const { data: onboarding, error: onboardingError } =
+      attempt.error?.code === "PGRST204" && attempt.error.message.includes("provisioning_reviews")
+        ? await create(onboardingFields) : attempt;
     if (onboardingError || !onboarding) throw new Error(onboardingError?.message ?? "Could not start onboarding.");
 
     {
@@ -561,15 +569,15 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
           sort_order: item.sort_order,
         };
       });
-      const reviews = provisioningReview(application.posting?.department?.code).map((step, index) => ({
+      const reviews = snapshot.map((step, index) => ({
         ...step, onboarding_id: onboarding.id, source_item_id: null, owner_kind: "hr",
         owner_user_id: context.userId, due_date: start.toISOString().slice(0, 10),
         is_required: true, sort_order: (planned.at(-1)?.sort_order ?? 0) + index + 1,
       }));
       const items = [...planned, ...reviews];
       const { data: receipt, error: itemError } = await supabaseAdmin.from("hr_employee_onboarding_items")
-        .insert(items).select("source_item_id");
-      if (itemError || receipt?.length !== items.length || checklistNeedsReview(templateItems, receipt)) {
+        .insert(items).select("source_item_id,title,owner_kind,is_required");
+      if (itemError || receipt?.length !== items.length || checklistNeedsReview(templateItems, receipt, snapshot)) {
         return {
           employeeId: employee.id, onboardingId: onboarding.id, employeeCode: employee.employee_code,
           invitationStatus: matchedUser ? "account_linked" : "pending", checklistIncomplete: true, existing: false,

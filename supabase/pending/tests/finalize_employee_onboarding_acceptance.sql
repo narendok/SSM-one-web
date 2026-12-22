@@ -103,3 +103,30 @@ BEGIN
 END;
 $$;
 SELECT 'Onboarding completion passed' AS result;
+INSERT INTO public.hr_employee_onboardings (id,employee_id,status,welcome_kit_status,created_by,provisioning_reviews)
+VALUES ('00000000-0000-4000-8000-000000000099','00000000-0000-4000-8000-000000000061','in_progress','not_required',
+'00000000-0000-4000-8000-000000000062','[{"title":"Assets","description":"EOL"},{"title":"Skills","description":"Supervised"}]');
+DO $$
+DECLARE
+  target uuid := '00000000-0000-4000-8000-000000000099';
+BEGIN
+  BEGIN
+    PERFORM public.finalize_employee_onboarding(target,'complete');
+    RAISE EXCEPTION 'Missing reviews bypassed' USING ERRCODE = '22023';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'Restore missing provisioning reviews first' THEN RAISE; END IF;
+  END;
+  PERFORM public.finalize_employee_onboarding(target,'restore_checklist');
+  UPDATE public.hr_employee_onboarding_items SET status='completed' WHERE onboarding_id=target AND title='Assets';
+  DELETE FROM public.hr_employee_onboarding_items WHERE onboarding_id=target AND title='Skills';
+  PERFORM public.finalize_employee_onboarding(target,'restore_checklist');
+  PERFORM public.finalize_employee_onboarding(target,'restore_checklist');
+  IF (SELECT count(*) FROM public.hr_employee_onboarding_items WHERE onboarding_id=target) <> 2
+    OR NOT EXISTS (SELECT 1 FROM public.hr_employee_onboarding_items WHERE onboarding_id=target AND title='Skills'
+      AND status='pending' AND is_required AND due_date='2026-12-31' AND description='Supervised')
+  THEN RAISE EXCEPTION 'Review restore failed'; END IF;
+  UPDATE public.hr_employee_onboarding_items SET status='completed' WHERE onboarding_id=target AND title='Skills';
+  PERFORM public.finalize_employee_onboarding(target,'complete');
+END;
+$$;
+SELECT 'Provisioning recovery passed' AS result;

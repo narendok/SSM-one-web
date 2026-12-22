@@ -103,7 +103,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 
 it.each([1, 2])("requires both provisioning receipts without a template (%i returned)", async (count) => {
   const insert = vi.fn(() => ({ select: async () => ({
-    data: Array.from({ length: count }, () => ({ source_item_id: null })),
+    data: ["Review asset and PPE allocation", "Record supervised skill baseline"].slice(0, count).map(title => ({ source_item_id: null, title, owner_kind: "hr", is_required: true })),
   }) }));
   adminFrom.mockImplementation((table: string) => table === "hr_employee_onboarding_items" ? { insert } : {
     insert: () => ({ select: () => ({ single: async () => ({ data: { id: table } }) }) }),
@@ -155,4 +155,23 @@ it.each([
   if (failure) await expect(result).rejects.toThrow(failure);
   else await expect(result).resolves.toEqual({ id: "step", status: "completed" });
   expect(update).not.toHaveBeenCalled();
+});
+
+it.each([0, 1, 2])("reopens a custom onboarding with %i saved HR reviews", async (count) => {
+  const reviews = [{ title: "Assets" }, { title: "Skills" }];
+  const from = (table: string) => ({
+    select: () => ({ eq: () => table === "hr_employee_onboarding_items"
+      ? { data: reviews.slice(0, count).map(step => ({
+        ...step, owner_kind: "hr", is_required: true, source_item_id: null,
+      })) }
+      : { maybeSingle: async () => ({ data: table === "hr_applications"
+        ? { stage: "hired", status: "hired" }
+        : { id: "existing", employee_id: "employee", plan_id: null, provisioning_reviews: reviews } }) },
+    }),
+  });
+  const handler = launchEmployeeOnboarding as unknown as (args: unknown) => Promise<unknown>;
+  await expect(handler({
+    data: { applicationId: "app" },
+    context: { userId: "hr", supabase: { from, rpc: async () => ({ data: true }) } },
+  })).resolves.toMatchObject({ existing: true, checklistIncomplete: count !== 2 });
 });

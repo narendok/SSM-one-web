@@ -1,7 +1,12 @@
 BEGIN;
+ALTER TABLE public.hr_employee_onboardings ADD COLUMN provisioning_reviews jsonb
+  CHECK (jsonb_typeof(provisioning_reviews) = 'array' AND jsonb_array_length(provisioning_reviews) = 2);
 CREATE FUNCTION public.finalize_employee_onboarding(p_onboarding uuid, p_action text)
 RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
+  v_review jsonb;
+  v_count integer;
+  v_restored boolean := false;
   v_actor uuid := auth.uid();
   v_onboarding public.hr_employee_onboardings%ROWTYPE;
 BEGIN
@@ -17,6 +22,24 @@ BEGIN
 
   IF p_action IN ('restore_checklist','complete') THEN
     PERFORM 1 FROM public.hr_employee_onboarding_items WHERE onboarding_id = p_onboarding FOR UPDATE;
+    FOR v_review IN SELECT value FROM jsonb_array_elements(v_onboarding.provisioning_reviews) LOOP
+      SELECT count(*) INTO v_count FROM public.hr_employee_onboarding_items
+      WHERE onboarding_id = p_onboarding AND source_item_id IS NULL AND owner_kind = 'hr'
+        AND is_required AND title = v_review->>'title';
+      IF v_count > 1 THEN RAISE EXCEPTION 'Duplicate provisioning reviews require HR review'; END IF;
+      IF v_count = 0 THEN
+        IF p_action = 'complete' THEN RAISE EXCEPTION 'Restore missing provisioning reviews first'; END IF;
+        INSERT INTO public.hr_employee_onboarding_items
+          (onboarding_id,title,description,owner_kind,owner_user_id,due_date,is_required,sort_order)
+        SELECT p_onboarding,v_review->>'title',v_review->>'description','hr',v_onboarding.created_by,
+          COALESCE(e.date_of_joining,(v_onboarding.started_at AT TIME ZONE 'UTC')::date,
+            (v_onboarding.created_at AT TIME ZONE 'UTC')::date),true,
+          (SELECT COALESCE(max(sort_order),0)+1 FROM public.hr_employee_onboarding_items WHERE onboarding_id=p_onboarding)
+        FROM public.employees e WHERE e.id=v_onboarding.employee_id;
+        IF NOT FOUND THEN RAISE EXCEPTION 'Employee is unavailable'; END IF;
+        v_restored := true;
+      END IF;
+    END LOOP;
     IF EXISTS (
       SELECT step.id FROM public.hr_onboarding_items step
       JOIN public.hr_employee_onboarding_items saved ON saved.source_item_id = step.id
@@ -26,7 +49,7 @@ BEGIN
   END IF;
 
   IF p_action = 'restore_checklist' THEN
-    IF v_onboarding.plan_id IS NULL THEN RAISE EXCEPTION 'A saved onboarding plan is required'; END IF;
+    IF v_onboarding.plan_id IS NULL AND v_onboarding.provisioning_reviews IS NULL THEN RAISE EXCEPTION 'A saved onboarding plan is required'; END IF;
 
 
     INSERT INTO public.hr_employee_onboarding_items
@@ -43,11 +66,12 @@ BEGIN
       SELECT 1 FROM public.hr_employee_onboarding_items saved
       WHERE saved.onboarding_id = p_onboarding AND saved.source_item_id = step.id
     );
-    IF NOT FOUND AND EXISTS (
+    IF NOT FOUND AND NOT v_restored AND v_onboarding.provisioning_reviews IS NOT NULL AND EXISTS (SELECT 1 FROM public.employees WHERE id = v_onboarding.employee_id) THEN RETURN 'checklist_restored'; END IF;
+    IF NOT FOUND AND NOT v_restored AND EXISTS (
       SELECT 1 FROM public.hr_onboarding_items WHERE plan_id = v_onboarding.plan_id
     ) AND EXISTS (SELECT 1 FROM public.employees WHERE id = v_onboarding.employee_id)
     THEN RETURN 'checklist_restored'; END IF;
-    IF NOT FOUND THEN RAISE EXCEPTION 'No plan checklist steps are available'; END IF;
+    IF NOT FOUND AND NOT v_restored THEN RAISE EXCEPTION 'No plan checklist steps are available'; END IF;
   ELSIF p_action = 'welcome_kit_ready' THEN
     IF v_onboarding.welcome_kit_status <> 'pending' THEN RAISE EXCEPTION 'A pending welcome kit is required'; END IF;
     UPDATE public.hr_employee_onboardings SET welcome_kit_status = 'prepared' WHERE id = p_onboarding;

@@ -4356,6 +4356,7 @@ export type Database = {
           started_at: string | null
           status: string
           updated_at: string
+          provisioning_reviews: Json | null
           welcome_kit_notes: string | null
           welcome_kit_status: string
         }
@@ -4370,6 +4371,7 @@ export type Database = {
           started_at?: string | null
           status?: string
           updated_at?: string
+          provisioning_reviews?: Json | null
           welcome_kit_notes?: string | null
           welcome_kit_status?: string
         }
@@ -4384,6 +4386,7 @@ export type Database = {
           started_at?: string | null
           status?: string
           updated_at?: string
+          provisioning_reviews?: Json | null
           welcome_kit_notes?: string | null
           welcome_kit_status?: string
         }
