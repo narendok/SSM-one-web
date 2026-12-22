@@ -6569,18 +6569,27 @@ export type Database = {
           dispatch_id: string
           id: string
           production_unit_id: string
+          shipped_eol_id: string | null
+          shipped_hw_revision: string | null
+          shipped_fw_revision: string | null
         }
         Insert: {
           created_at?: string
           dispatch_id: string
           id?: string
           production_unit_id: string
+          shipped_eol_id: string | null
+          shipped_hw_revision: string | null
+          shipped_fw_revision: string | null
         }
         Update: {
           created_at?: string
           dispatch_id?: string
           id?: string
           production_unit_id?: string
+          shipped_eol_id?: string | null
+          shipped_hw_revision?: string | null
+          shipped_fw_revision?: string | null
         }
         Relationships: [
           {

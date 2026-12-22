@@ -285,7 +285,7 @@ it("registers a complaint from verified dispatch and reads back its reference", 
   const page = (data: unknown[]) => ({ order: () => ({
     range: () => ({ data, count: data.length, error: null }),
   }) });
-  const rows = units.data.map(unit => ({ ...unit, id: "line-2" }));
+  const rows = units.data.map(unit => ({ ...unit, id: "line-2", shipped_eol_id: "approved", shipped_fw_revision: "FW-at-dispatch", shipped_hw_revision: "HW-2" }));
   const range = vi.fn((start: number) => ({
     count: 2, error: null,
     data: start === 0 ? [{ id: "line-1", production_unit_id: "unit-0", unit: { serial_number: "SER-0" } }] : rows,
@@ -340,6 +340,8 @@ it("registers a complaint from verified dispatch and reads back its reference", 
   } finally {
     HTMLElement.prototype.scrollIntoView = scrollIntoView;
   }
+  expect(screen.getByText("FW-at-dispatch")).toBeTruthy();
+  expect(screen.getByText("HW-2")).toBeTruthy();
   expect(screen.getByText("WO-1")).toBeTruthy();
   expect(screen.getByText("Tracker")).toBeTruthy();
   expect(screen.getByText("LTE")).toBeTruthy();

@@ -494,7 +494,7 @@ function CreateDialog({
       return readInventoryPages(async (start, end) => {
       const query = supabase
         .from("production_dispatch_units")
-        .select("id,production_unit_id,unit:production_units!inner(serial_number,firmware_reference,work_order:work_orders(work_order_number,product_name,product_variant))", { count: "exact" })
+        .select("*,unit:production_units!inner(serial_number,firmware_reference,work_order:work_orders(work_order_number,product_name,product_variant))", { count: "exact" })
         .eq("dispatch_id", selectedDispatch!.id);
       const { data, count, error } = await (serialFilter
         ? query.eq("unit.serial_number", serialFilter)
@@ -753,7 +753,11 @@ function CreateDialog({
                       <dd>{selectedUnit.unit.work_order?.product_name ?? "Unavailable"}</dd>
                       <dt>Build variant</dt>
                       <dd>{selectedUnit.unit.work_order?.product_variant || "Unavailable"}</dd>
-                      <dt>Firmware reference</dt>
+                      <dt>Hardware at dispatch</dt>
+                      <dd>{selectedUnit.shipped_eol_id && selectedUnit.shipped_hw_revision?.trim() || "Not recorded"}</dd>
+                      <dt>Firmware at dispatch</dt>
+                      <dd>{selectedUnit.shipped_eol_id && selectedUnit.shipped_fw_revision?.trim() || "Not recorded"}</dd>
+                      <dt>Current firmware reference</dt>
                       <dd>{selectedUnit.unit.firmware_reference?.trim() || "Not recorded"}</dd>
                     </dl>
                   )}
