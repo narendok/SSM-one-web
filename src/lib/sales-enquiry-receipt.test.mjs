@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createSalesEnquiry } from "./sales.functions";
+import { createSalesEnquiry, createSalesOpportunity } from "./sales.functions";
 
 vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth: {} }));
 vi.mock("@tanstack/react-start", () => ({
@@ -41,4 +41,59 @@ it("checks Sales authority before either write", async () => {
   await expect(result).rejects.toThrow(/permission/);
   expect(insert).not.toHaveBeenCalled();
   expect(log).not.toHaveBeenCalled();
+});
+
+function propose(overrides = {}, contactId = "person") {
+  const rows = {
+    customers: { id: "customer", status: "active" },
+    customer_contacts: { customer_id: "customer", is_active: true },
+    sales_enquiries: { customer_id: "customer", contact_id: "person", status: "draft" },
+    ...overrides,
+  };
+  const insert = vi.fn(() => ({
+    select: () => ({ single: async () => ({ data: { id: "proposal", opportunity_number: "P1" } }) }),
+  }));
+  const audit = vi.fn(async () => ({ error: null }));
+  const supabase = {
+    rpc: async () => ({ data: true }),
+    from(table) {
+      if (table === "sales_opportunities") return { insert };
+      if (table === "activity_log") return { insert: audit };
+      return { select: () => ({ eq: (key, id) => {
+        expect(key).toBe("id");
+        expect(id).toBe(({ customers: "customer", customer_contacts: "person", sales_enquiries: "source" })[table]);
+        return { single: async () => ({ data: rows[table], error: rows[table] ? null : "unavailable" }) };
+      } }) };
+    },
+  };
+  const result = createSalesOpportunity({
+    context: { supabase, userId: "sales" },
+    data: { customerId: "customer", enquiryId: "source", contactId, name: "Pilot" },
+  });
+  return { result, insert, audit };
+}
+
+it.each([
+  { customers: null },
+  { customers: { id: "customer", status: "archived" } },
+  { customer_contacts: { customer_id: "other", is_active: true } },
+  { customer_contacts: { customer_id: "customer", is_active: false } },
+  { sales_enquiries: null },
+  { sales_enquiries: { customer_id: "other" } },
+  { sales_enquiries: { customer_id: "customer", contact_id: "other" } },
+  { sales_enquiries: { customer_id: "customer", status: "archived" } },
+])("rejects stale or mismatched proposal sources before any insert %#", async rows => {
+  const { result, insert, audit } = propose(rows);
+  await expect(result).rejects.toThrow(/customer/i);
+  expect(insert).not.toHaveBeenCalled();
+  expect(audit).not.toHaveBeenCalled();
+});
+
+it.each(["person", null])("retains the enquiry link with optional contact %s", async contact => {
+  const { result, insert, audit } = propose({}, contact);
+  expect(await result).toMatchObject({ id: "proposal" });
+  expect(insert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    customer_id: "customer", enquiry_id: "source", primary_contact_id: contact,
+  }));
+  expect(audit).toHaveBeenCalledOnce();
 });
