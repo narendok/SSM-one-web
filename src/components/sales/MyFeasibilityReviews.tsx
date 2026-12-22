@@ -23,14 +23,14 @@ export function MyFeasibilityReviews({ actorId }: { actorId: string }) {
     refetchOnMount: "always",
     retry: false,
   });
-  if (query.isError) return <p role="alert">Assigned feasibility reviews could not be loaded.</p>;
+  if (query.isError) return <p role="alert">Assigned feasibility reviews could not be loaded. <Button variant="link" onClick={() => void query.refetch()}>Retry</Button></p>;
   if (!query.isFetchedAfterMount || !query.data?.length) return null;
   return (
     <section aria-label="My feasibility reviews" className="space-y-3 rounded-md border p-4">
       <h2 className="font-semibold">My feasibility reviews</h2>
       {query.data.map((review) => (
-        <ReviewForm
-          key={`${review.review_id}:${review.source_revision_id}`}
+        review.source_current ? <ReviewForm
+          key={JSON.stringify([actorId, review.review_id, review.source_revision_id, review.master_specification_version_id])}
           review={review}
           onSaved={async () => {
             await Promise.all([
@@ -38,7 +38,14 @@ export function MyFeasibilityReviews({ actorId }: { actorId: string }) {
               client.invalidateQueries({ queryKey: ["sales_overview"] }),
             ]);
           }}
-        />
+        /> : (
+          <article key={review.review_id} className="space-y-1 border-t pt-3 text-sm">
+            <h3 className="font-medium">{review.department_name} · Earlier assignment · Read only</h3>
+            <p>Requirement revision {review.source_revision_number} · Master Specification revision {review.specification_version_number}</p>
+            <p>Recorded status: {review.status.replaceAll("_", " ")}</p>
+            <p className="text-muted-foreground">The requirement or specification changed. Check with Sales for a current assignment before responding.</p>
+          </article>
+        )
       ))}
     </section>
   );
