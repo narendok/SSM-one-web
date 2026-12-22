@@ -229,7 +229,7 @@ function ReleaseDialog({
   onSaved: () => void;
 }) {
   const [reference, setReference] = useState(unit.release?.packaging_reference ?? "");
-  const [notes, setNotes] = useState(unit.release?.release_notes ?? "");
+  const [notes, setNotes] = useState(unit.release?.status === "BLOCKED" ? "" : unit.release?.release_notes ?? "");
   const [reason, setReason] = useState("");
   const evidence = useQuery({
     queryKey: ["finished-goods-eol", unit.id],
@@ -237,11 +237,23 @@ function ReleaseDialog({
     retry: false,
   });
   const test = evidence.data;
+  const [routeReviewed, setRouteReviewed] = useState(false);
+  const route = useQuery({
+    queryKey: ["finished-goods-eol-route", unit.id],
+    enabled: evidence.isSuccess && !test,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await sb.rpc("unit_has_eol_station", { p_unit: unit.id });
+      if (error?.code === "PGRST202") return null;
+      if (error) throw error;
+      return data as boolean | null;
+    },
+  });
   const passed = test && test.result === "PASS" && test.tested_by && test.approved_by &&
     test.tested_by !== test.approved_by && test.approved_at &&
     Date.parse(test.tested_at) <= Date.parse(test.approved_at) && Date.parse(test.approved_at) <= Date.now();
   const releaseAllowed = unit.unit_status !== "HOLD" && evidence.isSuccess && !evidence.isFetching &&
-    (!test || passed) && !reason.trim();
+    (test ? passed : route.isSuccess && !route.isFetching && route.data !== true && routeReviewed && notes.trim().length > 0) && !reason.trim();
   const [receipt, setReceipt] = useState<{ id: string; status: "RELEASED" | "BLOCKED" } | null>(null);
   const mutation = useMutation({
     retry: false,
@@ -290,7 +302,14 @@ function ReleaseDialog({
             <p>Latest EOL · {test.result} · {new Date(test.tested_at).toLocaleString()}</p>
             <p>{passed ? "Independently approved" : "An independently approved EOL pass is required."}</p>
             {test.notes && <p className="break-words">{test.notes}</p>}
-          </div> : <p>No EOL record visible. Confirm the route requirements before release.</p>}
+          </div> : route.isError ? <p role="alert">Route check unavailable. <Button variant="link" onClick={() => route.refetch()}>Retry route check</Button></p>
+          : route.isPending ? <p>Checking work order…</p>
+          : route.data === true ? <p role="alert">Required EOL test missing. Record and approve the test before release.</p>
+          : <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" disabled={mutation.isPending || !!receipt} checked={routeReviewed}
+                onChange={event => setRouteReviewed(event.target.checked)} />
+              No EOL record visible. I verified that the approved route does not require EOL and documented the reason in the release note.
+            </label>}
         {mutation.isError && <p role="alert">{mutation.error.message}</p>}
         <fieldset disabled={mutation.isPending || !!receipt} className="grid gap-4 py-2">
           <div className="grid gap-2">

@@ -4,9 +4,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, expect, it, vi } from "vitest";
 import { Route } from "@/routes/_authenticated/production.release";
 
-const mocks = vi.hoisted(() => ({ eol: vi.fn(), read: vi.fn(), decide: vi.fn(), order: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), eol: vi.fn(), read: vi.fn(), decide: vi.fn(), order: vi.fn() }));
 vi.mock("./production-eol", () => ({ latestEol: mocks.eol }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: () => ({
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: mocks.rpc, from: () => ({
   select() { return this; }, in() { return this; }, order: mocks.order, eq() { return this; }, maybeSingle: mocks.read,
 }) } }));
 vi.mock("./production.functions", () => ({ decidePhase7FinishedGoodsRelease: mocks.decide }));
@@ -54,4 +54,24 @@ it.each(["FAIL", "PASS"])("checks current %s evidence before releasing and verif
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(mocks.read).toHaveBeenCalledTimes(2);
   expect(mocks.decide).toHaveBeenCalledTimes(1);
+});
+
+it.each([true, false, null])("checks missing evidence for route flag %s", async required => {
+  mocks.eol.mockResolvedValue(null);
+  mocks.rpc.mockResolvedValue({ data: required });
+  mocks.order.mockResolvedValue({ data: [{ id: "u", serial_number: "ABC", unit_status: "PASSED" }] });
+  const Page = Route.options.component!;
+  render(<QueryClientProvider client={new QueryClient()}><Page /></QueryClientProvider>);
+  fireEvent.click(await screen.findByText("Review release"));
+  const save = screen.getByText("Release unit") as HTMLButtonElement;
+  if (required) {
+    await screen.findByText(/Required EOL test missing/);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(save.disabled).toBe(true);
+  } else {
+    fireEvent.click(await screen.findByRole("checkbox"));
+    expect(save.disabled).toBe(true);
+    fireEvent.change(screen.getByPlaceholderText("Approval evidence or release conditions"), { target: { value: "Approved route R2, visual check only" } });
+    expect(save.disabled).toBe(false);
+  }
 });
