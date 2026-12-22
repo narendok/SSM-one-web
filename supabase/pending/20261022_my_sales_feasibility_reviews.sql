@@ -44,4 +44,33 @@ RETURNS TABLE (
 $$;
 REVOKE ALL ON FUNCTION public.list_my_sales_feasibility_reviews() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.list_my_sales_feasibility_reviews() TO authenticated;
+-- Guard the actual transition, after the writer has checked for an exact replay.
+-- Existing receipts can still be read without updating a historical review.
+CREATE FUNCTION public.require_current_feasibility_response_source()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $guard$
+BEGIN
+  PERFORM 1
+    FROM public.customer_requirements requirement
+    JOIN public.customer_requirement_revisions revision
+      ON revision.requirement_id = requirement.id AND revision.revision_number = requirement.current_revision
+    JOIN public.master_specifications specification
+      ON specification.customer_id = requirement.customer_id AND specification.opportunity_id = requirement.opportunity_id
+    JOIN public.master_specification_versions version
+      ON version.specification_id = specification.id AND version.version_number = specification.current_version
+   WHERE requirement.id = NEW.requirement_id
+     AND revision.id = NEW.source_revision_id AND revision.revision_number = NEW.source_revision_number
+     AND version.id = NEW.master_specification_version_id AND version.version_number = NEW.master_specification_version_number
+   FOR SHARE OF requirement, revision, specification, version;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Feasibility source changed. Request a current assignment from Sales.';
+  END IF;
+  RETURN NEW;
+END;
+$guard$;
+REVOKE ALL ON FUNCTION public.require_current_feasibility_response_source() FROM PUBLIC, anon, authenticated;
+CREATE TRIGGER require_current_feasibility_response_source
+BEFORE UPDATE OF status ON public.requirement_feasibility_reviews
+FOR EACH ROW WHEN (OLD.status IN ('pending','in_review')
+  AND NEW.status IN ('feasible','feasible_with_conditions','not_feasible'))
+EXECUTE FUNCTION public.require_current_feasibility_response_source();
 COMMIT;

@@ -9,6 +9,8 @@ VALUES ('00000000-0000-4000-8000-000000000080','00000000-0000-4000-8000-00000000
  auth.uid(),'pending','private','00000000-0000-4000-8000-000000000081',1,
  '00000000-0000-4000-8000-000000000071',1,'["HARDWARE"]'::jsonb);
 DO $audit$
+DECLARE target_review uuid := (SELECT review_id FROM public.list_my_sales_feasibility_reviews());
+        request_id uuid := gen_random_uuid();
 BEGIN
   UPDATE public.master_specifications SET current_version=1;
   IF NOT EXISTS (SELECT FROM public.list_my_sales_feasibility_reviews()
@@ -17,6 +19,30 @@ BEGIN
   IF NOT EXISTS (SELECT FROM public.list_my_sales_feasibility_reviews()
     WHERE NOT source_current AND specification_version_number=1 AND findings IS NULL
       AND requirement_title='Earlier assignment') THEN RAISE EXCEPTION 'history not masked'; END IF;
+  FOR counter IN 1..2 LOOP
+    IF counter = 2 THEN
+      UPDATE public.master_specifications SET current_version=1;
+      UPDATE public.customer_requirements SET current_revision=2;
+    END IF;
+    BEGIN
+      PERFORM public.record_requirement_feasibility_response(target_review,'feasible','Ready',NULL,NULL,request_id);
+      RAISE EXCEPTION 'Historical response accepted';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'Feasibility source changed. Request a current assignment from Sales.' THEN RAISE; END IF;
+    END;
+    IF EXISTS (SELECT FROM public.requirement_feasibility_response_requests WHERE request_key=request_id)
+      OR EXISTS (SELECT FROM public.activity_log WHERE entity_id=target_review AND action='responded')
+      OR NOT EXISTS (SELECT FROM public.requirement_feasibility_reviews WHERE id=target_review AND status='pending')
+    THEN RAISE EXCEPTION 'A rejected review left side effects'; END IF;
+  END LOOP;
+  UPDATE public.customer_requirements SET current_revision=1;
+  PERFORM public.record_requirement_feasibility_response(target_review,'feasible','Ready',NULL,NULL,request_id);
+  UPDATE public.master_specifications SET current_version=2;
+  IF public.record_requirement_feasibility_response(target_review,'feasible','Ready',NULL,NULL,request_id)
+       IS DISTINCT FROM target_review
+    OR (SELECT count(*) FROM public.activity_log WHERE entity_id=target_review AND action='responded') <> 1
+    OR (SELECT count(*) FROM public.requirement_feasibility_response_requests WHERE request_key=request_id) <> 1
+  THEN RAISE EXCEPTION 'Exact retry failed or duplicated evidence'; END IF;
   UPDATE public.employees SET employment_status='EXITED';
   IF EXISTS (SELECT FROM public.list_my_sales_feasibility_reviews()) THEN RAISE EXCEPTION 'inactive access'; END IF;
 END;
