@@ -1,4 +1,4 @@
-import { lotStockBucket } from "@/lib/inventory";
+import { issueLimit, loadLotTotals } from "@/lib/inventory-lot-totals";
 import { issueSchema, issueSlot, rememberIssue, validateIssueItems, type IssuePayload } from "@/lib/material-issue";
 import { useAuth } from "@/hooks/useAuth";
 import { useMemo, useState, useRef } from "react";
@@ -15,6 +15,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { fetchProjects } from "@/lib/projects";
 import type { Component, Location, RDMember } from "@/lib/inventory";
+
+function readIssueLots(ids: string[]) {
+  return loadLotTotals((start, end) => (supabase as any).from("inventory_lots")
+    .select("id,component_id,location_id,quality_status,quantity_available", { count: "exact" })
+    .in("component_id", ids).order("id").range(start, end), true);
+}
 
 export type AssignablePart = Component & { locations: Location[] };
 
@@ -76,22 +82,9 @@ export function AssignDialog({ open, onOpenChange, components, onSaved }: Props)
 
   const partIds = useMemo(() => [...new Set(lines.map((line) => line.part.id))].sort(), [lines]);
   const qualityLots = useQuery({
-    queryKey: ["assign_held_lots", partIds],
-    enabled: open && partIds.length > 0,
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("inventory_lots")
-        .select("component_id, location_id, quality_status, quantity_available")
-        .in("component_id", partIds);
-      if (error) throw error;
-      const map = new Map<string, number>();
-      for (const item of (data ?? [])) {
-        if (lotStockBucket(item.quality_status) === "released") continue;
-        const key = `${item.component_id}::${item.location_id ?? "none"}`;
-        map.set(key, (map.get(key) ?? 0) + Number(item.quantity_available ?? 0));
-      }
-      return map;
-    },
+    queryKey: ["assign_held_lots", actor, partIds],
+    enabled: open && partIds.length > 0 && !!actor && !actor.startsWith("user-"),
+    queryFn: () => readIssueLots(partIds),
   });
 
   const eligibleMembers = useMemo(() => {
@@ -143,13 +136,12 @@ export function AssignDialog({ open, onOpenChange, components, onSaved }: Props)
     for (const l of lines) {
       const loc = l.part.locations.find((x) => x.id === l.locationId);
       if (!loc) return toast.error(`Choose a location for ${l.part.name}`);
-      const heldQty = qualityLots.data.get(`${l.part.id}::${l.locationId}`) ?? 0;
-      const releasedQty = Math.max(0, loc.quantity - heldQty);
+      const releasedQty = issueLimit(qualityLots.data, l.part.id, loc.id, loc.quantity);
       balances.set(l.part.id + "::" + l.locationId, releasedQty);
       if (!Number.isSafeInteger(l.qty) || l.qty <= 0) return toast.error(`${l.part.name}: enter a whole quantity of at least 1`);
       if (l.qty > releasedQty) {
         return toast.error(
-          `${l.part.name}: only ${releasedQty} pcs are released for issue at this location (${heldQty} pcs on QC hold).`
+          `${l.part.name}: only ${releasedQty} pcs are released for issue at this location. Check lot release and physical stock.`
         );
       }
     }
@@ -171,6 +163,35 @@ export function AssignDialog({ open, onOpenChange, components, onSaved }: Props)
     busy.current = true;
     setSaving(true);
     try {
+      // A retry may already have consumed stock. Recover its existing receipt first.
+      if (pending) {
+        const receipt = await (supabase as any).from("material_issues").select("issue_number")
+          .eq("request_key", request._idempotency_key).eq("issued_by", actor).maybeSingle();
+        if (receipt.error) return toast.error("Cannot check the original issue. Reconcile the register before retrying.");
+        if (receipt.data?.issue_number) {
+          sessionStorage.removeItem(issueSlot(actor));
+          toast.success(receipt.data.issue_number + ": existing issue confirmed");
+          onSaved(request._items[0].component_id);
+          return;
+        }
+      }
+      const parts = [...new Set(request._items.map(item => item.component_id))];
+      const bins = [...new Set(request._items.map(item => item.location_id))];
+      try {
+        const [lots, locations] = await Promise.all([
+          readIssueLots(parts),
+          supabase.from("locations").select("id,component_id,quantity").in("id", bins),
+        ]);
+        if (locations.error || locations.data.length !== bins.length) throw new Error("Incomplete location records");
+        const current = new Map<string, number>();
+        for (const bin of locations.data) {
+          current.set(bin.component_id + "::" + bin.id, issueLimit(lots, bin.component_id, bin.id, bin.quantity));
+        }
+        validateIssueItems(request._items, current);
+      } catch {
+        void qualityLots.refetch();
+        return toast.error("Cannot verify enough released stock. Check QC lots and bin balances before posting.");
+      }
       rememberIssue(sessionStorage, actor, request);
       const { data, error } = await (supabase as any).rpc("post_material_issue", request);
       if (error || !data?.issue_number) {
@@ -288,7 +309,7 @@ export function AssignDialog({ open, onOpenChange, components, onSaved }: Props)
                     <SelectContent>
                       {l.part.locations.length === 0 && <div className="p-2 text-xs text-muted-foreground">No stock locations</div>}
                       {l.part.locations.map((x) => (
-                        <SelectItem key={x.id} value={x.id}>{x.location_type} — {x.label} ({x.quantity} pcs)</SelectItem>
+                        <SelectItem key={x.id} value={x.id}>{x.location_type} — {x.label} ({x.quantity} physical · {qualityLots.isSuccess ? issueLimit(qualityLots.data, l.part.id, x.id, x.quantity) : "—"} issuable)</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
@@ -296,7 +317,7 @@ export function AssignDialog({ open, onOpenChange, components, onSaved }: Props)
                     type="number"
                     className="w-full sm:w-20"
                     min={1}
-                    max={loc?.quantity ?? 1}
+                    max={loc && qualityLots.isSuccess ? issueLimit(qualityLots.data, l.part.id, loc.id, loc.quantity) : 0}
                     value={l.qty}
                     onChange={(e) => patch(i, { qty: Number(e.target.value) })}
                   />

@@ -39,3 +39,25 @@ it("rejects repeated or missing lot pages instead of publishing partial QC count
     await expect(loadLotTotals(async start => ({ count: 2, data: start ? next : [row], error: null }))).rejects.toThrow();
   }
 });
+
+import { issueLimit } from "./inventory-lot-totals";
+
+it("caps issue by same-bin available lots and remaining physical stock across pages", async () => {
+  const rows = [
+    ["a", "AVAILABLE", 8], ["b", "AVAILABLE", 20], ["a", "HOLD", 3],
+    ["a", "REJECTED", 2], ["a", "UNKNOWN", 1],
+  ] as const;
+  const lots = await loadLotTotals(async index => {
+    const [location_id, quality_status, quantity_available] = rows[index];
+    return { count: rows.length, error: null, data: [
+      { id: String(index), component_id: "p", location_id, quality_status, quantity_available },
+    ] };
+  }, true);
+  expect(issueLimit(lots, "p", "a", 10)).toBe(4);
+  expect(issueLimit(lots, "p", "a", 100)).toBe(8);
+  expect(issueLimit(lots, "p", "b", 12)).toBe(12);
+  expect(issueLimit(lots, "p", "c", 100)).toBe(0);
+  expect(issueLimit(lots, "other", "a", 100)).toBe(0);
+  lots.set("p::unknown", { released: 0, held: 1, rejected: 0 });
+  expect(issueLimit(lots, "p", "a", 100)).toBe(0);
+});

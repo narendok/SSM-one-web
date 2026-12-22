@@ -1,10 +1,10 @@
 import { lotStockBucket } from "./inventory";
 
-type Lot = { id: string; component_id: string | null; quality_status: string | null; quantity_available: number | string | null };
+type Lot = { location_id?: string | null; id: string; component_id: string | null; quality_status: string | null; quantity_available: number | string | null };
 type Page = { data: Lot[] | null; count: number | null; error: unknown };
 export type LotTotals = { released: number; held: number; rejected: number };
 
-export async function loadLotTotals(page: (from: number, to: number) => PromiseLike<Page>) {
+export async function loadLotTotals(page: (from: number, to: number) => PromiseLike<Page>, byLocation = false) {
   const totals = new Map<string, LotTotals>();
   const seen = new Set<string>();
   let expected: number | undefined;
@@ -20,9 +20,10 @@ export async function loadLotTotals(page: (from: number, to: number) => PromiseL
       if (!lot.component_id) continue;
       const qty = Number(lot.quantity_available ?? 0);
       if (!Number.isFinite(qty) || qty < 0) throw new Error("Invalid lot quantity");
-      const row = totals.get(lot.component_id) ?? { released: 0, held: 0, rejected: 0 };
+      const key = byLocation ? lot.component_id + "::" + (lot.location_id ?? "unknown") : lot.component_id;
+      const row = totals.get(key) ?? { released: 0, held: 0, rejected: 0 };
       row[lotStockBucket(lot.quality_status)] += qty;
-      totals.set(lot.component_id, row);
+      totals.set(key, row);
     }
   } while (seen.size < expected);
   return totals;
@@ -34,4 +35,11 @@ export function matchesLotFilter(filter: string, row?: LotTotals) {
   if (filter === "released_only") return row.released > 0;
   if (filter === "quality_hold") return row.held > 0;
   return filter === "quarantined" && row.rejected > 0;
+}
+
+export function issueLimit(lots: Map<string, LotTotals>, component: string, location: string, physical: number) {
+  const row = lots.get(component + "::" + location);
+  const unknown = lots.get(component + "::unknown");
+  if (!row || !Number.isSafeInteger(physical) || (unknown && (unknown.held || unknown.rejected))) return 0;
+  return Math.max(0, Math.floor(Math.min(row.released, physical - row.held - row.rejected)));
 }
