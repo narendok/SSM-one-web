@@ -14,7 +14,8 @@ describe("department dashboard readback", () => {
   beforeEach(() => from.mockReset());
 
   it("links the exact active complaint count to the corresponding register filter", async () => {
-    const statuses = vi.fn().mockResolvedValue({ count: 7, error: null });
+    const overdue = vi.fn().mockResolvedValue({count: 2, error: null});
+    const statuses = vi.fn().mockReturnValue({ count: 7, error: null, lt: overdue });
     from.mockImplementation((table) => ({
       select: () => ({
         eq: async () => ({ data: [] }),
@@ -24,6 +25,8 @@ describe("department dashboard readback", () => {
     const dashboard = await fetchDepartmentDashboard("operations");
     const metric = dashboard.metrics.find((item) => item.complaintQueue);
     expect(metric?.value).toBe(7);
+    expect(overdue).toHaveBeenCalledWith("closure_due_date", new Date().toISOString().slice(0,10));
+    expect(dashboard.metrics.find(item => item.complaintQueue === parseComplaintQueue("overdue"))?.value).toBe(2);
     expect(metric?.complaintQueue).toBe("active");
     expect(statuses).toHaveBeenCalledWith("status", ["OPEN", "INVESTIGATING", "PENDING_CUSTOMER"]);
     expect(parseComplaintQueue(metric?.complaintQueue)).toBe("active");

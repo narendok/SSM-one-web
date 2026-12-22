@@ -1,4 +1,4 @@
-import { activeComplaintStates } from "./service-complaint";
+import { activeComplaintStates, complaintDay } from "./service-complaint";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchTasks, OPEN_TASK_STATUSES, type ProjectTask } from "@/lib/tasks";
 
@@ -32,7 +32,7 @@ export function departmentAccessLabel(label: string) {
 }
 
 export type DashboardMetric = {
-  complaintQueue?: "active";
+  complaintQueue?: "active" | "overdue";
   paymentStatus?: "APPROVED" | "BLOCKED";
   label: string;
   value: number | null;
@@ -388,16 +388,19 @@ export async function fetchDepartmentDashboard(department: DashboardDepartment):
     };
   }
 
-  const [openAudits, openCapas, complaints] = await Promise.all([
+  const today = complaintDay();
+  const [openAudits, openCapas, complaints, overdueClosures] = await Promise.all([
     count("qms_audits", (query) => query.in("status", ["PLANNED", "IN_PROGRESS"])),
     count("qms_capas", (query) => query.in("status", ["OPEN", "IN_PROGRESS", "PENDING_VERIFICATION"])),
     count("customer_complaints", (query) => query.in("status", [...activeComplaintStates])),
+    count("customer_complaints", (query) => query.in("status", [...activeComplaintStates]).lt("closure_due_date", today)),
   ]);
   return {
     metrics: [
       { label: "Open audits", value: openAudits, detail: "Planned or in-progress audits" },
       { label: "Open CAPAs", value: openCapas, detail: "Corrective actions still active", tone: openCapas ? "attention" : "default" },
       { label: "Customer complaints", complaintQueue: "active", value: complaints, detail: "Open, investigating or waiting for the customer", tone: complaints ? "critical" : "default" },
+      { label: "Overdue complaint closures", complaintQueue: "overdue", value: overdueClosures, detail: "Open complaints with closure due before " + today + " UTC", tone: overdueClosures ? "critical" : "default" },
       { label: "Blocked quality work", value: pulse.blocked.length, detail: "Quality tasks needing a lead", tone: pulse.blocked.length ? "critical" : "default" },
     ],
     actions: [

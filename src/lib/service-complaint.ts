@@ -11,6 +11,7 @@ export function canAdvanceComplaint(from: ActiveComplaintState, to: ComplaintAct
 export const complaintQueues = {
   all: "All complaints",
   active: "All open",
+  overdue: "Closure overdue",
   mine: "My open",
   unassigned: "Unassigned open",
 } as const;
@@ -20,4 +21,9 @@ export function parseComplaintQueue(value: unknown): ComplaintQueue | undefined 
   return typeof value === "string" && Object.hasOwn(complaintQueues, value)
     ? (value as ComplaintQueue)
     : undefined;
+}
+
+// Matches the department dashboard day boundary. Date-only deadlines include the due day.
+export function complaintDay(now = new Date()) {
+  return now.toISOString().slice(0, 10);
 }

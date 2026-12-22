@@ -114,7 +114,7 @@ export function DepartmentLeadDashboard() {
                 <CardContent className="p-4">
                   <p className="text-sm text-muted-foreground">{metric.label}</p>
                   <p className="mt-1 text-3xl font-semibold">{metric.value ?? "Unavailable"}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{metric.detail}</p>{metric.complaintQueue && <ComplaintQueueLink />}
+                  <p className="mt-1 text-xs text-muted-foreground">{metric.detail}</p>{metric.complaintQueue && <ComplaintQueueLink queue={metric.complaintQueue} />}
                   {metric.paymentStatus && <Link to="/finance/payment-plans" search={{ order: undefined, status: metric.paymentStatus }} className="mt-2 inline-block text-xs font-medium text-primary underline">View {metric.label.toLowerCase()}</Link>}
                 </CardContent>
               </Card>
