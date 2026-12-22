@@ -517,7 +517,15 @@ it("saves wizard selections into the demo overview only and clears them on logou
     expect(saved?.requirement_summary).toContain("INT-0047: 24 V");
     cleanup();
     const { EnquiryDetail } = await import("./EnquiryDetail");
-    render(<EnquiryDetail enquiry={saved!} onOpenChange={vi.fn()} />);
+    const onLinked = vi.fn();
+    render(<EnquiryDetail enquiry={saved!} customers={[customer]} onLinked={onLinked} onStartProposal={vi.fn()} onOpenChange={vi.fn()} />);
+    expect(screen.queryByText("Start proposed project")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Demo customer"), { target: { value: customer.id } });
+    fireEvent.click(screen.getByText("Link demo customer"));
+    expect(onLinked).toHaveBeenCalledOnce();
+    const linked = (await fetchSalesOverview()).enquiries.find(row => row.id === id);
+    expect(linked?.customer?.id).toBe(customer.id);
+    expect(linked?.requirement_summary).toEqual(saved?.requirement_summary);
     expect(screen.getByText(/Demo draft · Only in this tab/)).toBeTruthy();
     expect(screen.getByText("200 units")).toBeTruthy();
     expect(screen.getByText("Six weeks")).toBeTruthy();

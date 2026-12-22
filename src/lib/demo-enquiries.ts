@@ -38,3 +38,10 @@ export function saveDemoProposal(actor: string, row: Omit<DemoProposal, "id" | "
   proposals.unshift({ ...structuredClone(row), id: "demo-proposal-" + crypto.randomUUID(), opportunity_number });
   return opportunity_number;
 }
+
+export function linkDemoCustomer(actor: string, id: string, customer: NonNullable<SalesEnquiry["customer"]>) {
+  const row = drafts.find(item => item.id === id);
+  if (!actor || owner !== actor || !row || row.customer || !customer.id) return false;
+  row.customer = structuredClone(customer);
+  return true;
+}

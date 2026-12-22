@@ -1,3 +1,7 @@
+import { getStoredTestSession } from "@/lib/demo-auth";
+import { linkDemoCustomer } from "@/lib/demo-enquiries";
+import { useState } from "react";
+import type { SalesCustomer } from "@/lib/sales";
 import { EnquiryRequirements } from "./EnquiryRequirements";
 import type { SalesEnquiry, SalesOpportunity } from "@/lib/sales";
 import { Badge } from "@/components/ui/badge";
@@ -14,16 +18,20 @@ import {
 export function EnquiryDetail({
   enquiry,
   linkedOpportunities = [],
+  customers = [], onLinked,
   onOpenOpportunity,
   onStartProposal,
   onOpenChange,
 }: {
   enquiry: SalesEnquiry | null;
+  customers?: SalesCustomer[];
+  onLinked?: () => void;
   linkedOpportunities?: SalesOpportunity[];
   onOpenOpportunity?: (opportunity: SalesOpportunity) => void;
   onStartProposal?: (enquiry: SalesEnquiry) => void;
   onOpenChange: (open: boolean) => void;
 }) {
+  const [linkError, setLinkError] = useState(false);
   return (
     <Dialog open={Boolean(enquiry)} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
@@ -110,7 +118,31 @@ export function EnquiryDetail({
           </div>
         )}
         <DialogFooter>
-          {enquiry && onStartProposal && (
+          {enquiry && !enquiry.customer && onStartProposal && (
+            enquiry.id.startsWith("demo-enquiry-") && onLinked ? (
+              <form key={enquiry.id} className="flex flex-wrap items-center gap-2" onSubmit={event => {
+                event.preventDefault();
+                const id = new FormData(event.currentTarget).get("customer");
+                const customer = customers.find(item => item.id === id);
+                const actor = getStoredTestSession()?.user.id;
+                if (!actor || !customer || !linkDemoCustomer(actor, enquiry.id, customer)) {
+                  setLinkError(true);
+                  return;
+                }
+                setLinkError(false);
+                onLinked();
+              }}>
+                <select name="customer" required aria-label="Demo customer" defaultValue=""
+                  className="max-w-full rounded-md border bg-background p-2 text-sm">
+                  <option value="">Select a demo customer</option>
+                  {customers.map(item => <option key={item.id} value={item.id}>{item.customer_code} · {item.legal_name}</option>)}
+                </select>
+                <Button type="submit">Link demo customer</Button>
+                {linkError && <p role="alert">Reopen this enquiry to check its customer.</p>}
+              </form>
+            ) : <p className="text-sm">A linked customer is required to start a proposal from this enquiry.</p>
+          )}
+          {enquiry?.customer && onStartProposal && (
             <Button type="button" onClick={() => onStartProposal(enquiry)}>
               Start proposed project
             </Button>

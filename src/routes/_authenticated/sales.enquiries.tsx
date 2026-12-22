@@ -91,7 +91,7 @@ function EnquiriesPage() {
         contacts={sales.data?.contacts ?? []}
         enquiries={sales.data?.enquiries ?? []}
       />}
-      <EnquiryDetail
+      <EnquiryDetail customers={sales.data?.customers} onLinked={() => void sales.refetch()}
         enquiry={sales.data?.enquiries.find((item) => item.id === selectedEnquiryId) ?? null}
         linkedOpportunities={sales.data?.opportunities.filter((item) => item.enquiry_id === selectedEnquiryId) ?? []}
         onStartProposal={canManageSales ? (enquiry) => {
