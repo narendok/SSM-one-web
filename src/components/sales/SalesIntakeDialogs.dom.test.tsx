@@ -10,6 +10,8 @@ import userEvent from "@testing-library/user-event";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { EnquiryDialog, OpportunityDialog } from "./SalesIntakeDialogs";
 
+const verify = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/verify-saved-proposal", () => ({ verifySavedProposal: verify }));
 const createEnquiry = vi.fn();
 const createOpportunity = vi.fn();
 const saveSpecification = vi.fn();
@@ -88,7 +90,7 @@ describe("OpportunityDialog partial-save recovery", () => {
   it("keeps completed writes separate from a failed refresh and retries only the existing read", async () => {
     const user = userEvent.setup();
     createOpportunity.mockResolvedValue({ id: "opportunity-1", opportunityNumber: "OPPORTUNITY-2026-0099" });
-    saveSpecification.mockResolvedValue({ specificationId: "spec-1", versionId: "version-1", specificationNumber: "MASTER-2026-0099", versionNumber: 1 });
+    saveSpecification.mockResolvedValue({ specificationId: "spec-1", versionId: "version-1", specificationNumber: "MASTER-2026-0099", versionNumber: 1, readback: "confirmed" });
     const { queryClient, onOpenChange } = renderDialog();
     const invalidate = vi.spyOn(queryClient, "invalidateQueries").mockRejectedValueOnce(new Error("Overview unavailable")).mockResolvedValueOnce(undefined);
     await completeRequiredFields();
@@ -110,7 +112,7 @@ describe("OpportunityDialog partial-save recovery", () => {
   it("resets a completed proposal only after its successful refresh closes, then allows a fresh proposal on reopen", async () => {
     const user = userEvent.setup();
     createOpportunity.mockResolvedValue({ id: "opportunity-1", opportunityNumber: "OPPORTUNITY-2026-0099" });
-    saveSpecification.mockResolvedValue({ specificationId: "spec-1", versionId: "version-1", specificationNumber: "MASTER-2026-0099", versionNumber: 1 });
+    saveSpecification.mockResolvedValue({ specificationId: "spec-1", versionId: "version-1", specificationNumber: "MASTER-2026-0099", versionNumber: 1, readback: "confirmed" });
     const { queryClient } = renderControlledDialog();
     vi.spyOn(queryClient, "invalidateQueries").mockResolvedValue(undefined);
     await completeRequiredFields();
@@ -145,7 +147,7 @@ describe("OpportunityDialog partial-save recovery", () => {
   it("uses a synchronous in-flight lock so two submissions create only one opportunity", async () => {
     let resolveCreate: ((value: { id: string; opportunityNumber: string }) => void) | undefined;
     createOpportunity.mockImplementation(() => new Promise((resolve) => { resolveCreate = resolve; }));
-    saveSpecification.mockResolvedValue({ specificationId: "spec-1", versionId: "version-1", specificationNumber: "MASTER-2026-0099", versionNumber: 1 });
+    saveSpecification.mockResolvedValue({ specificationId: "spec-1", versionId: "version-1", specificationNumber: "MASTER-2026-0099", versionNumber: 1, readback: "confirmed" });
     renderDialog();
     await completeRequiredFields();
     const form = screen.getByRole("button", { name: "Save proposed project" }).closest("form") as HTMLFormElement;
@@ -159,7 +161,7 @@ describe("OpportunityDialog partial-save recovery", () => {
 });
 it("saves linked enquiry parameters with proposal wizard overrides", async () => {
   createOpportunity.mockResolvedValue({ id: "opportunity-1", opportunityNumber: "OPPORTUNITY-2026-0099" });
-  saveSpecification.mockResolvedValue({ specificationNumber: "MASTER-2026-0099", versionNumber: 1 });
+  saveSpecification.mockResolvedValue({ specificationNumber: "MASTER-2026-0099", versionNumber: 1, readback: "confirmed" });
   renderControlledDialog({
     id: "linked-enquiry", enquiry_number: "ENQ-001", customer,
     source: "manual", enquiry_date: "2026-10-09", priority: "medium", status: "draft",
@@ -613,13 +615,24 @@ it("keeps linked proposal answers in the demo session without calling live creat
 
 it("attaches the specification to the committed opportunity even when audit confirmation is missing", async () => {
   createOpportunity.mockResolvedValueOnce({ id: "existing", opportunityNumber: "OP-42", activityConfirmed: false });
-  saveSpecification.mockResolvedValueOnce({ specificationNumber: "SPEC-42", versionNumber: 1, readback: "mismatch" });
+  saveSpecification.mockResolvedValueOnce({ versionId: "v42", specificationId: "s42", specificationNumber: "SPEC-42", versionNumber: 1, readback: "mismatch" });
   const { onOpenChange } = renderDialog();
   render(<Toaster />);
   await completeRequiredFields();
   fireEvent.submit(screen.getByRole("button", { name: "Save proposed project" }).closest("form")!);
   expect(await screen.findByText("Check the activity log for OP-42")).toBeTruthy();
-  expect(await screen.findByText(/SPEC-42 rev 1 saved.*Saved content differs/)).toBeTruthy();
+  expect((await screen.findByRole("button", {name:"Verify saved revision"}))).toBeTruthy();
+  expect(screen.getAllByText(/SPEC-42 rev 1 saved.*Saved content differs/).length).toBeGreaterThan(0);
+  expect(onOpenChange).not.toHaveBeenCalled();
+  verify.mockResolvedValueOnce("unavailable").mockResolvedValueOnce("confirmed");
+  await userEvent.click(screen.getByRole("button", {name:"Verify saved revision"}));
+  expect(await screen.findByText(/Saved content could not be verified/)).toBeTruthy();
+  expect(onOpenChange).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", {name:"Verify saved revision"}));
+  await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  expect(verify).toHaveBeenCalledWith(expect.objectContaining({
+    versionId:"v42", specificationId:"s42", customerId:customer.id, opportunityId:"existing",
+  }));
   expect(saveSpecification).toHaveBeenCalledExactlyOnceWith({
     data: expect.objectContaining({ opportunityId: "existing", expectedVersion: 0 }),
   });
@@ -656,7 +669,7 @@ it.each([true, false])("only carries an active enquiry contact into the proposal
     created_at: customer.created_at, updated_at: customer.updated_at,
   };
   createOpportunity.mockResolvedValue({ id: "opp", opportunityNumber: "OP-1" });
-  saveSpecification.mockResolvedValue({ specificationNumber: "MS-1", versionNumber: 1 });
+  saveSpecification.mockResolvedValue({ specificationNumber: "MS-1", versionNumber: 1, readback: "confirmed" });
   render(<QueryClientProvider client={new QueryClient()}>
     <OpportunityDialog open onOpenChange={vi.fn()} sourceEnquiry={source} enquiries={[source]}
       customers={[customer]} contacts={[contact, { ...contact, id: "other", full_name: "Sam", is_active: true }]} />
