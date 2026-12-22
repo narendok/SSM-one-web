@@ -13840,6 +13840,10 @@ export type Database = {
         }
         Returns: string
       }
+      record_eol_build: {
+        Args: { p_order: string; p_unit: string; p_result: string; p_notes: string; p_hw: string; p_fw: string }
+        Returns: string
+      }
       record_phase7_unit_test: {
         Args: {
           _notes?: string

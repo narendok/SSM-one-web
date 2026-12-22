@@ -19,7 +19,7 @@ export function shopFloorError(message: string) {
 }
 
 export function unitReceipt(mode: keyof typeof unitResults, values: {
-  id: string; unitId: string; workOrderId: string; result: string; stepId?: string; testType: string; notes: string;
+  id: string; unitId: string; workOrderId: string; result: string; stepId?: string; testType: string; hardware?: string; firmware?: string; notes: string;
 }) {
   const common = { id: values.id, work_order_id: values.workOrderId, production_unit_id: values.unitId };
   const note = values.notes.trim() || null;
@@ -30,10 +30,17 @@ export function unitReceipt(mode: keyof typeof unitResults, values: {
       : { ...common, result: values.result, route_step_id: values.stepId ?? null, findings: note };
   const table = { execution: "production_step_executions", inspection: "production_in_process_inspections",
     test: "production_unit_tests" }[mode];
-  return { table, fields, id: values.id };
+  const revisions: Record<string, string> = {};
+  if (mode === "test" && values.hardware?.trim()) revisions.hardware_revision = values.hardware.trim();
+  if (mode === "test" && values.firmware?.trim()) revisions.firmware_revision = values.firmware.trim();
+  const columns = Object.keys(fields);
+  if (Object.keys(revisions).length) columns.push("measured_data");
+  return { table, fields, id: values.id, revisions, columns: columns.join(",") };
 }
 
 export function matchesUnitReceipt(receipt: ReturnType<typeof unitReceipt>, row: Record<string, unknown> | null) {
+  const payload = row?.measured_data as Record<string, unknown> | undefined;
+  if (Object.entries(receipt.revisions).some(([key, value]) => payload?.[key] !== value)) return false;
   return Boolean(row && Object.entries(receipt.fields).every(([field, expected]) => {
     const value = row[field];
     if ((field === "notes" || field === "findings") && typeof value === "string") {

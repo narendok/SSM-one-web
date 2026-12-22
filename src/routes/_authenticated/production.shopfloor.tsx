@@ -94,6 +94,10 @@ function Stat({ label, value, icon }: { label: string; value: number; icon: Reac
 
 function RecordUnitDialog({ unit, mode, onOpenChange, onSaved }: { unit: any | null; mode: "execution" | "inspection" | "test"; onOpenChange: (open: boolean) => void; onSaved: () => void }) {
   const [result, setResult] = useState(mode === "execution" ? "STARTED" : ""); const [testType, setTestType] = useState("Functional test"); const [notes, setNotes] = useState("");
+  const [hardware, setHardware] = useState("");
+  const [firmware, setFirmware] = useState("");
+  const eol = mode === "test" && testType.trim().toUpperCase() === "EOL";
+  const build = eol ? { hardware, firmware, testType: "EOL" } : { testType };
   const routeId = unit?.work_order?.route_id;
   const needsStep = mode !== "test" && Boolean(unit);
   const steps = useQuery({
@@ -124,14 +128,14 @@ function RecordUnitDialog({ unit, mode, onOpenChange, onSaved }: { unit: any | n
         const write = async () => {
           if (mode === "execution") return recordPhase7UnitExecution({ data: { workOrderId: unit.work_order_id, unitId: unit.id, routeStepId: stepId, status: result as "STARTED" | "COMPLETED" | "HOLD" | "REWORK", notes } });
           if (mode === "inspection") return recordPhase7UnitInspection({ data: { workOrderId: unit.work_order_id, unitId: unit.id, routeStepId: stepId, result: result as "PASS" | "HOLD" | "FAIL" | "REWORK", findings: notes } });
-          return recordPhase7UnitTest({ data: { workOrderId: unit.work_order_id, unitId: unit.id, testType, result: result as "PASS" | "FAIL" | "INCONCLUSIVE", notes } });
+          return recordPhase7UnitTest({ data: { workOrderId: unit.work_order_id, unitId: unit.id, ...build, result: result as "PASS" | "FAIL" | "INCONCLUSIVE", notes } });
         };
         const id = await write();
-        pending = unitReceipt(mode, { id, unitId: unit.id, workOrderId: unit.work_order_id, result, stepId, testType, notes });
+        pending = unitReceipt(mode, { id, unitId: unit.id, workOrderId: unit.work_order_id, result, stepId, ...build, notes });
         setReceipt(pending);
       }
       try {
-        const { data, error } = await sb.from(pending.table).select(Object.keys(pending.fields).join(","))
+        const { data, error } = await sb.from(pending.table).select(pending.columns)
           .eq("id", pending.id).maybeSingle();
         if (error || !matchesUnitReceipt(pending, data)) throw new Error();
       } catch {
@@ -145,7 +149,7 @@ function RecordUnitDialog({ unit, mode, onOpenChange, onSaved }: { unit: any | n
     onError: (error: Error) => toast.error(shopFloorError(error.message)),
   });
   const title = mode === "execution" ? "Record shop-floor execution" : mode === "inspection" ? "Record in-process inspection" : "Record unit test";
-  return <Dialog open={Boolean(unit)} onOpenChange={open => { if (!mutation.isPending) onOpenChange(open); }}><DialogContent><DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{unit?.serial_number ?? ""}</DialogDescription></DialogHeader><div className="grid gap-4 py-2">
+  return <Dialog open={Boolean(unit)} onOpenChange={open => { if (!mutation.isPending) onOpenChange(open); }}><DialogContent className="max-h-[90dvh] overflow-y-auto"><DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{unit?.serial_number ?? ""}</DialogDescription></DialogHeader><div className="grid gap-4 py-2">
     {needsStep && <div className="text-sm" role="status">
       {!routeId ? "No route assigned. Check the work order." : steps.isFetching ? "Checking active step…"
         : steps.isError || !step ? <>Active step unavailable. <Button variant="outline" size="sm" onClick={() => steps.refetch()}>Retry</Button></>
@@ -153,7 +157,17 @@ function RecordUnitDialog({ unit, mode, onOpenChange, onSaved }: { unit: any | n
     </div>}
     {mutation.isError && <p role="alert" className="text-sm text-destructive">{shopFloorError(mutation.error.message)}</p>}
     {receipt && <p className="break-all text-sm">Record ID · {receipt.id}</p>}
-    {mode === "test" && <div className="grid gap-2"><Label>Test type</Label><Input disabled={mutation.isPending || !!receipt} value={testType} onChange={(event) => setTestType(event.target.value)} /></div>}<div className="grid gap-2"><Label>Result</Label><Select disabled={mutation.isPending || !!receipt} value={result} onValueChange={setResult}><SelectTrigger aria-label="Result"><SelectValue placeholder="Select result" /></SelectTrigger><SelectContent>{options.map((option) => <SelectItem value={option} key={option}>{pretty(option)}</SelectItem>)}</SelectContent></Select></div><div className="grid gap-2"><Label>Notes</Label><Textarea disabled={mutation.isPending || !!receipt} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Findings, evidence, or handover note" /></div></div><DialogFooter><Button variant="outline" disabled={mutation.isPending} onClick={() => onOpenChange(false)}>{receipt ? "Close" : "Cancel"}</Button><Button disabled={mutation.isPending || (!receipt && blocked)} onClick={() => mutation.mutate()}><TestTube2 className="size-4" /> {receipt ? "Verify again" : "Save record"}</Button></DialogFooter></DialogContent></Dialog>;
+    {mode === "test" && <div className="grid gap-2"><Label>Test type</Label><Input aria-label="Test type" disabled={mutation.isPending || !!receipt} value={testType} onChange={(event) => setTestType(event.target.value)} />
+      {!eol && <Button variant="outline" disabled={mutation.isPending || !!receipt} onClick={() => setTestType("EOL")}>Record EOL test</Button>}
+      {eol && <fieldset className="grid gap-2" disabled={mutation.isPending || !!receipt}>
+        <legend className="text-sm font-medium">As-built revisions · DEL-07</legend>
+        <p className="text-xs text-muted-foreground">Enter verified unit revisions only. Leave unknown values blank.</p>
+        <Label htmlFor="hw-revision">Hardware revision</Label>
+        <Input id="hw-revision" maxLength={120} value={hardware} onChange={event => setHardware(event.target.value)} />
+        <Label htmlFor="fw-revision">Firmware revision</Label>
+        <Input id="fw-revision" maxLength={120} value={firmware} onChange={event => setFirmware(event.target.value)} />
+      </fieldset>}
+    </div>}<div className="grid gap-2"><Label>Result</Label><Select disabled={mutation.isPending || !!receipt} value={result} onValueChange={setResult}><SelectTrigger aria-label="Result"><SelectValue placeholder="Select result" /></SelectTrigger><SelectContent>{options.map((option) => <SelectItem value={option} key={option}>{pretty(option)}</SelectItem>)}</SelectContent></Select></div><div className="grid gap-2"><Label>Notes</Label><Textarea disabled={mutation.isPending || !!receipt} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Findings, evidence, or handover note" /></div></div><DialogFooter><Button variant="outline" disabled={mutation.isPending} onClick={() => onOpenChange(false)}>{receipt ? "Close" : "Cancel"}</Button><Button disabled={mutation.isPending || (!receipt && blocked)} onClick={() => mutation.mutate()}><TestTube2 className="size-4" /> {receipt ? "Verify again" : "Save record"}</Button></DialogFooter></DialogContent></Dialog>;
 }
 function EolApprovalDialog({ unit, onClose }: { unit: { id: string; serial_number: string }; onClose: () => void }) {
   const { user } = useAuth();

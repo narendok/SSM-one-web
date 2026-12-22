@@ -67,11 +67,24 @@ export const recordPhase7UnitInspection = createServerFn({ method: "POST" })
 
 export const recordPhase7UnitTest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { workOrderId: string; unitId: string; testType: string; result: "PASS" | "FAIL" | "INCONCLUSIVE"; notes?: string | null }) => input)
+  .inputValidator((input: { workOrderId: string; unitId: string; testType: string; hardware?: string; firmware?: string; result: "PASS" | "FAIL" | "INCONCLUSIVE"; notes?: string | null }) => input)
   .handler(async ({ data, context }) => {
     await requireProductionAccess(context, "production.edit");
     if (!data.testType.trim()) throw new Error("Enter the test type.");
     requireUnitResult("test", data.result);
+    const hw = data.hardware?.trim() || "";
+    const fw = data.firmware?.trim() || "";
+    if (hw || fw) {
+      if (data.testType.trim().toUpperCase() !== "EOL" || hw.length > 120 || fw.length > 120)
+        throw new Error("Check EOL revision fields.");
+      const { data: id, error } = await context.supabase.rpc("record_eol_build", {
+        p_order: data.workOrderId, p_unit: data.unitId, p_result: data.result,
+        p_notes: data.notes?.trim() || "", p_hw: hw, p_fw: fw,
+      });
+      if (error?.code === "PGRST202") throw new Error("EOL revision capture is unavailable. Keep your entries and contact the administrator.");
+      if (error || !id) throw new Error(error?.message || "Cannot confirm the EOL test.");
+      return id;
+    }
     const { data: id, error } = await context.supabase.rpc("record_phase7_unit_test", {
       _work_order_id: data.workOrderId, _production_unit_id: data.unitId, _test_type: data.testType.trim(),
       _result: data.result, _notes: data.notes?.trim() || undefined,

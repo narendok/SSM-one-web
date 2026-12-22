@@ -160,3 +160,21 @@ it("checks the approval receipt and retries only the read", async () => {
   await screen.findByText("Approved");
   expect(mocks.rpc).toHaveBeenCalledTimes(1);
 });
+
+it("shows revision fields only for EOL and verifies both revisions from measurements", async () => {
+  mount();
+  fireEvent.click(await screen.findByText("Test"));
+  expect(screen.queryByLabelText("Hardware revision")).toBeNull();
+  fireEvent.click(screen.getByText("Record EOL test"));
+  fireEvent.change(screen.getByLabelText("Hardware revision"), { target: { value: "H2" } });
+  fireEvent.change(screen.getByLabelText("Firmware revision"), { target: { value: "F3" } });
+  fireEvent.change(screen.getByLabelText("Test type"), { target: { value: "Functional" } });
+  expect(screen.queryByLabelText("Firmware revision")).toBeNull();
+  const receipt = unitReceipt("test", { id: "saved", unitId: "u", workOrderId: "wo", result: "PASS",
+    testType: "EOL", notes: "", hardware: "H2", firmware: "F3" });
+  expect(receipt.columns).toContain("measured_data");
+  const measured_data = { hardware_revision: "H2", firmware_revision: "F3", voltage: 12 };
+  expect(matchesUnitReceipt(receipt, { ...receipt.fields, measured_data })).toBe(true);
+  expect(matchesUnitReceipt(receipt, { ...receipt.fields, measured_data: { ...measured_data, firmware_revision: "F1" } })).toBe(false);
+  expect(matchesUnitReceipt(receipt, receipt.fields)).toBe(false);
+});
