@@ -9,7 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileCheck2, FileLock2, FileText, Send, ShieldAlert, ShieldCheck, UploadCloud } from "lucide-react";
 import { acceptExternalInvitation, getExternalPortal, respondToExternalReview } from "@/lib/external-portal.functions";
 import { submitClientRequirement } from "@/lib/client-requirement-intake.functions";
-import { clientRequirementRequestKey, protectedIntakeAvailability } from "@/lib/client-requirement-intake";
+import { clientRequirementIntakeSchema, clientRequirementRequestKey, protectedIntakeAvailability } from "@/lib/client-requirement-intake";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -48,10 +48,13 @@ function ClientRequirementCard({ access, unavailableReason, policy, retry }: { p
   const [customerReference, setCustomerReference] = useState("");
   const [description, setDescription] = useState("");
   const generatedDescription = useRef("");
-  const requestKey = useRef<string | null>(null);
+  const busy = useRef(false);
+  const [posting, setPosting] = useState(false);
+  const [pending, setPending] = useState<ReturnType<typeof clientRequirementIntakeSchema.parse> | null>(null);
+  const [receipt, setReceipt] = useState<string | null>(null);
   const stateLabel = access.state === "NO_ACCESS" ? "No granted client requirement access" : access.state === "ACTIVE" ? "Access verified" : access.state === "EXPIRED" ? "Access expired" : "Access revoked";
   const detail = access.state === "ACTIVE" ? `Your permitted requirement scope is active${access.expiresAt ? ` until ${new Date(access.expiresAt).toLocaleDateString()}` : ""}.` : access.state === "EXPIRED" ? "The permitted requirement access has expired. Ask your SSM One contact for a renewed, scoped invitation." : access.state === "REVOKED" ? "The permitted requirement access is no longer active. Ask your SSM One contact if access should be restored." : "No client-requirement scope has been granted to this workspace.";
-  const clearDraft = () => { setDraftPolicy(null); generatedDescription.current = ""; requestKey.current = null; setTitle(""); setCustomerReference(""); setDescription(""); setSelectedParameters([]); setWizardOpen(false); };
+  const clearDraft = () => { setDraftPolicy(null); generatedDescription.current = ""; setPending(null); setReceipt(null); setTitle(""); setCustomerReference(""); setDescription(""); setSelectedParameters([]); setWizardOpen(false); };
   const submitDraft = async () => {
     if (!protectedIntakeAvailability.available || access.state !== "ACTIVE" || !effectivePolicy) return;
     const scope = access.accessScope as { opportunityIds?: unknown; customerIds?: unknown } | null;
@@ -64,16 +67,48 @@ function ClientRequirementCard({ access, unavailableReason, policy, retry }: { p
     }
     const [opportunityId] = opportunityIds;
     const [customerId] = customerIds;
-    requestKey.current = clientRequirementRequestKey(requestKey.current);
-    try { await submit({ data: { opportunityId, customerId, requestKey: requestKey.current, title, customerReference: customerReference || null, description: reviewedSummary(description, generatedDescription.current, Boolean(generatedDescription.current), selectedParameters.length), guidedParameters: selectedParameters } }); toast.success("Client requirement submitted"); clearDraft(); }
-    catch (error: any) { toast.error(error?.message ?? "Could not submit the requirement."); }
+    if (busy.current || wizardOpen) return;
+    if (!navigator.onLine) return toast.error("Reconnect before submitting this requirement.");
+    busy.current = true;
+    setPosting(true);
+    try {
+      const payload = pending ?? clientRequirementIntakeSchema.parse({
+        opportunityId, customerId, requestKey: clientRequirementRequestKey(null),
+        title, customerReference: customerReference || null,
+        description: reviewedSummary(description, generatedDescription.current,
+          Boolean(generatedDescription.current), selectedParameters.length),
+        guidedParameters: selectedParameters,
+      });
+      if (payload.customerId !== customerId || payload.opportunityId !== opportunityId) {
+        return toast.error("Check the original invitation before retrying.");
+      }
+      setPending(payload);
+      const result = await submit({ data: payload });
+      if (!result?.requirementId || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(result.requirementId)) {
+        throw new Error("No valid receipt returned. Check with Sales before starting another draft.");
+      }
+      clearDraft();
+      setReceipt(result.requirementId);
+    } catch (error) {
+      toast.error(error instanceof Error && error.name !== "ZodError" ? error.message :
+        "Check the requirement title, detail and parameter values.");
+    } finally {
+      busy.current = false;
+      setPosting(false);
+    }
   };
   const canDraft = access.state === "ACTIVE";
-  const disabled = !protectedIntakeAvailability.available || !canDraft || !effectivePolicy;
-  return <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><FileText className="size-4" />Client requirements</CardTitle><CardDescription>{detail}</CardDescription></CardHeader><CardContent className="space-y-4"><div className="flex items-center gap-2 text-sm font-medium"><ShieldAlert className="size-4 text-muted-foreground" />{stateLabel}</div><Button variant="outline" disabled={!canDraft || !effectivePolicy} onClick={() => { setDraftPolicy(effectivePolicy); setWizardOpen(true); }}>Guided Requirement Wizard</Button>
+  const locked = posting || !!pending;
+  const disabled = !protectedIntakeAvailability.available || !canDraft || !effectivePolicy || posting || wizardOpen;
+  return <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><FileText className="size-4" />Client requirements</CardTitle><CardDescription>{detail}</CardDescription></CardHeader><CardContent className="space-y-4"><div className="flex items-center gap-2 text-sm font-medium"><ShieldAlert className="size-4 text-muted-foreground" />{stateLabel}</div><Button variant="outline" disabled={!canDraft || locked || !effectivePolicy} onClick={() => { setDraftPolicy(effectivePolicy); setWizardOpen(true); }}>Guided Requirement Wizard</Button>
     {canDraft && !effectivePolicy && <p role="alert">Check the assigned customer, opportunity and intake settings. <Button variant="link" onClick={retry}>Retry intake settings</Button></p>}
     {canDraft && effectivePolicy && <p className="text-sm text-muted-foreground">Intake revision {effectivePolicy.revision} · {effectivePolicy.groups.length} groups</p>}
-    {canDraft && draftPolicy && policy && draftPolicy.revision !== policy.revision && <p role="status">This draft keeps its original groups. Start a new draft to use revision {policy.revision}.</p>}<div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-medium text-muted-foreground">Requirement title</p><input disabled={!canDraft} value={title} onChange={(event) => setTitle(event.target.value)} className="mt-1 flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm disabled:opacity-50" placeholder="Requirement title" /></div><div><p className="text-xs font-medium text-muted-foreground">Customer reference</p><input disabled={!canDraft} value={customerReference} onChange={(event) => setCustomerReference(event.target.value)} className="mt-1 flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm disabled:opacity-50" placeholder="Customer reference" /></div></div><div><p className="text-xs font-medium text-muted-foreground">Requirement detail</p><Textarea disabled={!canDraft} value={description} onChange={(event) => setDescription(event.target.value)} className="mt-1" placeholder="Requirement detail" /></div><p className="text-sm text-muted-foreground">{disabled && canDraft ? "Draft stays on this page until submission is available. " : ""}{unavailableReason}</p><div className="flex gap-2"><Button disabled={disabled} onClick={() => void submitDraft()}>Submit client requirement</Button><Button variant="outline" disabled={!canDraft} onClick={clearDraft}>Start new draft</Button></div>{canDraft && selectedParameters.length > 0 && (
+    {canDraft && draftPolicy && policy && draftPolicy.revision !== policy.revision && <p role="status">This draft keeps its original groups. Start a new draft to use revision {policy.revision}.</p>}<div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs font-medium text-muted-foreground">Requirement title</p><input disabled={!canDraft || locked} value={title} onChange={(event) => setTitle(event.target.value)} className="mt-1 flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm disabled:opacity-50" placeholder="Requirement title" /></div><div><p className="text-xs font-medium text-muted-foreground">Customer reference</p><input disabled={!canDraft || locked} value={customerReference} onChange={(event) => setCustomerReference(event.target.value)} className="mt-1 flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm disabled:opacity-50" placeholder="Customer reference" /></div></div><div><p className="text-xs font-medium text-muted-foreground">Requirement detail</p><Textarea disabled={!canDraft || locked} value={description} onChange={(event) => setDescription(event.target.value)} className="mt-1" placeholder="Requirement detail" /></div><p className="text-sm text-muted-foreground">{disabled && canDraft ? "Draft stays on this page until submission is available. " : ""}{unavailableReason}</p><div className="flex gap-2"><Button disabled={disabled} onClick={() => void submitDraft()}>{posting ? "Submitting…" : pending ? "Retry original submission" : "Submit client requirement"}</Button>
+    <Button variant="outline" disabled={!canDraft || posting} onClick={() => {
+      if (!pending || window.confirm("Have you checked this request with Sales? A new draft will lose the original retry key.")) clearDraft();
+    }}>Start new draft</Button></div>
+    {pending && !posting && <p role="alert" className="break-all">Unconfirmed request {pending.requestKey}. Retry sends the same answers. Check with Sales before leaving this page.</p>}
+    {receipt && <p role="status" className="break-all">Submitted requirement {receipt}</p>}{canDraft && selectedParameters.length > 0 && (
     <details className="rounded-md border p-3">
       <summary className="cursor-pointer text-sm font-medium">
         Selected wizard parameters ({selectedParameters.length})
