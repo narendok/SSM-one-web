@@ -51,14 +51,34 @@ BEGIN
      OR COALESCE(NULLIF(btrim(p_specification_data->>'productFamily'), ''), '') = ''
      OR COALESCE(NULLIF(btrim(p_specification_data->>'developmentScope'), ''), '') = ''
      OR COALESCE(NULLIF(btrim(p_specification_data->>'requirementSummary'), ''), '') = ''
-     OR jsonb_typeof(p_specification_data->'workstreams') <> 'array'
-     OR jsonb_array_length(p_specification_data->'workstreams') = 0
+     OR jsonb_typeof(p_specification_data->'workstreams') IS DISTINCT FROM 'array'
+     OR jsonb_array_length(p_specification_data->'workstreams') NOT BETWEEN 1 AND 5
      OR EXISTS (
        SELECT 1
        FROM jsonb_array_elements_text(p_specification_data->'workstreams') AS workstream(value)
-       WHERE workstream.value NOT IN ('HARDWARE', 'FIRMWARE', 'MECHANICAL', 'TEST', 'MANUFACTURING')
+       WHERE workstream.value IS NULL OR workstream.value NOT IN ('HARDWARE', 'FIRMWARE', 'MECHANICAL', 'TEST', 'MANUFACTURING')
      ) THEN
     RAISE EXCEPTION 'Master Specification payload is incomplete or invalid';
+  END IF;
+
+  -- Manual drafts can omit wizard rows. Keep unknown, well-formed IDs for older catalogues.
+  IF p_specification_data ? 'guidedParameters' THEN
+    IF jsonb_typeof(p_specification_data->'guidedParameters') IS DISTINCT FROM 'array' THEN
+      RAISE EXCEPTION 'Expected a list of guided parameters';
+    END IF;
+    IF jsonb_array_length(p_specification_data->'guidedParameters') > 1000 OR EXISTS (
+      SELECT 1 FROM jsonb_array_elements(p_specification_data->'guidedParameters') AS item(row_data)
+      WHERE jsonb_typeof(row_data->'id') IS DISTINCT FROM 'string'
+         OR row_data->>'id' !~ '^INT-[0-9]{4}$'
+         OR jsonb_typeof(row_data->'value') IS DISTINCT FROM 'string'
+         OR row_data->>'value' !~ '[^[:space:]]'
+         OR char_length(row_data->>'value') > 2000
+    ) OR EXISTS (
+      SELECT 1 FROM jsonb_array_elements(p_specification_data->'guidedParameters') AS item(row_data)
+      GROUP BY row_data->>'id' HAVING count(*) > 1
+    ) THEN
+      RAISE EXCEPTION 'Invalid or repeated guided parameter';
+    END IF;
   END IF;
 
   -- The source pair is verified from the authoritative Sales row, never from
