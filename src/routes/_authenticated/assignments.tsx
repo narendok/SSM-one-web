@@ -22,6 +22,7 @@ export const Route = createFileRoute("/_authenticated/assignments")({
 function AssignmentsPage() {
   const qc = useQueryClient();
   const { user } = useAuth();
+  const [review, setReview] = useState<{ actor: string; items: any[] } | null>(null);
   const [lotId, setLotId] = useState("");
   const [posting, setPosting] = useState(false);
   const busy = useRef(false);
@@ -118,7 +119,8 @@ function AssignmentsPage() {
   }
 
   function handleReturnBundle(bundle: any[]) {
-    if (locked) return;
+    if (locked || isFetching || isError || changed) return;
+    setReview(null);
     void runReturns(bundle.filter(row => row.quantity > row.quantity_returned).map(row => ({
       _assignment_id: row.id, _quantity: row.quantity - row.quantity_returned, _idempotency_key: crypto.randomUUID(),
     })));
@@ -135,8 +137,38 @@ function AssignmentsPage() {
     else bundles.push({ key, rows: [r] });
   }
 
+  const current = review && bundles.find(b => b.key === review.items[0].batch_id)?.rows;
+  const changed = !!review && (!current || current.length !== review.items.length ||
+    review.items.some((item, index) => {
+      const row = current[index];
+      return row.id !== item.id || row.quantity !== item.quantity ||
+        row.quantity_returned !== item.quantity_returned || row.status !== item.status ||
+        row.component_id !== item.component_id || row.assignee_id !== item.assignee_id ||
+        row.project_name !== item.project_name || !(row.quantity > row.quantity_returned);
+    }));
+
   return (
     <div className="space-y-5">
+      <Dialog open={!!review && review.actor === actor} onOpenChange={open => !open && setReview(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Review bundle return</DialogTitle></DialogHeader>
+          <p className="text-sm">Each item posts separately. If one fails, earlier receipts remain confirmed.</p>
+          <ul className="max-h-[45vh] space-y-2 overflow-auto text-sm">
+            {review?.actor === actor && review.items.map(item => (
+              <li key={item.id} className="border-b pb-2">
+                <strong>{item.component?.name ?? item.id} · {item.quantity - item.quantity_returned} pcs</strong>
+                <div>{item.component?.part_number} · {item.assignee?.name} · {item.project_name}</div>
+              </li>
+            ))}
+          </ul>
+          {(changed || isError) && <p role="alert">Bundle changed or unavailable. Close and review the latest assignments.</p>}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReview(null)}>Cancel</Button>
+            <Button disabled={locked || changed || isFetching || isError}
+              onClick={() => review?.actor === actor && handleReturnBundle(review.items)}>Confirm bundle return</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {storageFailed && <p role="alert">Cannot read pending returns. Check tab storage before posting.</p>}
       {pending && <Card className="space-y-2 p-4 text-sm" role="alert">
         <p>Unconfirmed return · {pending._quantity} pcs · {rows.find(row => row.id === pending?._assignment_id)?.component?.name ?? pending._assignment_id}</p>
@@ -172,7 +204,7 @@ function AssignmentsPage() {
                   </div>
                 </div>
                 {b.rows.length > 1 && (
-                  <Button size="sm" variant="outline" disabled={locked || isFetching || isError} onClick={() => handleReturnBundle(b.rows)}>Return all</Button>
+                  <Button size="sm" variant="outline" disabled={locked || isFetching || isError} onClick={() => setReview({ actor, items: b.rows })}>Return all</Button>
                 )}
               </div>
               <AssignTable rows={b.rows} isLoading={false} onReturn={locked || isFetching || isError ? undefined : (r) => { setLotId(''); setReturning(r); setRetQty(r.quantity - r.quantity_returned); setReturnRequestKey(crypto.randomUUID()); }} />
