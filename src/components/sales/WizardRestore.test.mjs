@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { JSDOM, VirtualConsole } from "jsdom";
 import { expect, it, vi } from "vitest";
 
-it("restores reviewed Sales answers offline using the wizard's project-specific limits", async () => {
+it.each([true, false])("restores reviewed Sales values across selection changes (included=%s)", async included => {
   const messages = vi.fn();
   const errors = [];
   const virtualConsole = new VirtualConsole();
@@ -27,21 +27,26 @@ it("restores reviewed Sales answers offline using the wizard's project-specific 
     w.dispatchEvent(new w.MessageEvent("message", {
       source: w.parent, origin: w.location.origin,
       data: { type: "SSM_GUIDED_RESTORE_SELECTIONS", bridgeId: "demo",
-        rows: [{ id: "INT-0682", value: "Reviewed thermal test", included: true }] },
+        rows: [{ id: "INT-0682", value: "Reviewed thermal test", included }] },
     }));
     expect(errors).toEqual([]);
     expect(messages).toHaveBeenCalledWith({ type: "SSM_GUIDED_SELECTIONS_RESTORED", bridgeId: "demo" }, w.location.origin);
-    expect(w.document.body.textContent).toContain("Reviewed thermal test");
+    expect(w.document.body.textContent.includes("Reviewed thermal test")).toBe(true);
     expect(w.document.querySelector('[aria-label*="Thermal Shock"][aria-label*="limits to confirm"]')).toBeTruthy();
     const checkbox = w.document.querySelector('input[aria-label^="Select INT-0682 "]');
+    expect(checkbox.checked).toBe(included);
+    const status = w.document.getElementById("master-catalogue-status");
     const send = () => {
       w.sendGuidedDraftToSsm();
       return messages.mock.calls.at(-1)[0].wizardConfiguration.masterRequirements;
     };
-    checkbox.click();
+    if (included) checkbox.click();
+    expect(status.textContent).toMatch(/^0 selected parameters/);
     expect(send()).not.toHaveProperty("INT-0682");
-    expect(messages.mock.calls.at(-1)[0].removedSelectionIds).toEqual(["INT-0682"]);
+    expect(messages.mock.calls.at(-1)[0].restoredSelectionIds).toEqual(included ? ["INT-0682"] : []);
+    if (included) expect(messages.mock.calls.at(-1)[0].removedSelectionIds).toEqual(["INT-0682"]);
     checkbox.click();
+    expect(status.textContent).toMatch(/^1 selected parameter /);
     expect(send()).toEqual({ "INT-0682": "Reviewed thermal test" });
     expect(errors).toEqual([]);
   } finally {

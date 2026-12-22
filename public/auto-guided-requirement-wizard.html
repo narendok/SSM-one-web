@@ -2774,6 +2774,7 @@
     const manuallySelectedParameterIds = new Set();
     const savedParameterIds = new Set();
     let receivedProposalRows = false;
+    const reviewedAnswers = new Map();
     let wizardInputEventActive = false;
     const wizardArrayProxies = new WeakMap();
     const markWizardInput = () => {
@@ -8449,7 +8450,14 @@
       if (changed('hasCAN') && !changed('pins')) put('INT-0460', wizardState.hasCAN ? 'CAN selected in the graphical intake; confirm channel count and isolation.' : 'No CAN channel selected in the graphical intake; confirm applicability.');
       return suggestions;
     }
+    function updateCatalogueStatus() {
+      const count = Object.keys(selectedMasterRequirements).length;
+      masterStatus.textContent = count || reviewedAnswers.size
+        ? `${count} selected parameter${count === 1 ? "" : "s"} · Values and agreement are finalized on the shared sheet`
+        : "Choose applicable scope in the graphical steps to build the parameter list.";
+    }
     function updateMasterSelectionSummary() {
+      updateCatalogueStatus();
       const count = Object.keys(selectedMasterRequirements).length;
       document.getElementById('master-selection-count').textContent = `· ${count} selected${graphicSuggestionIds.size ? ` · ${graphicSuggestionIds.size} from graphic choices` : ''}`;
       const handoffButton = document.getElementById('btn-send-guided-draft');
@@ -8579,11 +8587,9 @@
       return short ? short.charAt(0).toUpperCase() + short.slice(1) : clean;
     }
     function renderMasterRequirements(catalogue) {
-      const matches = catalogue.filter(entry => Object.prototype.hasOwnProperty.call(selectedMasterRequirements, entry.id));
+      const matches = catalogue.filter(entry => reviewedAnswers.has(entry.id) || Object.prototype.hasOwnProperty.call(selectedMasterRequirements, entry.id));
       matches.sort((left, right) => Number(Object.prototype.hasOwnProperty.call(selectedMasterRequirements, right.id)) - Number(Object.prototype.hasOwnProperty.call(selectedMasterRequirements, left.id)) || left.id.localeCompare(right.id));
-      masterStatus.textContent = matches.length
-        ? `${matches.length} selected parameter${matches.length === 1 ? '' : 's'} · Values and agreement are finalized on the shared sheet`
-        : 'Choose applicable scope in the graphical steps to build the parameter list.';
+      updateCatalogueStatus();
       masterResults.replaceChildren(...matches.map(entry => {
         const card = document.createElement('label');
         card.className = 'grid gap-1 rounded border border-[var(--wizard-card-border)] p-2 text-xs';
@@ -8604,7 +8610,7 @@
         const selection = document.createElement('input');
         selection.type = 'checkbox';
         // Keep the displayed answer local to this card while it is unchecked.
-        const displayedAnswer = selectedMasterRequirements[entry.id];
+        const displayedAnswer = selectedMasterRequirements[entry.id] ?? reviewedAnswers.get(entry.id);
         selection.checked = Object.prototype.hasOwnProperty.call(selectedMasterRequirements, entry.id);
         selection.disabled = !portalCanEdit;
         selection.setAttribute('aria-label', `Select ${entry.id} ${parameterLabel}`);
@@ -8625,7 +8631,7 @@
         selectLine.className = 'flex items-center gap-2';
         selectLine.append(selection, helpWrap);
         card.append(selectLine, hint);
-        if (!portalMode && savedParameterIds.has(entry.id)) {
+        if (!portalMode && reviewedAnswers.has(entry.id)) {
           const reviewed = document.createElement('span');
           reviewed.textContent = displayedAnswer;
           card.append(reviewed);
@@ -8651,6 +8657,7 @@
         for (const row of event.data.rows) {
           if (!/^INT-\d{4}$/.test(row?.id) || typeof row.value !== 'string') continue;
           if (manuallySelectedParameterIds.has(row.id) || excludedGraphicParameterIds.has(row.id)) continue;
+          reviewedAnswers.set(row.id, row.value);
           if (row.included === true) {
             selectedMasterRequirements[row.id] = row.value;
             savedParameterIds.add(row.id);
