@@ -57,3 +57,17 @@ export async function fetchTrainingAdministration() { const [programs, employees
 export async function fetchPolicyOverview() { const [policies, acknowledgements, employee] = await Promise.all([sb.from("hr_policies").select("id,policy_code,title,summary,version,is_active,published_at").order("published_at", { ascending: false }), sb.from("hr_policy_acknowledgements").select("policy_id,acknowledged_at"), sb.from("employees").select("id").maybeSingle()]); for (const result of [policies, acknowledgements, employee]) if (result.error) throw result.error; return { policies: (policies.data ?? []) as HrPolicy[], acknowledgedPolicyIds: new Set((acknowledgements.data ?? []).map((ack: { policy_id: string }) => ack.policy_id)), employeeId: employee.data?.id ?? null }; }
 export async function fetchOnboardingOverview() { const { data, error } = await sb.from("hr_onboarding_plans").select("id,name,description,is_active,department_id,department:departments(id,name),items:hr_onboarding_items(id,title,description,owner_kind,due_offset_days,is_required,sort_order)").eq("is_active", true).order("created_at", { ascending: false }); if (error) throw error; return (data ?? []).map((plan: any) => ({ ...plan, items: [...(plan.items ?? [])].sort((a, b) => a.sort_order - b.sort_order) })) as HrOnboardingPlan[]; }
 export async function fetchEmployeeOnboardingOverview(onboardingId?: string): Promise<HrEmployeeOnboarding[]> { let query = sb.from("hr_employee_onboardings").select("*,employee:employees(id,display_name,official_email,employee_code),plan:hr_onboarding_plans(id,name,items:hr_onboarding_items(id)),items:hr_employee_onboarding_items(id,source_item_id,title,description,owner_kind,owner_user_id,due_date,is_required,status,sort_order)").order("created_at", { ascending: false }); if (onboardingId) query = query.eq("id", onboardingId); const { data, error } = await query; if (error) throw error; return (data ?? []).map((onboarding: any) => ({ ...onboarding, checklistIncomplete: checklistNeedsReview(onboarding.plan?.items ?? [], onboarding.items, onboarding.provisioning_reviews), items: [...(onboarding.items ?? [])].sort((a, b) => a.sort_order - b.sort_order) })) as HrEmployeeOnboarding[]; }
+export function fetchSkillBaselines() {
+  return readInventoryPages<{
+    id: string;
+    recorded_at: string;
+    employee: { display_name: string | null; employee_code: string | null } | null;
+  }>(async (from, to) => {
+    const result = await sb.from("hr_skill_baselines")
+      .select("id,recorded_at,employee:employees(display_name,employee_code)", { count: "exact" })
+      .eq("status", "TRAINEE_SUPERVISED")
+      .order("recorded_at", { ascending: false }).order("id").range(from, to);
+    if (result.error) throw result.error;
+    return result;
+  });
+}
