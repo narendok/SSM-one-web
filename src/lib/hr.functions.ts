@@ -600,17 +600,17 @@ export const updateEmployeeOnboardingItem = createServerFn({ method: "POST" })
     const sb = context.supabase as any;
     const { data: item, error: itemError } = await sb
       .from("hr_employee_onboarding_items")
-      .select("id,status,onboarding_id,owner_user_id,completed_at,onboarding:hr_employee_onboardings(employee_id)")
+      .select("id,status,onboarding_id,owner_user_id,completed_at,onboarding:hr_employee_onboardings(employee_id,status)")
       .eq("id", data.itemId)
       .maybeSingle();
     if (itemError || !item) throw new Error("Onboarding item was not found.");
-    const employeeId = (item.onboarding as { employee_id?: string } | null)?.employee_id;
-    const { data: managesOnboarding } = await sb.rpc("can_manage_onboarding", { _uid: context.userId });
-    const isOwner = item.owner_user_id === context.userId;
-    const { data: ownEmployee } = await sb.from("employees").select("id").eq("user_id", context.userId).maybeSingle();
-    const isOnboardingEmployee = Boolean(employeeId && ownEmployee?.id === employeeId);
-    if (!managesOnboarding && !isOwner && !isOnboardingEmployee) {
+    const { data: managesOnboarding, error: permissionError } = await sb.rpc("can_manage_onboarding", { _uid: context.userId });
+    const isOwner = Boolean(context.userId && item.owner_user_id === context.userId);
+    if (!isOwner && (permissionError || managesOnboarding !== true)) {
       throw new Error("You do not have permission to update this onboarding step.");
+    }
+    if (item.onboarding?.status !== "in_progress") {
+      throw new Error("Only an active onboarding can be updated.");
     }
     if (item.status === data.status) return { id: item.id, status: item.status };
     const completed = data.status === "completed";

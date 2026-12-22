@@ -33,7 +33,7 @@ it.each(["completed", "pending"])("handles checklist completion from %s without 
   const from = vi.fn((table: string) => ({
     select: () => ({ eq: () => ({ maybeSingle: async () => ({
       data: table === "employees" ? { id: "employee" }
-        : { id: "step", status, owner_user_id: "hr", onboarding: { employee_id: "employee" } },
+        : { id: "step", status, owner_user_id: "hr", onboarding: { employee_id: "employee", status: "in_progress" } },
       error: null,
     }) }) }),
     update,
@@ -50,7 +50,7 @@ it.each(["completed", "pending"])("handles checklist completion from %s without 
   }
 });
 
-it("requires an identifiable employee before allowing a self-service checklist update", async () => {
+it("rejects unassigned steps without onboarding authority", async () => {
   const update = vi.fn();
   const from = vi.fn((table: string) => ({
     select: () => ({ eq: () => ({ maybeSingle: async () => ({
@@ -127,4 +127,32 @@ it.each([1, 2])("requires both provisioning receipts without a template (%i retu
       description: expect.stringContaining("TRAINEE_SUPERVISED") }),
   ]);
   expect(Boolean(result.checklistIncomplete)).toBe(count !== 2);
+});
+
+it.each([
+  ["employee", "in_progress", false, "permission"],
+  ["owner", "completed", false, "active onboarding"],
+  ["hr", "cancelled", true, "active onboarding"],
+  ["hr", "not_started", true, "active onboarding"],
+  ["owner", "in_progress", false, ""],
+  ["hr", "in_progress", true, ""],
+] as const)("checks %s authority for %s onboarding", async (userId, status, manages, failure) => {
+  const update = vi.fn();
+  const from = (table: string) => ({
+    select: () => ({ eq: () => ({ maybeSingle: async () => ({
+      data: table === "employees" ? { id: "employee" } : {
+        id: "step", owner_user_id: "owner", status: "completed",
+        onboarding: { employee_id: "employee", status },
+      },
+    }) }) }),
+    update,
+  });
+  const handler = updateEmployeeOnboardingItem as unknown as (args: unknown) => Promise<unknown>;
+  const result = handler({
+    data: { itemId: "step", status: failure ? "pending" : "completed" },
+    context: { userId, supabase: { from, rpc: async () => ({ data: manages }) } },
+  });
+  if (failure) await expect(result).rejects.toThrow(failure);
+  else await expect(result).resolves.toEqual({ id: "step", status: "completed" });
+  expect(update).not.toHaveBeenCalled();
 });
