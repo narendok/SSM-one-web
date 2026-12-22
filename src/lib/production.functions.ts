@@ -1,3 +1,4 @@
+import { requireUnitResult } from "./shop-floor";
 import { productionWriteError } from "./dispatch-readback";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -39,6 +40,8 @@ export const recordPhase7UnitExecution = createServerFn({ method: "POST" })
   .inputValidator((input: { workOrderId: string; unitId: string; routeStepId?: string | null; status: "STARTED" | "COMPLETED" | "HOLD" | "REWORK"; notes?: string | null }) => input)
   .handler(async ({ data, context }) => {
     await requireProductionAccess(context, "production.edit");
+    requireUnitResult("execution", data.status);
+    if (!data.routeStepId) throw new Error("An active route step is required.");
     const { data: id, error } = await context.supabase.rpc("record_phase7_unit_execution", {
       _work_order_id: data.workOrderId, _production_unit_id: data.unitId, _route_step_id: data.routeStepId ?? "",
       _status: data.status, _notes: data.notes?.trim() || undefined,
@@ -52,6 +55,8 @@ export const recordPhase7UnitInspection = createServerFn({ method: "POST" })
   .inputValidator((input: { workOrderId: string; unitId: string; routeStepId?: string | null; result: "PASS" | "HOLD" | "FAIL" | "REWORK"; findings?: string | null }) => input)
   .handler(async ({ data, context }) => {
     await requireProductionAccess(context, "production.edit");
+    requireUnitResult("inspection", data.result);
+    if (!data.routeStepId) throw new Error("An active route step is required.");
     const { data: id, error } = await context.supabase.rpc("record_phase7_unit_inspection", {
       _work_order_id: data.workOrderId, _production_unit_id: data.unitId, _route_step_id: data.routeStepId ?? "",
       _result: data.result, _findings: data.findings?.trim() || undefined,
@@ -66,6 +71,7 @@ export const recordPhase7UnitTest = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await requireProductionAccess(context, "production.edit");
     if (!data.testType.trim()) throw new Error("Enter the test type.");
+    requireUnitResult("test", data.result);
     const { data: id, error } = await context.supabase.rpc("record_phase7_unit_test", {
       _work_order_id: data.workOrderId, _production_unit_id: data.unitId, _test_type: data.testType.trim(),
       _result: data.result, _notes: data.notes?.trim() || undefined,
