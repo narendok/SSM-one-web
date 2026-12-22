@@ -8,6 +8,7 @@ const returnFixture = vi.hoisted(() => ({ status: "", disposition: "" }));
 const mock = vi.hoisted(() => ({
   stage: "OPEN",
   advance: vi.fn(),
+  pages: vi.fn(),
   queue: vi.fn(),
   take: vi.fn(),
   owner: null as string | null,
@@ -85,7 +86,15 @@ vi.mock("@/integrations/supabase/client", () => ({
           order: () => ({ limit: async () => ({ data: [], error: null }) }),
         }),
         order: () => ({
+          order: () => ({
+          range(start: number) {
+            mock.pages(table, start);
+            return { data: this.data.slice(start, start + 1), count: this.data.length, error: null };
+          },
           in: (field: string, status: string[]) => ({
+            range(start: number) {
+              return { data: this.data.slice(start, start + 1), count: this.data.length, error: null };
+            },
             data: [
               { id: "a", complaint_code: "CMP-A", status: "OPEN", owner_user_id: null },
               { id: "b", complaint_code: "CMP-B", status: "INVESTIGATING", owner_user_id: "other" },
@@ -131,6 +140,7 @@ vi.mock("@/integrations/supabase/client", () => ({
                   },
                 ],
           error: null,
+          }),
         }),
       }),
     }),
@@ -160,6 +170,7 @@ afterEach(() => {
   mock.stage = "OPEN";
   mock.advance.mockReset();
   mock.owner = null;
+  mock.pages.mockClear();
   mock.queue.mockReset();
   mock.take.mockReset();
   mock.claimUnit = "unit-1";
@@ -343,6 +354,7 @@ it("registers a complaint from verified dispatch and reads back its reference", 
   expect(await screen.findByText("Complaint CMP-123 registered.")).toBeTruthy();
   expect(mock.save).toHaveBeenCalledTimes(1);
   expect(screen.getByText("SER-1", { selector: "td" })).toBeTruthy();
+  expect(mock.pages).toHaveBeenCalledWith("customer_complaints", 3);
 });
 
 it("requires explicit unlinking before saving when the completed dispatch is unavailable", async () => {
@@ -534,7 +546,7 @@ it.each([true, false])("refreshes the actual complaint owner after assignment (w
 });
 
 it("filters open complaints by authenticated owner or an unassigned owner on the server", async () => {
-  mock.queue.mockResolvedValue({ data: [], error: null });
+  mock.queue.mockReturnValue({ range: () => ({data: [], count: 0, error: null}) });
   render(
     <QueryClientProvider client={new QueryClient()}>
       <Phase9ListPage config={{ ...config, table: "customer_complaints" }} />

@@ -62,6 +62,19 @@ export type Phase9Config = {
   inputs: InputConfig[];
   createLabel?: string;
 };
+// Rebuild the filtered query per page so a server row cap cannot hide older service links.
+function serviceRows<T extends { id: string }>(query: () => {
+  range(from: number, to: number): PromiseLike<{
+    data: T[] | null; count: number | null; error: unknown;
+  }>;
+}) {
+  return readInventoryPages<T>(async (start, end) => {
+    const { data, count, error } = await query().range(start, end);
+    if (error) throw error;
+    return { data, count };
+  });
+}
+
 export function Phase9ListPage({
   config,
   queue: routeQueue,
@@ -99,20 +112,22 @@ export function Phase9ListPage({
     queryKey: [config.table, user?.id, queue],
     queryFn: async () => {
       if (config.table === "customer_complaints") {
-        let query = supabase
-          .from("customer_complaints")
-          .select(
-            "id,complaint_code,title,severity,status,owner_user_id,updated_at,customer_visible_update,description,response_due_date,closure_due_date,dispatch_id,production_unit_id,unit:production_units!customer_complaints_production_unit_id_fkey(serial_number,firmware_reference),dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number)",
-          )
-          .order("created_at", { ascending: false });
-        if (queue !== "all") {
-          if (!user) return [];
-          query = query.in("status", [...activeComplaintStates]);
-          if (queue === "mine") query = query.eq("owner_user_id", user.id);
-          if (queue === "unassigned") query = query.is("owner_user_id", null);
-        }
-        const { data, error } = await query;
-        if (error) throw error;
+        if (queue !== "all" && !user) return [];
+        const data = await serviceRows(() => {
+          let query = supabase
+            .from("customer_complaints")
+            .select(
+              "id,complaint_code,title,severity,status,owner_user_id,updated_at,customer_visible_update,description,response_due_date,closure_due_date,dispatch_id,production_unit_id,unit:production_units!customer_complaints_production_unit_id_fkey(serial_number,firmware_reference),dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number)",
+              { count: "exact" },
+            )
+            .order("created_at", { ascending: false }).order("id");
+          if (queue !== "all") {
+            query = query.in("status", [...activeComplaintStates]);
+            if (queue === "mine") query = query.eq("owner_user_id", user!.id);
+            if (queue === "unassigned") query = query.is("owner_user_id", null);
+          }
+          return query;
+        });
         return (data ?? []).map((record): Record<string, unknown> => ({
           ...record,
           dispatch_number:
@@ -124,13 +139,13 @@ export function Phase9ListPage({
         }));
       }
       if (config.table === "customer_warranty_claims") {
-        const { data, error } = await supabase
+        const data = await serviceRows(() => supabase
           .from("customer_warranty_claims")
           .select(
             "id,claim_code,claim_summary,complaint_id,production_unit_id,eligibility_status,eligibility_notes,status,unit:production_units!customer_warranty_claims_production_unit_id_fkey(serial_number,firmware_reference),complaint:customer_complaints!customer_warranty_claims_complaint_id_fkey(complaint_code,dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number,dispatched_at,status))",
+            { count: "exact" },
           )
-          .order("created_at", { ascending: false });
-        if (error) throw error;
+          .order("created_at", { ascending: false }).order("id"));
         return (data ?? []).map((claim): Record<string, unknown> => ({
           ...claim,
           complaint_code:
@@ -142,13 +157,13 @@ export function Phase9ListPage({
         }));
       }
       if (config.table === "customer_returns") {
-        const { data, error } = await supabase
+        const data = await serviceRows(() => supabase
           .from("customer_returns")
           .select(
             "id,return_code,received_date,return_reason,status,disposition,production_unit_id,unit:production_units!customer_returns_production_unit_id_fkey(serial_number,firmware_reference),warranty_claim_id,warranty:customer_warranty_claims!customer_returns_warranty_claim_id_fkey(claim_code),complaint_id,complaint:customer_complaints!customer_returns_complaint_id_fkey(complaint_code)",
+            { count: "exact" },
           )
-          .order("created_at", { ascending: false });
-        if (error) throw error;
+          .order("created_at", { ascending: false }).order("id"));
         return (data ?? []).map((record): Record<string, unknown> => ({
           ...record,
           complaint_code:
@@ -484,16 +499,13 @@ function CreateDialog({
   const claims = useQuery({
     queryKey: ["return-warranty-claims", user?.id],
     enabled: Boolean(open && config.table === "customer_returns" && user),
-    queryFn: async () => {
-      const { data, error } = await supabase
+    queryFn: () => serviceRows(() => supabase
         .from("customer_warranty_claims")
         .select(
           "id,claim_code,complaint_id,production_unit_id,unit:production_units!customer_warranty_claims_production_unit_id_fkey(serial_number)",
+          { count: "exact" },
         )
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data ?? [];
-    },
+        .order("created_at", { ascending: false }).order("id")),
   });
   const matchingClaims = claims.data?.filter(
     (item) => !values.complaint_id || item.complaint_id === values.complaint_id,
@@ -502,14 +514,10 @@ function CreateDialog({
   const complaints = useQuery({
     queryKey: ["warranty-complaints", user?.id],
     enabled: Boolean(open && usesComplaintSource && user),
-    queryFn: async () => {
-      const { data, error } = await supabase
+    queryFn: () => serviceRows(() => supabase
         .from("customer_complaints")
-        .select("id,complaint_code,title,status,dispatch_id,production_unit_id,unit:production_units!customer_complaints_production_unit_id_fkey(serial_number),dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number)")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data ?? [];
-    },
+        .select("id,complaint_code,title,status,dispatch_id,production_unit_id,unit:production_units!customer_complaints_production_unit_id_fkey(serial_number),dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number)", { count: "exact" })
+        .order("created_at", { ascending: false }).order("id")),
   });
   const sourceComplaint = complaints.isSuccess ? complaints.data.find((item) => item.id === values.complaint_id) : undefined;
   const conflictingUnits = Boolean(
