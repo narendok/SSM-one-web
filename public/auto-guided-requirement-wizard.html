@@ -2773,6 +2773,7 @@
     const excludedGraphicParameterIds = new Set();
     const manuallySelectedParameterIds = new Set();
     const savedParameterIds = new Set();
+    let receivedProposalRows = false;
     let wizardInputEventActive = false;
     const wizardArrayProxies = new WeakMap();
     const markWizardInput = () => {
@@ -8646,6 +8647,7 @@
             event.data?.type !== 'SSM_GUIDED_RESTORE_SELECTIONS' ||
             event.data.bridgeId !== restoreBridge || !Array.isArray(event.data.rows)) return;
         window.removeEventListener('message', restoreSelections);
+        receivedProposalRows = true;
         for (const row of event.data.rows) {
           if (!/^INT-\d{4}$/.test(row?.id) || typeof row.value !== 'string') continue;
           if (manuallySelectedParameterIds.has(row.id) || excludedGraphicParameterIds.has(row.id)) continue;
@@ -8683,6 +8685,8 @@
       window.parent.postMessage({
         type: 'SSM_GUIDED_REQUIREMENT_DRAFT',
         bridgeId,
+        ...(!portalMode && receivedProposalRows
+          ? { restoredSelectionIds: [...savedParameterIds] } : {}),
         ...(!portalMode && savedParameterIds.size && !Object.keys(selectedMasterRequirements).length
           ? { removedSelectionIds: [...savedParameterIds] } : {}),
         wizardConfiguration: configuration

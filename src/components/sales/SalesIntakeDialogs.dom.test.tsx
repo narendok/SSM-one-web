@@ -666,3 +666,46 @@ it("does not silently drop incomplete linked requirements into a proposal", asyn
   expect(createOpportunity).not.toHaveBeenCalled();
   expect(saveSpecification).not.toHaveBeenCalled();
 });
+
+it("reconciles explicit wizard removals without reintroducing linked enquiry answers", async () => {
+  renderControlledDialog({
+    id: "linked-enquiry", enquiry_number: "ENQ-001", customer,
+    source: "manual", enquiry_date: "2026-10-09", priority: "medium", status: "draft",
+    requirement_summary: "Pilot\n\nSelected Master Parameters (2):\nINT-0012: India\nINT-0047: 24 V",
+    application: null, product_type: null, estimated_volume: null, expected_timeline: null,
+    next_action: null, next_action_date: null, notes: null,
+    created_at: customer.created_at, updated_at: customer.updated_at,
+  });
+  await completeRequiredFields();
+  const open = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Guided Requirement Wizard" }));
+    return screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+  };
+  const send = (frame: HTMLIFrameElement, ids: string[], values: Record<string, string>) => {
+    fireEvent(window, new MessageEvent("message", {
+      origin: window.location.origin, source: frame.contentWindow,
+      data: {
+        bridgeId: new URL(frame.src).searchParams.get("bridge"),
+        type: "SSM_GUIDED_REQUIREMENT_DRAFT", restoredSelectionIds: ids,
+        removedSelectionIds: Object.keys(values).length ? undefined : ids,
+        wizardConfiguration: { masterRequirements: values },
+      },
+    }));
+  };
+  const included = (id: string) => (screen.getByLabelText("Include " + id) as HTMLInputElement).checked;
+  const first = open();
+  send(first, ["INT-0012"], { "INT-0012": "Wrong" });
+  expect(screen.getByText(/proposal selection changed/)).toBeTruthy();
+  send(first, ["INT-0012", "INT-0047"], { "INT-0012": "EU" });
+  expect(included("INT-0047")).toBe(false);
+  expect(screen.getByDisplayValue("EU")).toBeTruthy();
+  send(open(), ["INT-0012"], {});
+  expect(included("INT-0012")).toBe(false);
+  expect(included("INT-0047")).toBe(false);
+  expect(screen.getByDisplayValue("EU")).toBeTruthy();
+  send(open(), [], { "INT-0047": "12 V" });
+  expect(included("INT-0012")).toBe(false);
+  expect(included("INT-0047")).toBe(true);
+  expect(screen.getByDisplayValue("12 V")).toBeTruthy();
+  expect(createOpportunity).not.toHaveBeenCalled();
+});

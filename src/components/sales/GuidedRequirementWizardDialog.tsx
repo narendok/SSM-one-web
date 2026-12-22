@@ -9,7 +9,7 @@ interface GuidedRequirementWizardDialogProps {
   readSelections?: () => Array<{ id: string; value: string; included: boolean }>;
   onOpenChange: (open: boolean) => void;
   onClearSelections?: (ids: string[]) => string | void;
-  onApplyDraft: (fields: GuidedMasterSpecFields) => void | string;
+  onApplyDraft: (fields: GuidedMasterSpecFields, restored?: string[]) => void | string;
 }
 
 export function GuidedRequirementWizardDialog({
@@ -85,7 +85,7 @@ export function GuidedRequirementWizardDialog({
         );
         const message = oversized
           ? oversized[0] + " exceeds 2,000 characters. Shorten the value before sending."
-          : clearing ? onClearSelections!(removed) : onApplyDraft(mapped);
+          : clearing ? onClearSelections!(removed) : onApplyDraft(mapped, event.data.restoredSelectionIds);
         if (message) {
           setLastStatus(message);
           iframeRef.current?.contentWindow?.postMessage(
