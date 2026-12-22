@@ -1,3 +1,4 @@
+import { readInventoryPages } from "@/lib/assignment-pages";
 import { complaintQueues, type ComplaintQueue, activeComplaintStates, type ActiveComplaintState, type ComplaintAction } from "@/lib/service-complaint";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -75,7 +76,7 @@ export function Phase9ListPage({
   onDispatchHandoffClosed?: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [savedComplaintId, setSavedComplaintId] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<{ actor?: string; id: string; dispatch: string | null; unit: string | null } | null>(null);
   const [warrantyClaim, setWarrantyClaim] = useState<WarrantyReviewClaim | null>(null);
   const [activeReturn, setActiveReturn] = useState<ReturnReviewRecord | null>(null);
   const { user } = useAuth();
@@ -90,6 +91,7 @@ export function Phase9ListPage({
   const queryClient = useQueryClient();
   const {
     data = [],
+    isFetching,
     isLoading,
     isError,
     refetch,
@@ -163,7 +165,11 @@ export function Phase9ListPage({
       return data as Record<string, unknown>[];
     },
   });
-  const savedComplaintCode = data.find((record) => record.id === savedComplaintId)?.complaint_code;
+  const savedComplaintId = isComplaintRegister && user && receipt?.actor === user.id ? receipt.id : null;
+  const saved = savedComplaintId && !isError ? data.find(row => row.id === savedComplaintId) : null;
+  const mismatch = saved && ((saved.dispatch_id ?? null) !== receipt?.dispatch ||
+    (saved.production_unit_id ?? null) !== receipt?.unit);
+  const savedComplaintCode = !mismatch && saved?.complaint_code;
   return (
     <section className="space-y-5 p-4 md:p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -188,7 +194,7 @@ export function Phase9ListPage({
               variant={queue === key ? "default" : "outline"}
               aria-pressed={queue === key}
               onClick={() => {
-                setSavedComplaintId(null);
+                setReceipt(null);
                 setQueue(key);
               }}
             >
@@ -375,14 +381,19 @@ export function Phase9ListPage({
           />
         )}
         {savedComplaintId && (
-          <p role="status" className="text-sm text-muted-foreground">
+          <div role={mismatch ? "alert" : "status"} className="text-sm text-muted-foreground">
             {savedComplaintCode
               ? `Complaint ${String(savedComplaintCode)} registered.`
-              : "Complaint saved. Its reference will appear once the register refreshes."}
-          </p>
+              : mismatch
+                ? "The saved complaint has a different dispatch or unit. Check the link before continuing. Do not submit again."
+                : "Complaint saved. Waiting to verify the reference and shipment."}
+            {!savedComplaintCode && <Button variant="link" disabled={isFetching} onClick={() => void refetch()}>
+              Refresh complaint
+            </Button>}
+          </div>
         )}
         <CreateDialog
-          key={dispatchHandoffId ?? config.table}
+          key={JSON.stringify([user?.id, config.table, dispatchHandoffId])}
           config={config}
           initialDispatchId={dispatchHandoffId}
           open={open || Boolean(dispatchHandoffId)}
@@ -390,11 +401,11 @@ export function Phase9ListPage({
             setOpen(next);
             if (!next && dispatchHandoffId) onDispatchHandoffClosed?.();
           }}
-          onSaved={(id) => {
+          onSaved={(id, submitted) => {
             if (config.table === "customer_complaints") {
               void queryClient.invalidateQueries({ queryKey: ["department_dashboard", "operations"] });
               setQueue("all");
-              setSavedComplaintId(id);
+              setReceipt({ id, actor: user?.id, dispatch: submitted.dispatch_id || null, unit: submitted.production_unit_id || null });
             }
             void queryClient.invalidateQueries({ queryKey: [config.table] });
           }}
@@ -414,7 +425,7 @@ function CreateDialog({
   initialDispatchId?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSaved: (id: string) => void;
+  onSaved: (id: string, submitted: Record<string, string>) => void;
 }) {
   const { user } = useAuth();
   const [values, setValues] = useState<Record<string, string>>((): Record<string, string> => initialDispatchId ? { dispatch_id: initialDispatchId } : {});
@@ -454,15 +465,17 @@ function CreateDialog({
     queryKey: ["complaint-shipped-units", user?.id, selectedDispatch?.id, serialFilter],
     enabled: Boolean(open && selectedDispatch),
     queryFn: async () => {
+      return readInventoryPages(async (start, end) => {
       const query = supabase
         .from("production_dispatch_units")
-        .select("production_unit_id,unit:production_units!inner(serial_number,firmware_reference,work_order:work_orders(work_order_number,product_name,product_variant))")
+        .select("id,production_unit_id,unit:production_units!inner(serial_number,firmware_reference,work_order:work_orders(work_order_number,product_name,product_variant))", { count: "exact" })
         .eq("dispatch_id", selectedDispatch!.id);
-      const { data, error } = await (serialFilter
+      const { data, count, error } = await (serialFilter
         ? query.eq("unit.serial_number", serialFilter)
-        : query);
+        : query).order("id").range(start, end);
       if (error) throw error;
-      return data ?? [];
+      return {data, count};
+      });
     },
   });
   const selectedUnit = shippedUnits.data?.find((line) => line.production_unit_id === values.production_unit_id);
@@ -505,25 +518,25 @@ function CreateDialog({
       selectedClaim.production_unit_id !== sourceComplaint.production_unit_id,
   );
   const mutation = useMutation({
-    mutationFn: () => {
+    mutationFn: (submitted: Record<string, string>) => {
       const payload = Object.fromEntries(
         config.inputs
-          .filter((i) => values[i.key] !== undefined && values[i.key] !== "")
-          .map((i) => [i.key, i.type === "number" ? Number(values[i.key]) : values[i.key]]),
+          .filter((i) => submitted[i.key] !== undefined && submitted[i.key] !== "")
+          .map((i) => [i.key, i.type === "number" ? Number(submitted[i.key]) : submitted[i.key]]),
       );
       return savePhase9Record({ data: { table: config.table, payload } });
     },
-    onSuccess: (record) => {
-      toast.success("Record saved");
+    onSuccess: (record, submitted) => {
+      if (!isComplaint) toast.success("Record saved");
       resetSerial();
       setValues({});
-      onSaved(record.id);
+      onSaved(record.id, submitted);
       onOpenChange(false);
     },
     onError: (error: Error) => toast.error(error.message),
   });
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={next => !mutation.isPending && onOpenChange(next)}>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{config.createLabel ?? "New record"}</DialogTitle>
@@ -863,7 +876,7 @@ function CreateDialog({
           ))}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" disabled={mutation.isPending} onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button
@@ -887,7 +900,7 @@ function CreateDialog({
                 (!dispatches.isSuccess ||
                   !dispatches.data.some((item) => item.id === values.dispatch_id)))
             }
-            onClick={() => mutation.mutate()}
+            onClick={() => mutation.mutate(values)}
           >
             {mutation.isPending ? "Saving…" : "Save"}
           </Button>

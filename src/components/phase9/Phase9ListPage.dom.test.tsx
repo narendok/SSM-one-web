@@ -23,6 +23,7 @@ const mock = vi.hoisted(() => ({
   eolApproved: false,
   save: vi.fn(),
   complaintSaved: false,
+  savedUnit: "unit-1",
   dispatchById: vi.fn(),
   dispatchByNumber: vi.fn(),
   shippedUnits: vi.fn(),
@@ -99,7 +100,7 @@ vi.mock("@/integrations/supabase/client", () => ({
               ? [
                   ...(mock.complaintSaved ? [{
                     id: "complaint", complaint_code: "CMP-123", status: mock.stage, updated_at: "2026-09-01T00:00:00Z", owner_user_id: mock.owner, dispatch_id: "dispatch-1",
-                    dispatch: { dispatch_number: "DSP-1" }, production_unit_id: "unit-1",
+                    dispatch: { dispatch_number: "DSP-1" }, production_unit_id: mock.savedUnit,
                     unit: { serial_number: "SER-1", firmware_reference: "FW-R1" },
                   }] : []),
                   { id: "recorded", production_unit_id: "unit", unit: { serial_number: "SER-04", firmware_reference: "FW-R2" } },
@@ -163,6 +164,7 @@ afterEach(() => {
   mock.take.mockReset();
   mock.claimUnit = "unit-1";
   mock.complaintSaved = false;
+  mock.savedUnit = "unit-1";
   mock.ship.mockReset();
   mock.readShipment.mockReset().mockResolvedValue(null);
   mock.decide.mockReset();
@@ -251,6 +253,7 @@ it("records receipt, starts analysis and requires disposition before closing a r
 it("registers a complaint from verified dispatch and reads back its reference", async () => {
   mock.save.mockImplementationOnce(async () => {
     mock.complaintSaved = true;
+    mock.savedUnit = "unit-0";
     return { id: "complaint" };
   });
   const units = {
@@ -264,10 +267,18 @@ it("registers a complaint from verified dispatch and reads back its reference", 
     }],
     error: null,
   };
-  mock.shippedUnits.mockResolvedValue(units);
+  const page = (data: unknown[]) => ({ order: () => ({
+    range: () => ({ data, count: data.length, error: null }),
+  }) });
+  const rows = units.data.map(unit => ({ ...unit, id: "line-2" }));
+  const range = vi.fn((start: number) => ({
+    count: 2, error: null,
+    data: start === 0 ? [{ id: "line-1", production_unit_id: "unit-0", unit: { serial_number: "SER-0" } }] : rows,
+  }));
+  mock.shippedUnits.mockReturnValue({ order: () => ({ range }) });
   const close = vi.fn();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const view = (dispatchHandoffId?: string) => (
     <QueryClientProvider client={client}>
       <Phase9ListPage
         config={{
@@ -279,11 +290,12 @@ it("registers a complaint from verified dispatch and reads back its reference", 
             { key: "production_unit_id", label: "Shipped unit" },
           ],
         }}
-        dispatchHandoffId="dispatch-1"
+        dispatchHandoffId={dispatchHandoffId}
         onDispatchHandoffClosed={close}
       />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const { rerender } = render(view("dispatch-1"));
   expect(await screen.findByText("DSP-1")).toBeTruthy();
   expect(mock.dispatchById).toHaveBeenCalledWith("status", "DISPATCHED", "id", "dispatch-1");
   expect(screen.getByText("AWB-001")).toBeTruthy();
@@ -291,10 +303,8 @@ it("registers a complaint from verified dispatch and reads back its reference", 
   const unit = screen.getByRole("combobox", { name: "Shipped unit" });
   await waitFor(() => expect(unit.hasAttribute("disabled")).toBe(false));
   expect(mock.shippedUnits).toHaveBeenCalledWith("dispatch_id", "dispatch-1");
-  const lookup = vi
-    .fn()
-    .mockResolvedValueOnce({ data: [], error: null })
-    .mockResolvedValueOnce(units);
+  expect(range).toHaveBeenCalledWith(1, 250);
+  const lookup = vi.fn().mockReturnValueOnce(page([])).mockReturnValueOnce(page(rows));
   mock.shippedUnits.mockReturnValueOnce({ eq: lookup }).mockReturnValueOnce({ eq: lookup });
   const serial = screen.getByLabelText("Shipped serial search");
   fireEvent.change(serial, { target: { value: "OTHER" } });
@@ -324,7 +334,14 @@ it("registers a complaint from verified dispatch and reads back its reference", 
     data: { table: "customer_complaints", payload: { dispatch_id: "dispatch-1", production_unit_id: "unit-1" } },
   }));
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  rerender(view());
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(await screen.findByText(/different dispatch or unit/)).toBeTruthy();
+  expect(screen.queryByText("Complaint CMP-123 registered.")).toBeNull();
+  mock.savedUnit = "unit-1";
+  fireEvent.click(screen.getByRole("button", {name:"Refresh complaint"}));
   expect(await screen.findByText("Complaint CMP-123 registered.")).toBeTruthy();
+  expect(mock.save).toHaveBeenCalledTimes(1);
   expect(screen.getByText("SER-1", { selector: "td" })).toBeTruthy();
 });
 
