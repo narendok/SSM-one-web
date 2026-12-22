@@ -10,7 +10,7 @@ export function DemoProposalDetail({ actor, id, onClose }: { actor?: string; id:
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{proposal.opportunity_number} · {proposal.name}</DialogTitle>
-          <DialogDescription>Demo specification · Draft only. No project or approval has been created.</DialogDescription>
+          <DialogDescription>Demo draft · Cleared on refresh or sign-out. No project or approval has been created.</DialogDescription>
         </DialogHeader>
         <dl className="grid gap-3 text-sm">
           {Object.entries(specification).map(([key, value]) =>
@@ -25,8 +25,9 @@ export function DemoProposalDetail({ actor, id, onClose }: { actor?: string; id:
         {!!specification.guidedParameters?.length && (
           <table className="w-full text-left text-sm">
             <caption>Reviewed parameters</caption>
+            <thead><tr><th scope="col">Parameter</th><th scope="col">Value</th><th scope="col">Unit</th></tr></thead>
             <tbody>{specification.guidedParameters.map(row => (
-              <tr key={row.id}><th scope="row">{row.id}</th><td className="break-all">{row.value}</td></tr>
+              <tr key={row.id}><th scope="row" className="py-2 pr-3">{row.question}<span className="block text-xs font-normal text-muted-foreground">{row.id}</span></th><td className="break-all">{row.value}</td><td>{row.unit || "—"}</td></tr>
             ))}</tbody>
           </table>
         )}

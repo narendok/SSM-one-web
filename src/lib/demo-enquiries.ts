@@ -35,8 +35,9 @@ export function saveDemoProposal(actor: string, row: Omit<DemoProposal, "id" | "
   if (owner !== actor) resetDemoEnquiries();
   owner = actor;
   const opportunity_number = "DEMO-P-" + (proposals.length + 1);
-  proposals.unshift({ ...structuredClone(row), id: "demo-proposal-" + crypto.randomUUID(), opportunity_number });
-  return opportunity_number;
+  const saved = { ...structuredClone(row), id: "demo-proposal-" + crypto.randomUUID(), opportunity_number };
+  proposals.unshift(saved);
+  return structuredClone(saved);
 }
 
 export function linkDemoCustomer(actor: string, id: string, customer: NonNullable<SalesEnquiry["customer"]>) {

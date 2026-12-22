@@ -1,3 +1,4 @@
+import { snapshotParameters } from "@/lib/snapshot-parameters";
 import { readbackWarning } from "@/lib/specification-readback";
 import { getStoredTestSession } from "@/lib/demo-auth";
 import { originalIntake } from "@/lib/intake-policy";
@@ -182,7 +183,7 @@ function enquiryDraftFields(enquiry?: SalesEnquiry | null): Record<string, strin
   };
 }
 
-export function OpportunityDialog({ actor, open, onOpenChange, customers, contacts, enquiries, sourceEnquiry }: { actor?: string; open: boolean; onOpenChange: (open: boolean) => void; customers: SalesCustomer[]; contacts: SalesContact[]; enquiries: SalesEnquiry[]; sourceEnquiry?: SalesEnquiry | null }) {
+export function OpportunityDialog({ actor, onDemoSaved, open, onOpenChange, customers, contacts, enquiries, sourceEnquiry }: { actor?: string; open: boolean; onOpenChange: (open: boolean) => void; customers: SalesCustomer[]; contacts: SalesContact[]; enquiries: SalesEnquiry[]; sourceEnquiry?: SalesEnquiry | null; onDemoSaved?: (item: import("@/lib/sales").SalesOpportunity) => void }) {
   const demo = actor?.startsWith("user-");
   const settings = useIntakePolicy(actor, open && !demo);
   const intake = demo ? { ...settings, policy: originalIntake } : settings;
@@ -354,8 +355,8 @@ export function OpportunityDialog({ actor, open, onOpenChange, customers, contac
       const session = getStoredTestSession();
       if (session || demo || enquiryId.startsWith("demo-enquiry-")) {
         if (!demo || !actor || session?.user.id !== actor) throw new Error("Session changed. Reopen Sales.");
-        const number = saveDemoProposal(actor, {
-          name, specification: draft, priority, nda_required: ndaRequired, status: "draft", stage: "proposed",
+        const saved = saveDemoProposal(actor, {
+          name, specification: snapshotParameters(draft), priority, nda_required: ndaRequired, status: "draft", stage: "proposed",
           customer: customers.find(item => item.id === customerId),
           primary_contact: contacts.find(item => item.id === contactId),
           enquiry_id: enquiryId === NONE ? null : enquiryId,
@@ -365,7 +366,8 @@ export function OpportunityDialog({ actor, open, onOpenChange, customers, contac
         });
         resetCompletedDraft();
         onOpenChange(false);
-        toast.success(number + " saved in this tab only.");
+        toast.success(saved.opportunity_number + " saved for this demo session. Refreshing the page clears it.");
+        onDemoSaved?.(saved);
         await refresh(queryClient).catch(() => toast.error("Demo saved. Reopen Sales to refresh the list."));
         return;
       }

@@ -140,7 +140,7 @@ function SalesDashboardPage() {
           onOpenChange={(open) => !open && setSelectedEnquiryId(null)}
         />
         {canManageSales && proposalSource && sales.data && (
-          <OpportunityDialog actor={user?.id}
+          <OpportunityDialog actor={user?.id} onDemoSaved={item => setLinkedId(item.id)}
             key={JSON.stringify([user?.id, proposalSource.id])}
             open
             sourceEnquiry={proposalSource}
@@ -589,10 +589,10 @@ export function LinkedOpportunity({
           ),
       )
     : null;
-  if (!opportunityDetail) return null;
   if (opportunityId.startsWith("demo-proposal-")) {
     return <DemoProposalDetail actor={user?.id} id={opportunityId} onClose={onClose} />;
   }
+  if (!opportunityDetail) return null;
   return (
       <OpportunityDetail
         actorId={user?.id}

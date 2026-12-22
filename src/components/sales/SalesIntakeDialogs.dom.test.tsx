@@ -540,8 +540,9 @@ it("carries Sales demo selections through customer linking and proposal review w
     cleanup();
 
     const close = vi.fn();
+    const showSaved = vi.fn();
     render(<QueryClientProvider client={new QueryClient()}>
-      <OpportunityDialog actor={demo.user.id} open onOpenChange={close}
+      <OpportunityDialog actor={demo.user.id} onDemoSaved={showSaved} open onOpenChange={close}
         sourceEnquiry={start.mock.calls[0][0]} enquiries={[linked!]} customers={[customer]} contacts={[]} />
     </QueryClientProvider>);
     const value = screen.getByLabelText("Value for INT-0047") as HTMLTextAreaElement;
@@ -558,7 +559,10 @@ it("carries Sales demo selections through customer linking and proposal review w
     expect(saveSpecification).not.toHaveBeenCalled();
     cleanup();
     const { DemoProposalDetail } = await import("./DemoProposalDetail");
+    expect(showSaved).toHaveBeenCalledWith(expect.objectContaining({ id: proposal!.id }));
     render(<DemoProposalDetail actor={demo.user.id} id={proposal!.id} onClose={vi.fn()} />);
+    expect(screen.getByRole("rowheader", { name: /What is the nominal voltage/ })).toBeTruthy();
+    expect(screen.getByRole("cell", { name: "V" })).toBeTruthy();
     expect(screen.getByRole("cell", { name: "12 V" })).toBeTruthy();
     expect(screen.queryByRole("cell", { name: "24 V" })).toBeNull();
     auth.clearStoredTestSession();
