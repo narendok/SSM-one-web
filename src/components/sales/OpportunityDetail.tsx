@@ -1,3 +1,4 @@
+import { readbackWarning } from "@/lib/specification-readback";
 import { useIntakePolicy } from "./useIntakePolicy";
 import { RevisionParameterLabel } from "@/components/sales/RevisionParameterLabel";
 import { reviewedSummary } from "@/lib/guided-requirement-bridge";
@@ -189,7 +190,9 @@ function SpecificationEditor({
           draft: nextDraft,
         },
       });
-      toast.success(`${receipt.specificationNumber} revision ${receipt.versionNumber} saved`);
+      const warning = readbackWarning(receipt);
+      if (warning) toast.warning(warning, { duration: Infinity, closeButton: true });
+      else toast.success(`${receipt.specificationNumber} revision ${receipt.versionNumber} saved`);
       onSaved(receipt);
     } catch (error) {
       toast.error(

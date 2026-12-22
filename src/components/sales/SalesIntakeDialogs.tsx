@@ -1,3 +1,4 @@
+import { readbackWarning } from "@/lib/specification-readback";
 import { getStoredTestSession } from "@/lib/demo-auth";
 import { originalIntake } from "@/lib/intake-policy";
 import { saveDemoProposal, saveDemoEnquiry } from "@/lib/demo-enquiries";
@@ -377,21 +378,23 @@ export function OpportunityDialog({ actor, open, onOpenChange, customers, contac
           closeButton: true,
         });
       }
-      let receipt: { specificationNumber: string; versionNumber: number };
+      let receipt: Awaited<ReturnType<typeof saveMasterSpecification>>;
       try {
         receipt = await saveSpecification({ data: { specificationId: null, opportunityId: opportunity.id, expectedVersion: 0, changeSummary: "Initial SYNTHETIC or proposed intake Master Specification", draft } });
       } catch (cause) {
         toast.error(`Opportunity ${opportunity.opportunityNumber ?? opportunity.id} was saved, but its Master Specification outcome needs reconciliation.`);
         return;
       }
+      const warning = readbackWarning(receipt);
+      if (warning) toast.warning(warning, { duration: Infinity, closeButton: true });
       const completed = { opportunityNumber: opportunity.opportunityNumber, specificationNumber: receipt.specificationNumber, versionNumber: receipt.versionNumber };
       setCompletedSave(completed); setKnownOpportunity(null);
       try {
         await refresh(queryClient);
-        toast.success(`Proposed project ${opportunity.opportunityNumber} saved with ${receipt.specificationNumber} rev ${receipt.versionNumber}`); resetCompletedDraft(); onOpenChange(false);
+        if (!warning) toast.success(`Proposed project ${opportunity.opportunityNumber} saved with ${receipt.specificationNumber} rev ${receipt.versionNumber}`); resetCompletedDraft(); onOpenChange(false);
       } catch (cause) {
         setRefreshError(cause instanceof Error ? cause.message : "The sales list could not be refreshed.");
-        toast.success(`Proposed project ${opportunity.opportunityNumber} saved with ${receipt.specificationNumber} rev ${receipt.versionNumber}.`);
+        if (!warning) toast.success(`Proposed project ${opportunity.opportunityNumber} saved with ${receipt.specificationNumber} rev ${receipt.versionNumber}.`);
       }
     } catch (cause) { toast.error(cause instanceof Error ? cause.message : "Could not create opportunity."); } finally { submitLock.current = false; setIsSubmitting(false); }
   }
