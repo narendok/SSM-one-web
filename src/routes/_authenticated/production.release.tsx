@@ -1,3 +1,4 @@
+import { latestEol } from "@/lib/production-eol";
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -230,16 +231,37 @@ function ReleaseDialog({
   const [reference, setReference] = useState(unit.release?.packaging_reference ?? "");
   const [notes, setNotes] = useState(unit.release?.release_notes ?? "");
   const [reason, setReason] = useState("");
+  const evidence = useQuery({
+    queryKey: ["finished-goods-eol", unit.id],
+    queryFn: () => latestEol(unit.id),
+    retry: false,
+  });
+  const test = evidence.data;
+  const passed = test && test.result === "PASS" && test.tested_by && test.approved_by &&
+    test.tested_by !== test.approved_by && test.approved_at &&
+    Date.parse(test.tested_at) <= Date.parse(test.approved_at) && Date.parse(test.approved_at) <= Date.now();
+  const releaseAllowed = unit.unit_status !== "HOLD" && evidence.isSuccess && !evidence.isFetching &&
+    (!test || passed) && !reason.trim();
+  const [receipt, setReceipt] = useState<{ id: string; status: "RELEASED" | "BLOCKED" } | null>(null);
   const mutation = useMutation({
-    mutationFn: (status: "RELEASED" | "BLOCKED") =>
-      decidePhase7FinishedGoodsRelease({
-        data: {
-          unitId: unit.id,
-          status,
-          packagingReference: reference || null,
-          notes: status === "BLOCKED" ? reason.trim() : notes || null,
-        },
-      }),
+    retry: false,
+    mutationFn: async (status: "RELEASED" | "BLOCKED") => {
+      const packagingReference = reference.trim() || null;
+      const decisionNote = (status === "BLOCKED" ? reason : notes).trim() || null;
+      if (!receipt && status === "RELEASED" && !releaseAllowed) throw new Error("Review current EOL evidence first.");
+      const id = receipt?.id ?? await decidePhase7FinishedGoodsRelease({
+        data: { unitId: unit.id, status, packagingReference, notes: decisionNote },
+      });
+      setReceipt({ id, status });
+      const { data, error } = await sb.from("production_finished_goods_releases")
+        .select("id,production_unit_id,status,packaging_reference,release_notes")
+        .eq("id", id).eq("production_unit_id", unit.id).maybeSingle();
+      if (error || !data || data.id !== id || data.production_unit_id !== unit.id || data.status !== status ||
+        (data.packaging_reference?.trim() || null) !== packagingReference ||
+        (data.release_notes?.trim() || null) !== decisionNote) {
+        throw new Error("Saved decision could not be verified. Check again before submitting another decision.");
+      }
+    },
     onSuccess: (_, status) => {
       toast.success(status === "BLOCKED" ? "Release blocked" : "Finished goods released");
       onSaved();
@@ -253,7 +275,7 @@ function ReleaseDialog({
         if (!open && !mutation.isPending) onClose();
       }}
     >
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {unit.release?.status === "RELEASED"
@@ -262,7 +284,15 @@ function ReleaseDialog({
           </DialogTitle>
           <DialogDescription>{unit?.serial_number ?? ""}</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-4 py-2">
+        {evidence.isPending ? <p>Checking EOL evidence…</p> : evidence.isError ?
+          <p role="alert">EOL history unavailable. <Button variant="link" onClick={() => evidence.refetch()}>Retry</Button></p> :
+          test ? <div className="text-sm">
+            <p>Latest EOL · {test.result} · {new Date(test.tested_at).toLocaleString()}</p>
+            <p>{passed ? "Independently approved" : "An independently approved EOL pass is required."}</p>
+            {test.notes && <p className="break-words">{test.notes}</p>}
+          </div> : <p>No EOL record visible. Confirm the route requirements before release.</p>}
+        {mutation.isError && <p role="alert">{mutation.error.message}</p>}
+        <fieldset disabled={mutation.isPending || !!receipt} className="grid gap-4 py-2">
           <div className="grid gap-2">
             <Label>Packaging reference</Label>
             <Input
@@ -279,21 +309,23 @@ function ReleaseDialog({
               placeholder="Approval evidence or release conditions"
             />
           </div>
-        </div>
+        </fieldset>
         {unit.unit_status === "HOLD" && <p role="alert">Clear the quality hold before releasing this unit.</p>}
         <Label htmlFor="block-reason">Reason for blocking release</Label>
         <Input id="block-reason" value={reason} onChange={event => setReason(event.target.value)}
-          placeholder="Required only to block dispatch" disabled={mutation.isPending} />
+          placeholder="Required only to block dispatch" disabled={mutation.isPending || !!receipt} />
         <DialogFooter>
           <Button variant="outline" disabled={mutation.isPending} onClick={onClose}>
-            Cancel
+            {receipt ? "Close" : "Cancel"}
           </Button>
+          {receipt ? <Button disabled={mutation.isPending} onClick={() => mutation.mutate(receipt.status)}>Verify again</Button> : <>
           <Button variant="destructive" disabled={mutation.isPending || !reason.trim()}
             onClick={() => mutation.mutate("BLOCKED")}>Block release</Button>
-          <Button disabled={mutation.isPending || unit.unit_status === "HOLD" || Boolean(reason.trim())}
+          <Button disabled={mutation.isPending || !releaseAllowed}
             onClick={() => mutation.mutate("RELEASED")}>
             {unit.release?.status === "RELEASED" ? "Save release details" : "Release unit"}
           </Button>
+          </>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
