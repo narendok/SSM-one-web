@@ -17,3 +17,28 @@ export function shopFloorError(message: string) {
   }
   return message;
 }
+
+export function unitReceipt(mode: keyof typeof unitResults, values: {
+  id: string; unitId: string; workOrderId: string; result: string; stepId?: string; testType: string; notes: string;
+}) {
+  const common = { id: values.id, work_order_id: values.workOrderId, production_unit_id: values.unitId };
+  const note = values.notes.trim() || null;
+  const fields: Record<string, string | null> = mode === "test"
+    ? { ...common, result: values.result, test_type: values.testType.trim(), notes: note }
+    : mode === "execution"
+      ? { ...common, status: values.result, route_step_id: values.stepId ?? null, notes: note }
+      : { ...common, result: values.result, route_step_id: values.stepId ?? null, findings: note };
+  const table = { execution: "production_step_executions", inspection: "production_in_process_inspections",
+    test: "production_unit_tests" }[mode];
+  return { table, fields, id: values.id };
+}
+
+export function matchesUnitReceipt(receipt: ReturnType<typeof unitReceipt>, row: Record<string, unknown> | null) {
+  return Boolean(row && Object.entries(receipt.fields).every(([field, expected]) => {
+    const value = row[field];
+    if ((field === "notes" || field === "findings") && typeof value === "string") {
+      return (value.trim() || null) === expected;
+    }
+    return value === expected;
+  }));
+}

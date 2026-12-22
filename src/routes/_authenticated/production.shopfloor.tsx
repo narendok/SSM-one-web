@@ -1,5 +1,5 @@
 import { readInventoryPages } from "@/lib/assignment-pages";
-import { shopFloorError, unitResults } from "@/lib/shop-floor";
+import { shopFloorError, unitResults, unitReceipt, matchesUnitReceipt } from "@/lib/shop-floor";
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -111,7 +111,37 @@ function RecordUnitDialog({ unit, mode, onOpenChange, onSaved }: { unit: any | n
   const options = unitResults[mode];
   const blocked = !options.includes(result) || (mode === "test" ? !testType.trim()
     : !routeId || !step || steps.isFetching || steps.isError);
-  const mutation = useMutation({ mutationFn: async () => { if (!unit || blocked) throw new Error("Check the route step and result."); const stepId = step?.id; if (mode === "execution") return recordPhase7UnitExecution({ data: { workOrderId: unit.work_order_id, unitId: unit.id, routeStepId: stepId, status: result as "STARTED" | "COMPLETED" | "HOLD" | "REWORK", notes } }); if (mode === "inspection") return recordPhase7UnitInspection({ data: { workOrderId: unit.work_order_id, unitId: unit.id, routeStepId: stepId, result: result as "PASS" | "HOLD" | "FAIL" | "REWORK", findings: notes } }); return recordPhase7UnitTest({ data: { workOrderId: unit.work_order_id, unitId: unit.id, testType, result: result as "PASS" | "FAIL" | "INCONCLUSIVE", notes } }); }, onSuccess: () => { toast.success(`${mode === "test" ? "Test" : mode === "inspection" ? "Inspection" : "Execution"} record saved`); setNotes(""); onSaved(); }, onError: (error: Error) => toast.error(shopFloorError(error.message)) });
+  const [receipt, setReceipt] = useState<ReturnType<typeof unitReceipt> | null>(null);
+  const mutation = useMutation({
+    retry: false,
+    mutationFn: async () => {
+      let pending = receipt;
+      if (!pending) {
+        if (!unit || blocked) throw new Error("Check the route step and result.");
+        const stepId = step?.id;
+        const write = async () => {
+          if (mode === "execution") return recordPhase7UnitExecution({ data: { workOrderId: unit.work_order_id, unitId: unit.id, routeStepId: stepId, status: result as "STARTED" | "COMPLETED" | "HOLD" | "REWORK", notes } });
+          if (mode === "inspection") return recordPhase7UnitInspection({ data: { workOrderId: unit.work_order_id, unitId: unit.id, routeStepId: stepId, result: result as "PASS" | "HOLD" | "FAIL" | "REWORK", findings: notes } });
+          return recordPhase7UnitTest({ data: { workOrderId: unit.work_order_id, unitId: unit.id, testType, result: result as "PASS" | "FAIL" | "INCONCLUSIVE", notes } });
+        };
+        const id = await write();
+        pending = unitReceipt(mode, { id, unitId: unit.id, workOrderId: unit.work_order_id, result, stepId, testType, notes });
+        setReceipt(pending);
+      }
+      try {
+        const { data, error } = await sb.from(pending.table).select(Object.keys(pending.fields).join(","))
+          .eq("id", pending.id).maybeSingle();
+        if (error || !matchesUnitReceipt(pending, data)) throw new Error();
+      } catch {
+        throw new Error("A record ID was returned, but the saved details could not be verified. Check again before entering another record.");
+      }
+    },
+    onSuccess: () => {
+      toast.success("Record saved and verified");
+      onSaved();
+    },
+    onError: (error: Error) => toast.error(shopFloorError(error.message)),
+  });
   const title = mode === "execution" ? "Record shop-floor execution" : mode === "inspection" ? "Record in-process inspection" : "Record unit test";
   return <Dialog open={Boolean(unit)} onOpenChange={open => { if (!mutation.isPending) onOpenChange(open); }}><DialogContent><DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{unit?.serial_number ?? ""}</DialogDescription></DialogHeader><div className="grid gap-4 py-2">
     {needsStep && <div className="text-sm" role="status">
@@ -120,7 +150,8 @@ function RecordUnitDialog({ unit, mode, onOpenChange, onSaved }: { unit: any | n
         : <>Step {step.step_number} · {step.name}</>}
     </div>}
     {mutation.isError && <p role="alert" className="text-sm text-destructive">{shopFloorError(mutation.error.message)}</p>}
-    {mode === "test" && <div className="grid gap-2"><Label>Test type</Label><Input value={testType} onChange={(event) => setTestType(event.target.value)} /></div>}<div className="grid gap-2"><Label>Result</Label><Select value={result} onValueChange={setResult}><SelectTrigger aria-label="Result"><SelectValue placeholder="Select result" /></SelectTrigger><SelectContent>{options.map((option) => <SelectItem value={option} key={option}>{pretty(option)}</SelectItem>)}</SelectContent></Select></div><div className="grid gap-2"><Label>Notes</Label><Textarea value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Findings, evidence, or handover note" /></div></div><DialogFooter><Button variant="outline" disabled={mutation.isPending} onClick={() => onOpenChange(false)}>Cancel</Button><Button disabled={mutation.isPending || blocked} onClick={() => mutation.mutate()}><TestTube2 className="size-4" /> Save record</Button></DialogFooter></DialogContent></Dialog>;
+    {receipt && <p className="break-all text-sm">Record ID · {receipt.id}</p>}
+    {mode === "test" && <div className="grid gap-2"><Label>Test type</Label><Input disabled={mutation.isPending || !!receipt} value={testType} onChange={(event) => setTestType(event.target.value)} /></div>}<div className="grid gap-2"><Label>Result</Label><Select disabled={mutation.isPending || !!receipt} value={result} onValueChange={setResult}><SelectTrigger aria-label="Result"><SelectValue placeholder="Select result" /></SelectTrigger><SelectContent>{options.map((option) => <SelectItem value={option} key={option}>{pretty(option)}</SelectItem>)}</SelectContent></Select></div><div className="grid gap-2"><Label>Notes</Label><Textarea disabled={mutation.isPending || !!receipt} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Findings, evidence, or handover note" /></div></div><DialogFooter><Button variant="outline" disabled={mutation.isPending} onClick={() => onOpenChange(false)}>{receipt ? "Close" : "Cancel"}</Button><Button disabled={mutation.isPending || (!receipt && blocked)} onClick={() => mutation.mutate()}><TestTube2 className="size-4" /> {receipt ? "Verify again" : "Save record"}</Button></DialogFooter></DialogContent></Dialog>;
 }
 function EolApprovalDialog({ unit, onClose }: { unit: { id: string; serial_number: string }; onClose: () => void }) {
   const [note, setNote] = useState("");

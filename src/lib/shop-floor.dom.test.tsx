@@ -3,14 +3,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Route } from "@/routes/_authenticated/production.shopfloor";
-import { requireUnitResult } from "./shop-floor";
+import { matchesUnitReceipt, unitReceipt, requireUnitResult } from "./shop-floor";
 
 const mocks = vi.hoisted(() => ({ execute: vi.fn(), from: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from } }));
 vi.mock("./production.functions", () => ({ recordPhase7UnitExecution: mocks.execute,
   recordPhase7UnitTest: vi.fn(), recordPhase7UnitInspection: vi.fn() }));
 vi.mock("@/components/PermissionGate", () => ({ PermissionGate: () => null }));
-vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 function mount(range?: (start: number) => Promise<unknown>) {
@@ -86,4 +86,34 @@ it("pages through 51 serials and resets the page on search", async () => {
   fireEvent.change(screen.getByLabelText("Find production units"), { target: { value: "serial-0" } });
   expect(screen.getByText("Serial-0")).toBeTruthy();
   expect(screen.queryByText("Next")).toBeNull();
+});
+
+it("rechecks a mismatched saved execution without another write", async () => {
+  const query = mount();
+  const row = { id: "saved", production_unit_id: "unit", work_order_id: "wo",
+    status: "STARTED", route_step_id: "step", notes: null };
+  mocks.execute.mockResolvedValueOnce("saved");
+  fireEvent.click(await screen.findByText("Execute"));
+  await screen.findByText(/Step 3/);
+  const read = vi.fn().mockResolvedValueOnce({ data: { ...row, work_order_id: "wrong" } })
+    .mockResolvedValueOnce({ data: row });
+  query.maybeSingle = read;
+  fireEvent.click(screen.getByText("Save record"));
+  await screen.findByText(/saved details could not be verified/);
+  expect(screen.getByText(/Record ID · saved/)).toBeTruthy();
+  fireEvent.click(screen.getByText("Verify again"));
+  await screen.findByText("Execute");
+  expect(mocks.execute).toHaveBeenCalledTimes(1);
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
+it.each(["inspection", "test"] as const)("checks %s evidence and unit identity", mode => {
+  const receipt = unitReceipt(mode, { id: "r", workOrderId: "wo", unitId: "u", stepId: "s",
+    result: "PASS", testType: " Functional ", notes: " measured " });
+  const row = { id: "r", work_order_id: "wo", production_unit_id: "u", result: "PASS",
+    ...(mode === "inspection" ? { findings: "measured", route_step_id: "s" } : { notes: "measured", test_type: "Functional" }) };
+  expect(matchesUnitReceipt(receipt, row)).toBe(true);
+  expect(matchesUnitReceipt(receipt, { ...row, production_unit_id: "other" })).toBe(false);
+  expect(matchesUnitReceipt(receipt, { ...row, result: "FAIL" })).toBe(false);
+  expect(matchesUnitReceipt(receipt, { ...row, findings: "", notes: "" })).toBe(false);
 });
