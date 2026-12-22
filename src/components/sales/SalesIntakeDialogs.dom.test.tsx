@@ -503,12 +503,27 @@ it("saves wizard selections into the demo overview only and clears them on logou
       data: { bridgeId: new URL(frame.src).searchParams.get("bridge"), type: "SSM_GUIDED_REQUIREMENT_DRAFT",
         wizardConfiguration: { masterRequirements: { "INT-0047": "24 V" } } },
     }));
+    for (const [name, value] of Object.entries({
+      estimatedVolume: "200 units", expectedTimeline: "Six weeks",
+      nextAction: "Confirm prototype schedule", nextActionDate: "2027-01-15",
+    })) {
+      fireEvent.change(document.querySelector('input[name="' + name + '"]')!, { target: { value } });
+    }
     fireEvent.click(screen.getByText("Save demo draft"));
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
     expect(createEnquiry).not.toHaveBeenCalled();
     const id = onSaved.mock.calls[0][0];
     const saved = (await fetchSalesOverview()).enquiries.find(row => row.id === id);
     expect(saved?.requirement_summary).toContain("INT-0047: 24 V");
+    cleanup();
+    const { EnquiryDetail } = await import("./EnquiryDetail");
+    render(<EnquiryDetail enquiry={saved!} onOpenChange={vi.fn()} />);
+    expect(screen.getByText(/Demo draft · Only in this tab/)).toBeTruthy();
+    expect(screen.getByText("200 units")).toBeTruthy();
+    expect(screen.getByText("Six weeks")).toBeTruthy();
+    expect(screen.getByText("Confirm prototype schedule")).toBeTruthy();
+    expect(screen.getByText("2027-01-15").getAttribute("datetime")).toBe("2027-01-15");
+    expect(screen.getByRole("cell", { name: "24 V" })).toBeTruthy();
     auth.clearStoredTestSession();
     auth.setStoredTestSession(demo.account);
     expect((await fetchSalesOverview()).enquiries.some(row => row.id === id)).toBe(false);

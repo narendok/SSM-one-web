@@ -35,6 +35,9 @@ export function EnquiryDetail({
         </DialogHeader>
         {enquiry && (
           <div className="space-y-4 text-sm">
+            {enquiry.id.startsWith("demo-enquiry-") && (
+              <p className="rounded-md bg-muted p-2 text-xs">Demo draft · Only in this tab until refresh or sign-out.</p>
+            )}
             <div>
               <p className="font-medium">Requirement</p>
               <EnquiryRequirements key={enquiry.id} summary={enquiry.requirement_summary} />
@@ -53,6 +56,23 @@ export function EnquiryDetail({
               <p>
                 <span className="text-muted-foreground">Product family:</span>{" "}
                 {enquiry.product_type ?? "Not provided"}
+              </p>
+              <p className="break-words">
+                <span className="text-muted-foreground">Estimated volume:</span>{" "}
+                {enquiry.estimated_volume || "Not provided"}
+              </p>
+              <p className="break-words">
+                <span className="text-muted-foreground">Expected timeline:</span>{" "}
+                {enquiry.expected_timeline || "Not provided"}
+              </p>
+            </div>
+            <div className="rounded-md border p-3">
+              <h3 className="font-medium">Next action</h3>
+              <p className="whitespace-pre-wrap break-words">{enquiry.next_action || "No action recorded"}</p>
+              <p className="text-xs text-muted-foreground">
+                Due {enquiry.next_action_date ? (
+                  <time dateTime={enquiry.next_action_date}>{enquiry.next_action_date}</time>
+                ) : "date not set"}
               </p>
             </div>
             <div className="flex items-center gap-2">
