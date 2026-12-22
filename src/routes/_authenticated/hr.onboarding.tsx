@@ -42,7 +42,7 @@ function OnboardingWorkspace({ onboardingId }: { onboardingId?: string }) { cons
     },
     onSuccess: async (_, { action }) => {
       await queryClient.invalidateQueries({ queryKey: ["hr_employee_onboarding"] });
-      toast.success(action === "complete" ? "Onboarding completed" : action === "restore_checklist" ? "Checklist restored" : "Welcome kit marked ready");
+      toast.success(action === "complete" ? "Onboarding completed" : action === "restore_checklist" ? "Checklist restored" : "Welcome kit prepared");
     },
     onError: (error: Error) => toast.error(error.message),
   });
@@ -57,10 +57,10 @@ function OnboardingWorkspace({ onboardingId }: { onboardingId?: string }) { cons
           {onboarding.welcome_kit_status === "pending" && <Button variant="outline" size="sm"
             disabled={completion.isPending || finalize.isPending}
             onClick={() => finalize.mutate({ id: onboarding.id, action: "welcome_kit_ready" })}>
-            Mark welcome kit ready
+            Mark welcome kit prepared
           </Button>}
           <Button size="sm" disabled={completion.isPending || finalize.isPending ||
-            onboarding.checklistIncomplete || !["not_required", "ready"].includes(onboarding.welcome_kit_status) ||
+            onboarding.checklistIncomplete || !["not_required", "prepared", "issued", "ready"].includes(onboarding.welcome_kit_status) ||
             onboarding.items.some((item) => item.is_required && item.status !== "completed")}
             onClick={() => finalize.mutate({ id: onboarding.id, action: "complete" })}>
             Complete onboarding

@@ -2,7 +2,7 @@
 -- Disposable PostgreSQL only.
 \ir client_requirement_intake_local_fixture.sql
 CREATE TABLE public.hr_employee_onboardings (id uuid PRIMARY KEY, employee_id uuid, plan_id uuid, status text,
-  welcome_kit_status text, completed_at timestamptz, created_by uuid, started_at timestamptz, created_at timestamptz DEFAULT now());
+  welcome_kit_status text NOT NULL CHECK (welcome_kit_status IN ('not_required','pending','prepared','issued')), completed_at timestamptz, created_by uuid, started_at timestamptz, created_at timestamptz DEFAULT now());
 CREATE TABLE public.hr_employee_onboarding_items (onboarding_id uuid, source_item_id uuid, is_required boolean, status text DEFAULT 'pending', title text, description text, owner_kind text, owner_user_id uuid, due_date date, sort_order integer);
 CREATE TABLE public.hr_onboarding_items (id uuid PRIMARY KEY, plan_id uuid, title text, description text, owner_kind text, due_offset_days integer, is_required boolean, sort_order integer);
 ALTER TABLE public.employees ADD COLUMN date_of_joining date, ADD COLUMN reporting_manager_user_id uuid;
@@ -29,6 +29,17 @@ EXCEPTION WHEN raise_exception THEN
 END;
 $$;
 SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000062';
+SELECT pg_temp.finish('welcome_kit_ready');
+SELECT pg_temp.finish('welcome_kit_ready');
+RESET ROLE;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.hr_employee_onboardings WHERE welcome_kit_status = 'prepared')
+  THEN RAISE EXCEPTION 'Expected a prepared kit'; END IF;
+END;
+$$;
+UPDATE public.hr_employee_onboardings SET welcome_kit_status = 'issued';
+SET ROLE authenticated;
 SELECT pg_temp.finish('welcome_kit_ready');
 DO $$
 BEGIN
@@ -86,7 +97,7 @@ SELECT pg_temp.finish('complete');
 RESET ROLE;
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM public.hr_employee_onboardings WHERE status = 'completed' AND completed_at IS NOT NULL)
+  IF NOT EXISTS (SELECT 1 FROM public.hr_employee_onboardings WHERE status = 'completed' AND welcome_kit_status = 'issued' AND completed_at IS NOT NULL)
     OR (SELECT count(*) FROM public.activity_log WHERE entity_type = 'employee_onboarding') <> 3
   THEN RAISE EXCEPTION 'Onboarding and its completion audit were not recorded exactly once'; END IF;
 END;
