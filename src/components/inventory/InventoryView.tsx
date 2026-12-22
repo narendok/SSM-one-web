@@ -1,3 +1,4 @@
+import { readInventoryPages } from "@/lib/assignment-pages";
 import { loadLotTotals, matchesLotFilter, type LotTotals } from "@/lib/inventory-lot-totals";
 import { useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -40,7 +41,7 @@ interface Row extends Component {
 
 export function InventoryView({ categorySlug, title, subtitle }: Props) {
   const qc = useQueryClient();
-  const { role } = useAuth();
+  const { role, user } = useAuth();
   const [search, setSearch] = useState("");
   const [pkgFilter, setPkgFilter] = useState<string>("all");
   const [mfrFilter, setMfrFilter] = useState<string>("all");
@@ -60,12 +61,15 @@ export function InventoryView({ categorySlug, title, subtitle }: Props) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
 
-  const { data: allCategories = [] } = useQuery({
-    queryKey: ["categories", "all"],
+  const { data: allCategories = [], isPending: loadingCategories, isError: categoriesFailed, refetch: reloadCategories } = useQuery({
+    queryKey: ["categories", "all", user?.id],
     queryFn: async () => {
-      const { data, error } = await supabase.from("categories").select("*").order("name");
-      if (error) throw error;
-      return data as Category[];
+      return readInventoryPages(async (from, to) => {
+        const { data, error, count } = await supabase.from("categories")
+          .select("*", { count: "exact" }).order("name").order("id").range(from, to);
+        if (error) throw error;
+        return { data, count };
+      }) as Promise<Category[]>;
     },
   });
 
@@ -88,16 +92,18 @@ export function InventoryView({ categorySlug, title, subtitle }: Props) {
     return ids;
   }, [categorySlug, allCategories]);
 
-  const { data: rows = [], isLoading } = useQuery({
-    queryKey: ["components", categorySlug, categoryIdSet ? Array.from(categoryIdSet).sort().join(",") : null],
+  const { data: rows = [], isLoading, isError: partsFailed, refetch: reloadParts } = useQuery({
+    queryKey: ["components", categorySlug, user?.id, categoryIdSet ? Array.from(categoryIdSet).sort().join(",") : null],
     enabled: !categorySlug || !!categoryIdSet,
     queryFn: async () => {
-      let q = supabase
-        .from("components")
-        .select("*, category:categories!inner(*), locations(*)");
-      if (categoryIdSet) q = q.in("category_id", Array.from(categoryIdSet));
-      const { data, error } = await q;
-      if (error) throw error;
+      const data = await readInventoryPages(async (from, to) => {
+        let q = supabase.from("components")
+          .select("*, category:categories!inner(*), locations(*)", { count: "exact" });
+        if (categoryIdSet) q = q.in("category_id", Array.from(categoryIdSet));
+        const { data, error, count } = await q.order("id").range(from, to);
+        if (error) throw error;
+        return { data, count };
+      });
       return (data as any[]).map((c) => ({
         ...c,
         total_quantity: (c.locations ?? []).reduce((s: number, l: Location) => s + l.quantity, 0),
@@ -118,7 +124,7 @@ export function InventoryView({ categorySlug, title, subtitle }: Props) {
   });
 
   const lotQuery = useQuery({
-    queryKey: ["inventory_lots_summary"],
+    queryKey: ["inventory_lots_summary", user?.id],
     queryFn: () => loadLotTotals((from, to) => (supabase as any)
       .from("inventory_lots")
       .select("id,component_id,quality_status,quantity_available", { count: "exact" })
@@ -281,6 +287,18 @@ export function InventoryView({ categorySlug, title, subtitle }: Props) {
 
 
 
+
+  if (categoriesFailed || partsFailed || (categorySlug && !loadingCategories && !categoryIdSet)) {
+    return <div role="alert" className="space-y-3 p-4">
+      <h1 className="text-xl font-semibold">{title}</h1>
+      <p>Cannot verify the complete inventory for this view. Check category access or retry.</p>
+      <Button onClick={() => {
+        void reloadCategories();
+        if (!categorySlug || categoryIdSet) void reloadParts();
+      }}>Retry inventory</Button>
+    </div>;
+  }
+  if (loadingCategories || isLoading) return <p role="status">Loading inventory…</p>;
 
   return (
     <TooltipProvider delayDuration={200}>
