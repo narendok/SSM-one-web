@@ -39,9 +39,30 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
   const openings = new Map(applications.flatMap(({ posting }) => posting ? [[posting.id, posting.title] as const] : []));
   if (selectedOpening) openings.set(selectedOpening.id, selectedOpening.title);
   const activeOpening = openings.has(openingId) ? openingId : "all";
-  const visibleApplications = activeOpening === "all"
+  const [search, setSearch] = useState("");
+  const [stageFilter, setStageFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [pastOnly, setPastOnly] = useState(false);
+  const now = Date.now();
+  const pastRounds = new Map<string, HrInterviewRound>();
+  for (const round of interviews) {
+    if (round.status !== "scheduled" || !round.scheduled_for || !(Date.parse(round.scheduled_for) < now)) continue;
+    const previous = pastRounds.get(round.application_id);
+    if (!previous?.scheduled_for || Date.parse(previous.scheduled_for) > Date.parse(round.scheduled_for))
+      pastRounds.set(round.application_id, round);
+  }
+  const scopedApplications = activeOpening === "all"
     ? applications
     : applications.filter(({ posting }) => posting?.id === activeOpening);
+  const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const hasFilters = terms.length > 0 || Boolean(stageFilter || statusFilter || pastOnly);
+  const visibleApplications = scopedApplications.filter(({id, candidate, posting, stage, status}) => {
+    if (stageFilter && stage !== stageFilter || statusFilter && status !== statusFilter) return false;
+    if (pastOnly && (TERMINAL_STATUSES.has(status) || !pastRounds.has(id))) return false;
+    const fields = [candidate?.full_name, candidate?.email, candidate?.college, candidate?.domain, posting?.title]
+      .filter(Boolean).join(" ").toLowerCase();
+    return terms.every(term => fields.includes(term));
+  });
 
   async function changeStage(application: HrApplication, stage: string) {
     if (updating.current || stage === application.stage) return;
@@ -101,6 +122,31 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
             </select>
           </label>
         )}
+        <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <label className="grid gap-1 text-sm sm:col-span-2">Search applicants
+            <input type="search" className="h-9 min-w-0 rounded border bg-background px-2"
+              placeholder="Name, email, college, domain or opening" value={search} onChange={e => setSearch(e.target.value)} />
+          </label>
+          <label className="grid gap-1 text-sm">Filter by stage
+            <select className="h-9 rounded border bg-background px-2" value={stageFilter} onChange={e => setStageFilter(e.target.value)}>
+              <option value="">All stages</option>
+              {[...new Set(applications.map(row => row.stage))].sort().map(stage => <option key={stage} value={stage}>{displayLabel(stage)}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm">Filter by status
+            <select className="h-9 rounded border bg-background px-2" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+              <option value="">All statuses</option>
+              {[...new Set(applications.map(row => row.status))].sort().map(status => <option key={status} value={status}>{displayLabel(status)}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
+          <label className="flex items-center gap-2"><input type="checkbox" checked={pastOnly} onChange={e => setPastOnly(e.target.checked)} />Past interviews awaiting review</label>
+          <span role="status">{visibleApplications.length} of {scopedApplications.length} applications</span>
+          {hasFilters && <Button variant="ghost" size="sm" onClick={() => {
+            setSearch(""); setStageFilter(""); setStatusFilter(""); setPastOnly(false);
+          }}>Clear applicant filters</Button>}
+        </div>
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
@@ -116,6 +162,7 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
             <TableBody>
               {visibleApplications.map((application) => {
                 const candidate = application.candidate;
+                const round = !TERMINAL_STATUSES.has(application.status) && pastRounds.get(application.id);
                 const canOpenResume = Boolean(candidate && candidate.resume_storage_path);
                 const offer = offers.find((item) => item.application_id === application.id);
                 const canStartOnboarding = application.stage === "hired" && application.status === "hired" && offer?.status === "accepted";
@@ -125,6 +172,8 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
                       <div>
                         <p className="font-medium">{candidate?.full_name ?? "Unknown candidate"}</p>
                         <p className="text-xs text-muted-foreground">{candidate?.email ?? "No email"}</p>
+                        {(candidate?.college || candidate?.domain) && <p className="text-xs">{[candidate.college, candidate.domain].filter(Boolean).join(" · ")}</p>}
+                        {round && round.scheduled_for && <p className="text-xs font-medium">Review {round.title} · <time dateTime={round.scheduled_for}>{new Date(round.scheduled_for).toLocaleString()}</time></p>}
                       </div>
                     </TableCell>
                     <TableCell>{application.posting?.title ?? "—"}</TableCell>
@@ -151,7 +200,7 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
                   </TableRow>
                 );
               })}
-              {!visibleApplications.length && <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">{activeOpening === "all" ? "No applications yet." : "No applications for this opening."}</TableCell></TableRow>}
+              {!visibleApplications.length && <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">{hasFilters ? "No applicants match these filters." : activeOpening === "all" ? "No applications yet." : "No applications for this opening."}</TableCell></TableRow>}
             </TableBody>
           </Table>
         </div>

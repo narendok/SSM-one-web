@@ -1,3 +1,4 @@
+import { readInventoryPages } from "./assignment-pages";
 import { supabase } from "@/integrations/supabase/client";
 
 const sb = supabase as any;
@@ -8,7 +9,7 @@ export interface HrJobProfile { id: string; name: string; designation: string | 
 export interface HrLeaveRequest { id: string; start_date: string; end_date: string; total_days: number; reason: string | null; status: string; approver_note: string | null; created_at: string; leave_type?: { id: string; name: string; code: string } | null; }
 export interface HrLeaveType { id: string; name: string; code: string; annual_quota: number; requires_approval: boolean; }
 export interface HrTrainingEnrollment { id: string; status: string; due_date: string | null; completed_at: string | null; score: number | null; program?: { id: string; title: string; delivery_mode: string; is_mandatory: boolean } | null; }
-export interface HrCandidate { id: string; full_name: string; email: string; phone: string | null; current_location: string | null; resume_filename: string | null; resume_storage_path: string | null; }
+export interface HrCandidate { college?: string | null; domain?: string | null; id: string; full_name: string; email: string; phone: string | null; current_location: string | null; resume_filename: string | null; resume_storage_path: string | null; }
 export interface HrApplication { id: string; stage: string; status: string; submitted_at: string; cover_letter: string | null; candidate: HrCandidate | null; posting: (Pick<HrJobPosting, "id" | "title" | "slug"> & Partial<Pick<HrJobPosting, "department_id">>) | null; }
 export interface HrInterviewRound { id: string; application_id: string; title: string; interviewer_user_id: string; scheduled_for: string | null; meeting_notes: string | null; status: string; }
 export interface HrOffer { id: string; application_id: string; status: string; compensation: { annual_compensation?: number; currency?: string }; notes: string | null; sent_at: string | null; }
@@ -24,17 +25,26 @@ const POSTING_SELECT = "id,job_code,slug,title,summary,description,location,empl
 export async function fetchPublishedJobs(): Promise<HrJobPosting[]> { const { data, error } = await sb.from("hr_job_postings").select(POSTING_SELECT).eq("is_published", true).order("published_at", { ascending: false }); if (error) throw error; return (data ?? []) as HrJobPosting[]; }
 export async function fetchPublishedJobBySlug(slug: string): Promise<HrJobPosting | null> { const { data, error } = await sb.from("hr_job_postings").select(POSTING_SELECT).eq("slug", slug).eq("is_published", true).maybeSingle(); if (error) throw error; return (data ?? null) as HrJobPosting | null; }
 
+async function recruitmentRows(page: (start: number, end: number) => PromiseLike<{
+  data: { id: string }[] | null; count: number | null; error: unknown;
+}>) {
+  return readInventoryPages(async (start, end) => {
+    const result = await page(start, end);
+    if (result.error) throw result.error;
+    return result;
+  });
+}
+
 export async function fetchRecruitmentSnapshot(): Promise<{ requisitions: HrJobRequisition[]; postings: HrJobPosting[]; applications: HrApplication[]; interviews: HrInterviewRound[]; offers: HrOffer[]; employees: Array<{ id: string; user_id: string | null; display_name: string | null; official_email: string | null }> }> {
   const [reqs, posts, applications, interviews, offers, employees] = await Promise.all([
-    sb.from("hr_job_requisitions").select("id,created_by,hiring_manager_user_id,department_id,requisition_code,title,job_profile_id,employment_type,work_mode,location,headcount,status,target_start_date,created_at,department:departments(id,name,code),job_profile:hr_job_profiles(id,name)").order("created_at", { ascending: false }),
-    sb.from("hr_job_postings").select(POSTING_SELECT + ",requisition_id,department_id").order("created_at", { ascending: false }),
-    sb.from("hr_applications").select("id,stage,status,submitted_at,cover_letter,candidate:hr_candidates(id,full_name,email,phone,current_location,resume_filename,resume_storage_path),posting:hr_job_postings(id,title,slug,department_id)").order("submitted_at", { ascending: false }),
-    sb.from("hr_interview_rounds").select("id,application_id,title,interviewer_user_id,scheduled_for,meeting_notes,status").order("scheduled_for", { ascending: true }),
-    sb.from("hr_offers").select("id,application_id,status,compensation,notes,sent_at").order("created_at", { ascending: false }),
-    sb.from("employees").select("id,user_id,display_name,official_email").eq("employment_status", "ACTIVE").order("display_name"),
+    recruitmentRows((start, end) => sb.from("hr_job_requisitions").select("id,created_by,hiring_manager_user_id,department_id,requisition_code,title,job_profile_id,employment_type,work_mode,location,headcount,status,target_start_date,created_at,department:departments(id,name,code),job_profile:hr_job_profiles(id,name)", { count: "exact" }).order("created_at", { ascending: false }).order("id").range(start, end)),
+    recruitmentRows((start, end) => sb.from("hr_job_postings").select(POSTING_SELECT + ",requisition_id,department_id", { count: "exact" }).order("created_at", { ascending: false }).order("id").range(start, end)),
+    recruitmentRows((start, end) => sb.from("hr_applications").select("id,stage,status,submitted_at,cover_letter,candidate:hr_candidates(id,full_name,email,phone,current_location,resume_filename,resume_storage_path,college:confirmed_profile->>college,domain:confirmed_profile->>domain),posting:hr_job_postings(id,title,slug,department_id)", { count: "exact" }).order("submitted_at", { ascending: false }).order("id").range(start, end)),
+    recruitmentRows((start, end) => sb.from("hr_interview_rounds").select("id,application_id,title,interviewer_user_id,scheduled_for,meeting_notes,status", { count: "exact" }).order("scheduled_for", { ascending: true }).order("id").range(start, end)),
+    recruitmentRows((start, end) => sb.from("hr_offers").select("id,application_id,status,compensation,notes,sent_at", { count: "exact" }).order("created_at", { ascending: false }).order("id").range(start, end)),
+    recruitmentRows((start, end) => sb.from("employees").select("id,user_id,display_name,official_email", { count: "exact" }).eq("employment_status", "ACTIVE").order("display_name").order("id").range(start, end)),
   ]);
-  for (const result of [reqs, posts, applications, interviews, offers, employees]) if (result.error) throw result.error;
-  return { requisitions: (reqs.data ?? []) as HrJobRequisition[], postings: (posts.data ?? []) as HrJobPosting[], applications: (applications.data ?? []) as HrApplication[], interviews: (interviews.data ?? []) as HrInterviewRound[], offers: (offers.data ?? []) as HrOffer[], employees: (employees.data ?? []) as Array<{ id: string; user_id: string | null; display_name: string | null; official_email: string | null }> };
+  return { requisitions: reqs as HrJobRequisition[], postings: posts as HrJobPosting[], applications: applications as HrApplication[], interviews: interviews as HrInterviewRound[], offers: offers as HrOffer[], employees: employees as Array<{ id: string; user_id: string | null; display_name: string | null; official_email: string | null }> };
 }
 
 export async function fetchJobProfiles(): Promise<HrJobProfile[]> { const { data, error } = await sb.from("hr_job_profiles").select("id,name,designation,department_id,summary,is_active,department:departments(id,name,code)").eq("is_active", true).order("name"); if (error) throw error; return (data ?? []) as HrJobProfile[]; }
