@@ -484,11 +484,11 @@ it("reopens the saved enquiry once and flags audit and readback issues instead o
   expect(createEnquiry).toHaveBeenCalledTimes(1);
 });
 
-it("saves wizard selections into the demo overview only and clears them on logout", async () => {
+it("carries Sales demo selections through customer linking and proposal review without changing the enquiry", async () => {
   const auth = await import("@/lib/demo-auth");
   const { fetchSalesOverview } = await import("@/lib/sales");
   const { SalesEnquiryWithSettings } = await import("./SalesEnquiryWithSettings");
-  const demo = auth.setStoredTestSession(auth.DEPARTMENT_TEST_ACCOUNTS[0]);
+  const demo = auth.loginAsTestAccount(auth.DEPARTMENT_TEST_ACCOUNTS.find(account => account.id === "sales")!);
   const onSaved = vi.fn();
   try {
     render(<QueryClientProvider client={new QueryClient()}>
@@ -532,13 +532,43 @@ it("saves wizard selections into the demo overview only and clears them on logou
     expect(screen.getByText("Confirm prototype schedule")).toBeTruthy();
     expect(screen.getByText("2027-01-15").getAttribute("datetime")).toBe("2027-01-15");
     expect(screen.getByRole("cell", { name: "24 V" })).toBeTruthy();
+    cleanup();
+    const start = vi.fn();
+    render(<EnquiryDetail enquiry={linked!} customers={[customer]} onStartProposal={start} onOpenChange={vi.fn()} />);
+    fireEvent.click(screen.getByText("Start proposed project"));
+    expect(start).toHaveBeenCalledWith(linked);
+    cleanup();
+
+    const close = vi.fn();
+    render(<QueryClientProvider client={new QueryClient()}>
+      <OpportunityDialog actor={demo.user.id} open onOpenChange={close}
+        sourceEnquiry={start.mock.calls[0][0]} enquiries={[linked!]} customers={[customer]} contacts={[]} />
+    </QueryClientProvider>);
+    const value = screen.getByLabelText("Value for INT-0047") as HTMLTextAreaElement;
+    expect(value.value).toBe("24 V");
+    fireEvent.change(value, { target: { value: "12 V" } });
+    fireEvent.change(screen.getByPlaceholderText("Possible / proposed project name"), { target: { value: "Demo controller" } });
+    fireEvent.submit(screen.getByText("Save proposed project").closest("form")!);
+    await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+    const overview = await fetchSalesOverview();
+    const proposal = overview.opportunities.find(o => o.enquiry_id === id);
+    expect(proposal?.name).toBe("Demo controller");
+    expect(overview.enquiries.find(e => e.id === id)?.requirement_summary).toEqual(saved?.requirement_summary);
+    expect(createOpportunity).not.toHaveBeenCalled();
+    expect(saveSpecification).not.toHaveBeenCalled();
+    cleanup();
+    const { DemoProposalDetail } = await import("./DemoProposalDetail");
+    render(<DemoProposalDetail actor={demo.user.id} id={proposal!.id} onClose={vi.fn()} />);
+    expect(screen.getByRole("cell", { name: "12 V" })).toBeTruthy();
+    expect(screen.queryByRole("cell", { name: "24 V" })).toBeNull();
     auth.clearStoredTestSession();
     auth.setStoredTestSession(demo.account);
+    expect((await fetchSalesOverview()).opportunities.some(o => o.id === proposal!.id)).toBe(false);
     expect((await fetchSalesOverview()).enquiries.some(row => row.id === id)).toBe(false);
   } finally {
     auth.clearStoredTestSession();
   }
-});
+}, 20000);
 
 it("keeps linked proposal answers in the demo session without calling live creation handlers", async () => {
   const auth = await import("@/lib/demo-auth");
