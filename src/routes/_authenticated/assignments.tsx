@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useAuth } from "@/hooks/useAuth";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -18,12 +19,16 @@ export const Route = createFileRoute("/_authenticated/assignments")({
 
 function AssignmentsPage() {
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const [lotId, setLotId] = useState("");
+  const [posting, setPosting] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
   const [returning, setReturning] = useState<any | null>(null);
   const [retQty, setRetQty] = useState(0);
   const [returnRequestKey, setReturnRequestKey] = useState("");
 
   const { data: rows = [], isLoading } = useQuery({
-    queryKey: ["assignments_all"],
+    queryKey: ["assignments_all", user?.id],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("assignments")
@@ -33,6 +38,22 @@ function AssignmentsPage() {
       return data as any[];
     },
   });
+
+  const options = useQuery({
+    queryKey: ["return_lots", user?.id, returning?.id],
+    enabled: !!returning && !!user,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).rpc("material_return_options", { _assignment_id: returning.id });
+      if (error?.code === "PGRST202") return []; // Existing installations use the original RPC.
+      if (error || !Array.isArray(data)) throw new Error("Lot lookup failed");
+      return data as { id: string; label: string | null; outstanding: number }[];
+    },
+  });
+  const lots = options.data ?? [];
+  const selected = lots.find(lot => lot.id === lotId);
+  const partial = returning && retQty < returning.quantity - returning.quantity_returned;
+  const chooseLot = partial && lots.length > 1;
 
   async function returnRow(row: any, qty: number, requestKey: `${string}-${string}-${string}-${string}-${string}` = crypto.randomUUID()) {
     const { error } = await (supabase as any).rpc("post_material_return", {
@@ -45,18 +66,37 @@ function AssignmentsPage() {
 
   function refreshLists() {
     qc.invalidateQueries({ queryKey: ["assignments_all"] });
-    qc.invalidateQueries({ queryKey: ["components"] });
+    for (const key of ["components", "return_lots", "inventory_lots", "inventory_lots_summary", "assign_held_lots", "assignable_parts"])
+      void qc.invalidateQueries({ queryKey: [key] });
   }
 
   async function handleReturn() {
-    if (!returning) return;
+    if (!returning || posting || !navigator.onLine) return toast.error("Connect before returning stock.");
     const remaining = returning.quantity - returning.quantity_returned;
-    if (retQty <= 0 || retQty > remaining) return toast.error(`Return 1–${remaining}`);
-    await returnRow(returning, retQty, (returnRequestKey || crypto.randomUUID()) as `${string}-${string}-${string}-${string}-${string}`);
-    toast.success(`Returned ${retQty} pcs`);
-    setReturning(null);
-    setReturnRequestKey("");
-    refreshLists();
+    if (!Number.isSafeInteger(retQty) || retQty <= 0 || retQty > remaining) return toast.error("Check the return quantity.");
+    if (chooseLot && (!selected || retQty > selected.outstanding)) return toast.error("Return one lot at a time within its outstanding balance.");
+    setPosting(true);
+    try {
+      const { data, error } = await (supabase as any).rpc(chooseLot ? "post_selected_lot_return" : "post_material_return", {
+        _assignment_id: returning.id, _quantity: retQty, _idempotency_key: returnRequestKey,
+        ...(chooseLot ? { _lot_id: lotId } : {}),
+      });
+      if (error || !data?.return_number) {
+        if (["P0001", "22023", "42501"].includes(error?.code)) {
+          toast.error(error.message);
+          void options.refetch();
+          return;
+        }
+        throw new Error();
+      }
+      toast.success(data.return_number + " · Returned " + retQty + " pcs");
+      setReturning(null);
+      refreshLists();
+    } catch {
+      setUncertain(true);
+      toast.error("Return unconfirmed. Check the register before submitting another return.");
+      refreshLists();
+    } finally { setPosting(false); }
   }
 
   async function handleReturnBundle(bundle: any[]) {
@@ -108,7 +148,7 @@ function AssignmentsPage() {
                   <Button size="sm" variant="outline" onClick={() => handleReturnBundle(b.rows)}>Return all</Button>
                 )}
               </div>
-              <AssignTable rows={b.rows} isLoading={false} onReturn={(r) => { setReturning(r); setRetQty(r.quantity - r.quantity_returned); setReturnRequestKey(crypto.randomUUID()); }} />
+              <AssignTable rows={b.rows} isLoading={false} onReturn={(r) => { setLotId(''); setUncertain(false); setReturning(r); setRetQty(r.quantity - r.quantity_returned); setReturnRequestKey(crypto.randomUUID()); }} />
             </Card>
           );
         })}
@@ -119,7 +159,7 @@ function AssignmentsPage() {
         <AssignTable rows={closed} isLoading={isLoading} />
       </Card>
 
-      <Dialog open={!!returning} onOpenChange={(o) => !o && setReturning(null)}>
+      <Dialog open={!!returning} onOpenChange={(o) => !posting && !o && setReturning(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Return parts</DialogTitle>
@@ -131,12 +171,20 @@ function AssignmentsPage() {
                 <strong>{returning.assignee?.name}</strong>.<br />
                 Outstanding: {returning.quantity - returning.quantity_returned} of {returning.quantity}
               </p>
-              <Input type="number" min={1} max={returning.quantity - returning.quantity_returned} value={retQty} onChange={(e) => setRetQty(Number(e.target.value))} />
+              <Input aria-label="Return quantity" disabled={posting || uncertain} type="number" min={1} max={returning.quantity - returning.quantity_returned} value={retQty} onChange={(e) => setRetQty(Number(e.target.value))} />
             </div>
           )}
+          {options.isError && <p role="alert">Unable to verify lots. <button onClick={() => void options.refetch()}>Retry</button></p>}
+          {chooseLot && <label className="grid gap-2 text-sm">Returned lot · one per partial return
+            <select value={lotId} disabled={posting || uncertain} className="rounded border bg-background p-2" onChange={event => setLotId(event.target.value)}>
+              <option value="">Select actual lot</option>
+              {lots.map(lot => <option key={lot.id} value={lot.id}>{lot.label || "Lot"} · {lot.id} · {lot.outstanding} outstanding</option>)}
+            </select>
+          </label>}
+          {uncertain && <p role="alert">Unconfirmed request {returnRequestKey}. Reconcile in the register before starting another return.</p>}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setReturning(null)}>Cancel</Button>
-            <Button onClick={handleReturn}>Confirm return</Button>
+            <Button variant="outline" disabled={posting} onClick={() => setReturning(null)}>Cancel</Button>
+            <Button disabled={posting || uncertain || !options.isSuccess || options.isFetching || (chooseLot && !selected)} onClick={handleReturn}>Confirm return</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

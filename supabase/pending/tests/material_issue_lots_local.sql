@@ -17,13 +17,13 @@ create table material_issues(id uuid default gen_random_uuid(),issue_number text
 create table assignments(id uuid primary key default gen_random_uuid(),component_id uuid,location_id uuid,quantity int,quantity_returned int,assignee_id uuid,assigned_by uuid,batch_id uuid,project_id uuid,project_name text,notes text,status text,returned_at timestamp);
 create table material_returns(id uuid default gen_random_uuid(),return_number text, request_key uuid, assignment_id uuid, quantity int, returned_by uuid);
 create table stock_history(component_id uuid,location_id uuid,delta int,action text,note text,user_id uuid);
-create table inventory_lots(id uuid primary key default gen_random_uuid(),component_id uuid,location_id uuid,quantity_available int,quantity_received int,quality_status text,expiry_date date,created_at timestamp default now());
+create table inventory_lots(lot_number text,id uuid primary key default gen_random_uuid(),component_id uuid,location_id uuid,quantity_available int,quantity_received int,quality_status text,expiry_date date,created_at timestamp default now());
 \ir ../../migrations/20260927152353_117edd51-dd13-4550-be4c-bdcb18a7d4e0.sql
 \ir ../material_issue_lots.sql
 do $$
 declare
   c uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); k uuid:=gen_random_uuid();
-  a uuid; receipt jsonb; items jsonb; rejected boolean:=false;
+  chosen uuid; a uuid; receipt jsonb; items jsonb; rejected boolean:=false;
 begin
   insert into rd_members values(auth.uid(),'Demo',true);
   insert into locations values(b,c,30);
@@ -52,7 +52,16 @@ begin
     rejected:=true;
   end;
   assert rejected and (select quantity from locations)=26;
-  perform post_material_return(a,4,k);
+  assert jsonb_array_length(material_return_options(a))=2;
+  select id into strict chosen from inventory_lots where expiry_date=current_date+1;
+  receipt:=post_selected_lot_return(a,1,k,chosen);
+  assert receipt=post_selected_lot_return(a,1,k,chosen);
+  assert (select credited from material_issue_lots where lot_id=chosen)=1;
+  begin
+    perform post_selected_lot_return(a,1,k,gen_random_uuid());
+    raise exception 'Unexpected replay';
+  exception when raise_exception then if sqlerrm <> 'Return request changed' then raise; end if; end;
+  perform post_material_return(a,3,gen_random_uuid());
   items:=jsonb_set(items,'{0,quantity}','2');
   perform post_material_issue(auth.uid(),null,null,null,items,gen_random_uuid());
   select id into strict a from assignments where quantity=2;
