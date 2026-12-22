@@ -252,11 +252,15 @@ export const submitInterviewFeedback = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data) => feedbackSchema.parse(data))
   .handler(async ({ data, context }) => {
+    if (data.rating == null && !data.recommendation && !data.strengths?.trim() && !data.concerns?.trim())
+      throw new Error("Enter a rating, recommendation or written feedback.");
     const sb = context.supabase as any;
-    const { data: round, error: roundError } = await sb.from("hr_interview_rounds").select("id,interviewer_user_id").eq("id", data.roundId).maybeSingle();
+    const { data: round, error: roundError } = await sb.from("hr_interview_rounds").select("id,interviewer_user_id,status").eq("id", data.roundId).maybeSingle();
     if (roundError || !round) throw new Error("Interview round not found.");
     const { data: recruitmentManager } = await sb.rpc("can_manage_recruitment", { _uid: context.userId });
     if (!recruitmentManager && round.interviewer_user_id !== context.userId) throw new Error("You can only submit feedback for your own interview.");
+    if (["cancelled", "canceled"].includes(round.status.toLowerCase()))
+      throw new Error("This interview was cancelled. Refresh the candidate journey.");
     const { data: feedback, error } = await sb.from("hr_interview_feedback").upsert({
       round_id: data.roundId,
       interviewer_user_id: context.userId,
@@ -267,9 +271,28 @@ export const submitInterviewFeedback = createServerFn({ method: "POST" })
       submitted_at: new Date().toISOString(),
     }, { onConflict: "round_id,interviewer_user_id" }).select("id").single();
     if (error || !feedback) throw new Error(error?.message ?? "Could not save interview feedback.");
-    await sb.from("hr_interview_rounds").update({ status: "completed" }).eq("id", data.roundId);
-    await logActivity(sb, context.userId, "interview_feedback", feedback.id, "submitted", "Submitted interview feedback");
-    return { id: feedback.id };
+    // The feedback has committed. Report each subsequent outcome without repeating the write.
+    let completed = round.status === "completed";
+    if (!completed) {
+      try {
+        const result = await sb.from("hr_interview_rounds").update({ status: "completed" })
+          .eq("id", data.roundId).eq("status", round.status)
+          .eq("interviewer_user_id", round.interviewer_user_id)
+          .select("id,status").maybeSingle();
+        completed = !result.error && result.data?.id === data.roundId && result.data?.status === "completed";
+      } catch {
+        completed = false;
+      }
+    }
+    let auditConfirmed = false;
+    try {
+      await logActivity(sb, context.userId, "interview_feedback", feedback.id, "submitted",
+        "Submitted interview feedback", { round_id: data.roundId, completion_confirmed: completed });
+      auditConfirmed = true;
+    } catch {
+      // The caller must reconcile missing audit evidence separately.
+    }
+    return { id: feedback.id, completed, auditConfirmed };
   });
 
 export const saveOffer = createServerFn({ method: "POST" })
