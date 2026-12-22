@@ -1,4 +1,4 @@
-import { lotStockBucket } from "@/lib/inventory";
+import { loadLotTotals, matchesLotFilter, type LotTotals } from "@/lib/inventory-lot-totals";
 import { useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search, Package, Repeat2, AlertTriangle, XCircle, CheckCircle2, ArrowUpDown, Box, Factory, FolderTree, MapPin, FolderKanban, Activity, X, Layers, Cpu, ShieldCheck } from "lucide-react";
@@ -117,22 +117,14 @@ export function InventoryView({ categorySlug, title, subtitle }: Props) {
     queryFn: fetchAllSubstituteMap,
   });
 
-  const { data: lotStockMap = new Map<string, { released: number; held: number; rejected: number }>() } = useQuery({
+  const lotQuery = useQuery({
     queryKey: ["inventory_lots_summary"],
-    queryFn: async () => {
-      const { data, error } = await (supabase as any).from("inventory_lots").select("component_id, quality_status, quantity_available");
-      if (error) return new Map();
-      const map = new Map<string, { released: number; held: number; rejected: number }>();
-      for (const item of (data ?? [])) {
-        if (!item.component_id) continue;
-        const curr = map.get(item.component_id) ?? { released: 0, held: 0, rejected: 0 };
-        const qty = Number(item.quantity_available ?? 0);
-        curr[lotStockBucket(item.quality_status)] += qty;
-        map.set(item.component_id, curr);
-      }
-      return map;
-    },
+    queryFn: () => loadLotTotals((from, to) => (supabase as any)
+      .from("inventory_lots")
+      .select("id,component_id,quality_status,quantity_available", { count: "exact" })
+      .order("id").range(from, to)),
   });
+  const lotStockMap = lotQuery.isSuccess ? lotQuery.data : new Map<string, LotTotals>();
 
   const categoryGroups = useMemo(() => {
     const parents = allCategories.filter((c) => !c.parent_id);
@@ -190,16 +182,7 @@ export function InventoryView({ categorySlug, title, subtitle }: Props) {
           if (disciplineFilter === "production_tools" && !tags.includes("Production")) return false;
         }
 
-        // Stock Release State filter
-        if (stockReleaseFilter !== "all") {
-          const lotInfo = lotStockMap.get(r.id);
-          const held = lotInfo?.held ?? 0;
-          const rejected = lotInfo?.rejected ?? 0;
-          const released = lotInfo?.released ?? (held === 0 ? r.total_quantity : Math.max(0, r.total_quantity - held));
-          if (stockReleaseFilter === "released_only" && released <= 0) return false;
-          if (stockReleaseFilter === "quality_hold" && held <= 0) return false;
-          if (stockReleaseFilter === "quarantined" && rejected <= 0) return false;
-        }
+        if (!matchesLotFilter(stockReleaseFilter, lotStockMap.get(r.id))) return false;
 
         const status = stockStatus(r.total_quantity, r.low_stock_threshold);
         if (statusFilter === "needs_review") {
@@ -321,6 +304,11 @@ export function InventoryView({ categorySlug, title, subtitle }: Props) {
           <StatCard icon={XCircle} label="Out of stock" value={stats.out} tone="destructive" />
         </div>
 
+        {lotQuery.isError && <div role="alert" className="text-sm text-destructive">
+          QC lot data unavailable. Physical counts do not confirm release.{" "}
+          <button className="underline" type="button" onClick={() => void lotQuery.refetch()}>Retry QC</button>
+        </div>}
+        {lotQuery.isPending && <p role="status">Checking lot release status…</p>}
         <Card className="p-3">
           <div className="flex flex-col gap-2 md:flex-row md:items-center min-w-0">
             <div className="relative w-full md:flex-1 md:min-w-[180px]">
@@ -506,6 +494,11 @@ export function InventoryView({ categorySlug, title, subtitle }: Props) {
                     <TableCell>{r.package_case ?? "—"}</TableCell>
                     <TableCell className="text-right">
                       <div className="font-semibold">{r.total_quantity}</div>
+                      {lotQuery.isSuccess && <div className="text-xs text-muted-foreground">
+                        {lotStockMap.has(r.id)
+                          ? lotStockMap.get(r.id)!.released + " released · " + lotStockMap.get(r.id)!.rejected + " rejected/quarantined"
+                          : "No lot evidence"}
+                      </div>}
                       {lotStockMap.get(r.id)?.held ? (
                         <div className="text-[10px] text-amber-600 dark:text-amber-400 font-medium whitespace-nowrap">
                           ({lotStockMap.get(r.id)!.held} on QC hold)
