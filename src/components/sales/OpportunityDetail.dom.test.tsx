@@ -328,7 +328,7 @@ it("loads submitted rows for the displayed customer and exact requirement revisi
     select: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
     maybeSingle: vi.fn().mockResolvedValue({
-      data: { requirement_data: { guidedParameters: [{ id: "INT-0012", value: "Submitted region", question: "Original market?", unit: "Region" }] } },
+      data: { requirement_data: { description: "Prototype request", guidedParameters: [{ id: "INT-0012", value: "Submitted region", question: "Original market?", unit: "Region" }] } },
       error: null,
     }),
   };
@@ -349,8 +349,67 @@ it("loads submitted rows for the displayed customer and exact requirement revisi
     details.open = true;
     fireEvent(details, new Event("toggle"));
     expect(await screen.findByText("Submitted region")).toBeTruthy();
+    expect(screen.getByText("Prototype request")).toBeTruthy();
     expect(screen.getByText("Original market?")).toBeTruthy();
     expect(screen.getByText("Unit · Region")).toBeTruthy();
+    expect(from).toHaveBeenCalledWith("customer_requirement_revisions");
+    expect(query.eq).toHaveBeenCalledWith("requirement_id", "requirement-1");
+    expect(query.eq).toHaveBeenCalledWith("revision_number", 3);
+  } finally {
+    from.mockReset();
+  }
+});
+
+it.each([
+  { label: "missing revision", data: null },
+  { label: "different customer", data: { requirement_data: { summary: "Wrong customer", source: {
+    opportunity_id: opportunity.id, customer_id: "different", master_specification_version_id: "v1",
+    master_specification_version_number: 1,
+  } } } },
+  { label: "empty payload", data: { requirement_data: {} } },
+  { label: "invalid value", data: { requirement_data: { guidedParameters: [{ id: "INT-0012", value: "" }] } } },
+  { label: "duplicate IDs", data: { requirement_data: { guidedParameters: [
+    { id: "INT-0012", value: "First" }, { id: "INT-0012", value: "Second" },
+  ] } } },
+])("reports $label and retries the original customer revision", async ({ data }) => {
+  const user = userEvent.setup();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const selected = { id: "requirement-1", requirement_number: "REQ-1", opportunity_id: opportunity.id,
+    customer_id: "customer-id", title: "Client tracker", status: "submitted", current_revision: 3,
+    customer_reference: null, updated_at: "2026-12-20T00:00:00Z" };
+  const query = {
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn().mockResolvedValueOnce({ data, error: null })
+      .mockResolvedValueOnce({ data: { requirement_data: { ...(data === null ? { summary: "Sales review notes", source: {
+        opportunity_id: opportunity.id, customer_id: "customer-id", master_specification_version_id: "v1",
+        master_specification_version_number: 1,
+      } } : { description: "Handwritten client notes" }) } }, error: null }),
+  };
+  from.mockReturnValue(query);
+  try {
+    render(
+      <QueryClientProvider client={client}>
+        <OpportunityDetail actorId="sales-user" opportunity={opportunity} specification={null}
+          requirements={[selected, { ...selected, id: "other-requirement", customer_id: "other", title: "Another customer" }]}
+          reviews={[]} departments={[]} employees={[]}
+          feasibilityProvenance={{ available: false, error: null }}
+          onViewSpecification={() => undefined} onOpenChange={() => undefined} />
+      </QueryClientProvider>,
+    );
+    await user.click(screen.getByRole("tab", { name: "Customer inputs" }));
+    expect(screen.queryByText(/Another customer/)).toBeNull();
+    const details = screen.getByText(/REQ-1 · Client tracker · Rev 3/).closest("details")!;
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    const empty = "No guided parameters are available for this revision.";
+    expect(await screen.findByText(/Submitted parameters could not be loaded/)).toBeTruthy();
+    expect(screen.queryByText(empty)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText(data === null ? "Sales review notes" : "Handwritten client notes")).toBeTruthy();
+    if (data === null) expect(screen.getByText(/Sales handoff · Master Specification rev 1/)).toBeTruthy();
+    expect(screen.getByText(empty)).toBeTruthy();
+    expect(query.maybeSingle).toHaveBeenCalledTimes(2);
     expect(from).toHaveBeenCalledWith("customer_requirement_revisions");
     expect(query.eq).toHaveBeenCalledWith("requirement_id", "requirement-1");
     expect(query.eq).toHaveBeenCalledWith("revision_number", 3);

@@ -933,7 +933,7 @@ function SubmittedRequirementRows({ actorId, requirement }: {
 }) {
   const [open, setOpen] = useState(false);
   const revision = useQuery({
-    queryKey: ["sales-client-requirement-rows", actorId, requirement.id, requirement.current_revision],
+    queryKey: ["sales-client-requirement-rows", actorId, requirement.customer_id, requirement.opportunity_id, requirement.id, requirement.current_revision],
     enabled: open,
     queryFn: async () => {
       const { data, error } = await supabase.from("customer_requirement_revisions")
@@ -941,9 +941,30 @@ function SubmittedRequirementRows({ actorId, requirement }: {
         .eq("revision_number", requirement.current_revision).maybeSingle();
       if (error) throw error;
       const payload = data?.requirement_data;
-      if (!payload || typeof payload !== "object" || Array.isArray(payload)) return [];
-      const parsed = masterSpecificationDraftSchema.shape.guidedParameters.safeParse(payload.guidedParameters);
-      return parsed.success ? parsed.data ?? [] : [];
+      if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+        throw new Error("Submitted revision unavailable");
+      }
+      const source = payload.source;
+      let masterRevision: number | undefined;
+      if (source !== undefined) {
+        if (!source || typeof source !== "object" || Array.isArray(source) ||
+            source.opportunity_id !== requirement.opportunity_id || source.customer_id !== requirement.customer_id ||
+            typeof source.master_specification_version_id !== "string" || !source.master_specification_version_id ||
+            typeof source.master_specification_version_number !== "number" ||
+            !Number.isSafeInteger(source.master_specification_version_number) || source.master_specification_version_number < 1) {
+          throw new Error("Sales handoff source mismatch");
+        }
+        masterRevision = source.master_specification_version_number;
+      }
+      const description = masterRevision ? payload.summary ?? undefined : payload.description;
+      if (description !== undefined && typeof description !== "string") {
+        throw new Error("Invalid submitted description");
+      }
+      const rows = masterSpecificationDraftSchema.shape.guidedParameters.parse(payload.guidedParameters) ?? [];
+      if (new Set(rows.map(row => row.id)).size !== rows.length || (!masterRevision && !description?.trim() && !rows.length)) {
+        throw new Error("Submitted revision incomplete");
+      }
+      return { description, rows, masterRevision };
     },
   });
   return (
@@ -957,9 +978,18 @@ function SubmittedRequirementRows({ actorId, requirement }: {
           <Button variant="link" onClick={() => void revision.refetch()}>Retry</Button>
         </p>
       )}
-      {revision.isSuccess && (revision.data.length > 0 ? (
+      {open && revision.isSuccess && revision.data.masterRevision && (
+        <p className="mt-3 text-sm font-medium">Sales handoff · Master Specification rev {revision.data.masterRevision}</p>
+      )}
+      {open && revision.isSuccess && revision.data.description && (
+        <div className="mt-3 text-sm">
+          <p className="font-medium">{revision.data.masterRevision ? "Sales summary" : "Customer description"}</p>
+          <p className="whitespace-pre-wrap break-words">{revision.data.description}</p>
+        </div>
+      )}
+      {open && revision.isSuccess && (revision.data.rows.length > 0 ? (
         <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-          {revision.data.map((row, index) => (
+          {revision.data.rows.map((row, index) => (
             <div key={row.id + "-" + index} className="contents">
               <dt className="font-medium"><RevisionParameterLabel row={row} /></dt>
               <dd className="whitespace-pre-wrap break-words">{row.value}</dd>
