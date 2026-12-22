@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fetchSalesOverview } from "./sales";
 
+const legacy = vi.hoisted(() => ({ current: false }));
 const demo = vi.hoisted(() => vi.fn<() => false | { user: { id: string } }>(() => false));
 vi.mock("./demo-auth", () => ({ getStoredTestSession: demo }));
 
@@ -11,9 +12,9 @@ vi.mock("@/integrations/supabase/client", () => ({
     from(table: string) {
       if (demo()) throw new Error("Demo requested a live register");
       const orders: string[] = [];
-      let exact = false;
+      let exact = false, pins = false;
       return {
-        select(_fields: string, options?: { count: string }) { exact = options?.count === "exact"; return this; },
+        select(_fields: string, options?: { count: string }) { pins = _fields.includes("source_revision_id"); exact = options?.count === "exact"; return this; },
         order(key: string) { orders.push(key); return this; },
         eq() { return this; }, neq() { return this; }, is() { return this; },
         not() { return this; }, limit() { return this; },
@@ -21,11 +22,12 @@ vi.mock("@/integrations/supabase/client", () => ({
         async range(start: number) {
           expect(exact).toBe(true);
           expect(orders.at(-1)).toBe("id");
+          if (pins && legacy.current) return { error: { code: "42703", message: "source_revision_id missing" } };
           if (failReview.current && start && table === "requirement_feasibility_reviews") {
             return { data: null, count: null, error: "review page unavailable" };
           }
           return { data: [{
-            id: table + start, requirement_id: "customer_requirements" + start,
+            ...(pins ? { source_revision_id: "rev", source_revision_number: 2 } : {}), id: table + start, requirement_id: "customer_requirements" + start,
             opportunity_id: "sales_opportunities" + start, baseline_id: "requirement_baselines" + start,
             department_id: "mechanical", status: "pending",
           }], count: 2, error: null };
@@ -67,6 +69,18 @@ describe("Sales overview linked records", () => {
     }
   });
 
+  it("keeps revision hints separate from approval evidence and supports legacy schemas", async () => {
+    const sales = await fetchSalesOverview();
+    const id = "requirement_feasibility_reviews1";
+    expect(sales.enquiryReviews?.find(r => r.id === id)?.source_revision_number).toBe(2);
+    expect(sales.feasibilityReviews.find(r => r.id === id)?.source_revision_number).toBeNull();
+    legacy.current = true;
+    try {
+      const older = await fetchSalesOverview();
+      expect(older.enquiryReviews?.find(r => r.id === id)).toMatchObject({ id });
+      expect(older.enquiryReviews?.find(r => r.id === id)?.source_revision_id).toBeNull();
+    } finally { legacy.current = false; }
+  });
   it("does not present a missing review page as unassigned work", async () => {
     failReview.current = true;
     try {

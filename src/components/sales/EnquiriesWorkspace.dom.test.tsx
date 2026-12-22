@@ -49,3 +49,44 @@ it("shows a compact status table and opens the exact row analysis or handover", 
   await user.type(screen.getByRole("textbox", { name: "Search sales pipeline" }), "unmatched");
   expect(screen.getByText(/No authorised enquiries/)).toBeTruthy();
 });
+
+it.each([
+  [null, "feasible", "Verify review revisions", "1 revision unverified"],
+  [1, "not_feasible", "Check current revision routing", "1 other revision"],
+  [2, "not_feasible", "Review negative verdict", "0 pending · 1 completed"],
+  [2, "feasible_with_conditions", "Check condition resolution", "0 pending · 1 completed"],
+  [2, "pending", "Await assigned review", "1 pending · 0 completed"],
+] as const)(
+  "reports revision %s verdict %s without treating historical reviews as current",
+  (revision, status, action, counts) => {
+    render(
+      <EnquiriesWorkspace
+        enquiries={[]}
+        opportunities={[opportunity]}
+        requirements={[
+          {
+            id: "req",
+            opportunity_id: "opp",
+            current_revision: 2,
+          } as import("@/lib/sales").CustomerRequirement,
+        ]}
+        reviews={[
+          {
+            requirement_id: "req",
+            department_id: "hardware",
+            status,
+            source_revision_number: revision,
+            source_revision_id: revision ? String(revision) : null,
+          } as import("@/lib/sales").FeasibilityReview,
+        ]}
+        onNew={vi.fn()}
+        onOpenEnquiry={vi.fn()}
+        onOpenOpportunity={vi.fn()}
+        onOpenAnalysis={vi.fn()}
+        onShareOpportunity={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(action)).toBeTruthy();
+    expect(screen.getByText(counts)).toBeTruthy();
+  },
+);

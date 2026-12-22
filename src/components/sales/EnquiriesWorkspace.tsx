@@ -64,22 +64,44 @@ function feasibilitySummary(
   requirements: CustomerRequirement[],
   reviews: FeasibilityReview[],
 ): FeasibilitySummary {
-  const linkedRequirementIds = requirements
-    .filter((requirement) => requirement.opportunity_id === opportunityId)
-    .map((requirement) => requirement.id);
-  const linkedReviews = reviews.filter((review) =>
-    linkedRequirementIds.includes(review.requirement_id),
+  const revisions = new Map(
+    requirements
+      .filter((row) => row.opportunity_id === opportunityId)
+      .map((row) => [row.id, row.current_revision] as const),
   );
+  const linkedReviews = reviews.filter((review) => revisions.has(review.requirement_id));
   if (!linkedReviews.length)
     return {
       label: "Not sent for feasibility",
       counts: "No assigned team",
       nextAction: "Review routing is unavailable",
     };
-  const completed = linkedReviews.filter((review) =>
-    completedReviewStatuses.has(review.status),
+  const current = linkedReviews.filter(
+    (review) =>
+      review.source_revision_id &&
+      review.source_revision_number != null &&
+      review.source_revision_number === revisions.get(review.requirement_id),
+  );
+  const unverified = linkedReviews.filter(
+    (review) => !review.source_revision_id || review.source_revision_number == null,
   ).length;
-  const pending = linkedReviews.length - completed;
+  const historical = linkedReviews.length - current.length - unverified;
+  const completed = current.filter((review) => completedReviewStatuses.has(review.status)).length;
+  const pending = current.length - completed;
+  const counts = [
+    current.length && `${pending} pending · ${completed} completed`,
+    historical && `${historical} other revision`,
+    unverified && `${unverified} revision unverified`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  let nextAction = pending ? "Await assigned review" : "Review recorded";
+  if ([...revisions.keys()].some((id) => !current.some((row) => row.requirement_id === id)))
+    nextAction = "Check current revision routing";
+  if (unverified) nextAction = "Verify review revisions";
+  if (current.some((row) => row.status === "feasible_with_conditions"))
+    nextAction = "Check condition resolution";
+  if (current.some((row) => row.status === "not_feasible")) nextAction = "Review negative verdict";
   const departments = new Set(
     linkedReviews
       .map((review) => review.department_id)
@@ -87,8 +109,8 @@ function feasibilitySummary(
   ).size;
   return {
     label: `${departments} assigned ${departments === 1 ? "department" : "departments"}`,
-    counts: `${pending} pending · ${completed} completed`,
-    nextAction: pending ? "Await assigned review" : "Review recorded",
+    counts,
+    nextAction,
   };
 }
 

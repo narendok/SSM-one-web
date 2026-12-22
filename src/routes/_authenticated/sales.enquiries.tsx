@@ -58,7 +58,7 @@ function EnquiriesPage() {
         enquiries={sales.data?.enquiries ?? []}
         opportunities={sales.data?.opportunities ?? []}
         requirements={sales.data?.requirements ?? []}
-        reviews={sales.data?.feasibilityReviews ?? []}
+        reviews={sales.data?.enquiryReviews ?? sales.data?.feasibilityReviews ?? []}
         onNew={() => setNewEnquiryOpen(true)}
         onNewProposal={() => { setProposalSource(null); setNewProposalOpen(true); }}
         onOpenEnquiry={(item) => setSelectedEnquiryId(item.id)}

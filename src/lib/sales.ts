@@ -61,7 +61,24 @@ function fetchOpportunities() {
   );
 }
 
-export async function fetchSalesOverview(): Promise<{ customers: SalesCustomer[]; contacts: SalesContact[]; enquiries: SalesEnquiry[]; opportunities: SalesOpportunity[]; clientProjects: Project[] | null; masterSpecifications: MasterSpecificationSummary[]; requirements: CustomerRequirement[]; feasibilityReviews: FeasibilityReview[]; feasibilityProvenance: FeasibilityProvenanceState; commercialRecords: CommercialRecord[]; baselines: RequirementBaseline[]; portalAccess: PortalAccess[]; handovers: SalesHandover[]; departments: Array<{ id: string; name: string; code: string | null }>; employees: Array<{ user_id: string; display_name: string | null; official_email: string | null }>; supportTickets: CustomerSupportTicket[] | null }> {
+async function fetchReviewRegister() {
+  const fields = "id,requirement_id,department_id,reviewer_user_id,status,findings,assumptions,risks,reviewed_at,created_at,requirement:customer_requirements(id,requirement_number,title,current_revision),department:departments(id,name,code)";
+  let legacy = false;
+  return readSalesRegister<FeasibilityReview>(async (start, end) => {
+    const page = (columns: string) => sb.from("requirement_feasibility_reviews")
+      .select(columns, { count: "exact" }).order("created_at", { ascending: false })
+      .order("id").range(start, end);
+    if (legacy) return page(fields);
+    const result = await page(fields + ",source_revision_id,source_revision_number");
+    if (start === 0 && ["42703", "PGRST204"].includes(result.error?.code) &&
+        /source_revision_(id|number)/.test(result.error.message)) {
+      legacy = true;
+      return page(fields);
+    }
+    return result;
+  });
+}
+export async function fetchSalesOverview(): Promise<{ customers: SalesCustomer[]; contacts: SalesContact[]; enquiries: SalesEnquiry[]; opportunities: SalesOpportunity[]; clientProjects: Project[] | null; masterSpecifications: MasterSpecificationSummary[]; requirements: CustomerRequirement[]; enquiryReviews?: FeasibilityReview[]; feasibilityReviews: FeasibilityReview[]; feasibilityProvenance: FeasibilityProvenanceState; commercialRecords: CommercialRecord[]; baselines: RequirementBaseline[]; portalAccess: PortalAccess[]; handovers: SalesHandover[]; departments: Array<{ id: string; name: string; code: string | null }>; employees: Array<{ user_id: string; display_name: string | null; official_email: string | null }>; supportTickets: CustomerSupportTicket[] | null }> {
   const demo = getStoredTestSession();
   if (demo) {
     const feasibility = withUnavailableFeasibilityProvenance(
@@ -100,10 +117,7 @@ export async function fetchSalesOverview(): Promise<{ customers: SalesCustomer[]
       sb.from("customer_requirements").select("id,requirement_number,opportunity_id,customer_id,title,status,current_revision,customer_reference,updated_at,opportunity:sales_opportunities(id,name,opportunity_number),customer:customers(id,legal_name,customer_code)", { count: "exact" }).neq("status", "archived").order("updated_at", { ascending: false })
         .order("id").range(start, end),
     ),
-    readSalesRegister((start, end) =>
-      sb.from("requirement_feasibility_reviews").select("id,requirement_id,department_id,reviewer_user_id,status,findings,assumptions,risks,reviewed_at,created_at,requirement:customer_requirements(id,requirement_number,title,current_revision),department:departments(id,name,code)", { count: "exact" }).order("created_at", { ascending: false })
-        .order("id").range(start, end),
-    ),
+    fetchReviewRegister(),
     readSalesRegister((start, end) =>
       sb.from("sales_commercial_records").select("id,requirement_id,quotation_reference,currency,quoted_amount,status,customer_authorized_at,authorization_reference", { count: "exact" }).order("updated_at", { ascending: false })
         .order("id").range(start, end),
@@ -133,6 +147,11 @@ export async function fetchSalesOverview(): Promise<{ customers: SalesCustomer[]
     clientProjects: mergeById<Project>((clientProjects.data ?? []) as Project[], SAMPLE_LIFECYCLE_PROJECTS),
     masterSpecifications: (masterSpecifications.data ?? []) as MasterSpecificationSummary[],
     requirements: mergeById<CustomerRequirement>((requirements.data ?? []) as CustomerRequirement[], SAMPLE_REQUIREMENTS),
+    enquiryReviews: feasibility.reviews.map((row, index) => ({
+      ...row, // Routing only, never approval evidence.
+      source_revision_id: rawFeasibility[index].source_revision_id ?? null,
+      source_revision_number: rawFeasibility[index].source_revision_number ?? null,
+    })),
     feasibilityReviews: feasibility.reviews,
     feasibilityProvenance: feasibility.provenance,
     commercialRecords: mergeById<CommercialRecord>((commercialRecords.data ?? []) as CommercialRecord[], SAMPLE_COMMERCIAL_RECORDS),
