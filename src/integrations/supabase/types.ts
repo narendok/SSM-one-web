@@ -13277,6 +13277,10 @@ export type Database = {
       }
     }
     Functions: {
+      dispatch_eol_checks: {
+        Args: { p_units: string[] }
+        Returns: { unit_id: string; decision: string }[]
+      }
       activate_department_process_template: {
         Args: { p_template_id: string }
         Returns: undefined

@@ -6,15 +6,24 @@ ALTER TABLE public.production_units ADD COLUMN work_order_id uuid;
 CREATE TABLE public.production_finished_goods_releases(production_unit_id uuid PRIMARY KEY,status text);
 CREATE TABLE public.production_dispatch_units(production_unit_id uuid,dispatch_id uuid DEFAULT gen_random_uuid());
 \ir ../20261109_finished_goods_evidence.sql
+\ir ../20261110_dispatch_eol_checks.sql
+CREATE FUNCTION pg_temp.check_candidate(u uuid, expected text) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  IF (SELECT decision FROM public.dispatch_eol_checks(ARRAY[u])) IS DISTINCT FROM expected
+    THEN RAISE EXCEPTION 'Expected dispatch decision %',expected; END IF;
+END;
+$$;
 DO $$
 DECLARE
   u uuid:='00000000-0000-4000-8000-000000000091';
   retest uuid:=gen_random_uuid();
 BEGIN
   INSERT INTO public.production_finished_goods_releases VALUES(u,'RELEASED');
+  PERFORM pg_temp.check_candidate(u,'READY');
   INSERT INTO public.production_dispatch_units VALUES(u);
   INSERT INTO public.production_unit_tests(id,production_unit_id,test_type,result,tested_at,tested_by)
     VALUES(retest,u,' eol ','FAIL','2025-02-04',gen_random_uuid());
+  PERFORM pg_temp.check_candidate(u,'CHECK_EOL');
   BEGIN
     INSERT INTO public.production_dispatch_units VALUES(u);
     RAISE EXCEPTION 'Failed retest bypassed' USING ERRCODE='22023';
@@ -24,6 +33,7 @@ BEGIN
     INSERT INTO public.production_dispatch_units VALUES(u);
     RAISE EXCEPTION 'Stale release accepted' USING ERRCODE='22023';
   EXCEPTION WHEN raise_exception THEN IF SQLERRM NOT LIKE 'Review release%' THEN RAISE; END IF; END;
+  PERFORM pg_temp.check_candidate(u,'REVIEW_RELEASE');
   UPDATE public.production_finished_goods_releases SET status='RELEASED';
   INSERT INTO public.production_dispatch_units VALUES(u);
   UPDATE public.production_units SET unit_status='HOLD';

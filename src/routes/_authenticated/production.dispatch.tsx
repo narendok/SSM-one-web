@@ -316,6 +316,7 @@ function CreateDispatch({
   const {
     data: units = [],
     isPending: unitsPending,
+    isFetching: checkingUnits,
     isError: unitsError,
     refetch: reloadUnits,
   } = useQuery({
@@ -334,7 +335,27 @@ function CreateDispatch({
         if (error) throw error;
         return { data, count };
       });
-      return packed.filter((item) => item.release?.status === "RELEASED");
+      const released = packed.filter((item) => item.release?.status === "RELEASED");
+      const reasons = new Map<string, string>([
+        ["READY", ""], ["MISSING_EOL", "Required EOL test missing"],
+        ["CHECK_EOL", "EOL pass or independent approval required"],
+        ["REVIEW_RELEASE", "Review finished goods release again"],
+      ]);
+      const decisions = new Map<string, string>();
+      for (let start = 0; start < released.length; start += 100) {
+        const ids = released.slice(start, start + 100).map(row => row.id);
+        const { data, error } = await sb.rpc("dispatch_eol_checks", { p_units: ids });
+        if (error?.code === "PGRST202" && !start) {
+          return released.map(row => ({ ...row, reason: "", legacy: true }));
+        }
+        if (error || !Array.isArray(data)) throw new Error("Dispatch verification unavailable.");
+        for (const check of data) {
+          if (!ids.includes(check.unit_id) || decisions.has(check.unit_id) || !reasons.has(check.decision))
+            throw new Error("Unexpected dispatch verification result.");
+          decisions.set(check.unit_id, reasons.get(check.decision)!);
+        }
+      }
+      return released.map(row => ({ ...row, reason: decisions.get(row.id) ?? "Eligibility not verified", legacy: false }));
     },
     enabled: Boolean(user && open),
   });
@@ -344,7 +365,7 @@ function CreateDispatch({
     isSuccess: customersReady,
     refetch: reloadCustomers,
   } = useQuery(productionCustomerOptions(user?.id, open));
-  const eligibleUnitIds = selected.filter((id) => units.some((unit) => unit.id === id));
+  const eligibleUnitIds = selected.filter((id) => units.some((unit) => unit.id === id && !unit.reason));
   const mutation = useMutation({
     mutationFn: (submitted: Omit<DispatchReceipt, "id">) =>
       createPhase7Dispatch({
@@ -414,7 +435,15 @@ function CreateDispatch({
             <Input value={tracking} onChange={(event) => setTracking(event.target.value)} />
           </div>
           <div className="grid gap-2">
-            <Label>Released units</Label>
+            <div className="flex items-center justify-between">
+              <Label>Released units</Label>
+              <Button variant="link" disabled={checkingUnits || mutation.isPending} onClick={() => void reloadUnits()}>Refresh eligibility</Button>
+            </div>
+            {units.some(row => row.legacy) && <p role="status" className="text-sm">Automatic EOL checks unavailable. Verify release evidence before dispatch.</p>}
+            {!checkingUnits && eligibleUnitIds.length !== selected.length && <div role="alert">
+              Some selected units are no longer eligible.
+              <Button variant="link" onClick={() => setSelected(eligibleUnitIds)}>Remove unavailable units</Button>
+            </div>}
             <div className="max-h-40 space-y-2 overflow-auto rounded-md border p-3">
               {unitsPending ? (
                 <p role="status" className="text-sm">
@@ -435,10 +464,12 @@ function CreateDispatch({
                 units.map((unit) => (
                   <label key={unit.id} className="flex items-center gap-2 text-sm">
                     <Checkbox
+                      disabled={checkingUnits || mutation.isPending || Boolean(unit.reason)}
                       checked={selected.includes(unit.id)}
                       onCheckedChange={() => toggle(unit.id)}
                     />
                     {unit.serial_number}
+                    {unit.reason && <span className="text-destructive">{unit.reason}</span>}
                     <span className="text-muted-foreground">
                       · {unit.work_order?.work_order_number}
                     </span>
@@ -461,7 +492,7 @@ function CreateDispatch({
               !eligibleUnitIds.length ||
               eligibleUnitIds.length !== selected.length ||
               unitsError ||
-              unitsPending ||
+              unitsPending || checkingUnits ||
               (Boolean(customerId) &&
                 (!customersReady || !customers.some((row) => row.id === customerId))) ||
               mutation.isPending

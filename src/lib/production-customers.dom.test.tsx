@@ -10,6 +10,7 @@ import type { ComponentType, ReactNode } from "react";
 
 const state = vi.hoisted(() => ({
   unitId: "wrong",
+  check: vi.fn(),
   submit: vi.fn(),
   permissions: ["production.view"],
   selects: [] as string[],
@@ -34,6 +35,7 @@ vi.mock("@/lib/production.functions", () => ({
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
+    rpc: () => state.check() ?? { data: [{ unit_id: "unit", decision: "READY" }] },
     from: (table: string) => ({
       select(fields: string) {
         state.selects.push(fields);
@@ -152,4 +154,29 @@ it("holds a mismatched service shortcut until a read-only refresh verifies the s
   expect(await screen.findByText(/shipped units verified/)).toBeTruthy();
   expect(screen.getByText("Register complaint")).toBeTruthy();
   expect(state.submit).toHaveBeenCalledTimes(1);
+});
+
+it("stops a selected serial when a retest invalidates its release", async () => {
+  state.permissions.push("production.approve");
+  state.check.mockResolvedValueOnce({ data: [{ unit_id: "unit", decision: "READY" }] })
+    .mockResolvedValueOnce({ data: [{ unit_id: "unit", decision: "REVIEW_RELEASE" }] });
+  const actor = userEvent.setup();
+  page(Dispatch);
+  await actor.click(await screen.findByRole("button", { name: "Create dispatch" }));
+  const form = within(await screen.findByRole("dialog"));
+  await actor.click(await form.findByRole("checkbox"));
+  await actor.click(form.getByText("Refresh eligibility"));
+  await form.findByText("Review finished goods release again");
+  expect((form.getByRole("button", { name: "Create dispatch" }) as HTMLButtonElement).disabled).toBe(true);
+  await actor.click(form.getByText("Remove unavailable units"));
+  expect(form.queryByText("Remove unavailable units")).toBeNull();
+});
+
+it("distinguishes an unavailable eligibility function from verified evidence", async () => {
+  state.permissions.push("production.approve");
+  state.check.mockResolvedValueOnce({ error: { code: "PGRST202" } });
+  const actor = userEvent.setup();
+  page(Dispatch);
+  await actor.click(await screen.findByRole("button", { name: "Create dispatch" }));
+  expect(await screen.findByText(/Automatic EOL checks unavailable/)).toBeTruthy();
 });
