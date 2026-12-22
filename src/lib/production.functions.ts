@@ -113,6 +113,8 @@ export const decidePhase7FinishedGoodsRelease = createServerFn({ method: "POST" 
   .inputValidator((input: { unitId: string; status: "RELEASED" | "BLOCKED"; packagingReference?: string | null; notes?: string | null }) => input)
   .handler(async ({ data, context }) => {
     await requireProductionAccess(context, "production.approve");
+    if (data.status !== "RELEASED" && data.status !== "BLOCKED") throw new Error("Invalid release decision.");
+    if (data.status === "BLOCKED" && !data.notes?.trim()) throw new Error("Enter a reason to block release.");
     const { data: id, error } = await context.supabase.rpc("decide_phase7_finished_goods_release", { _production_unit_id: data.unitId, _status: data.status, _packaging_reference: data.packagingReference?.trim() || undefined, _notes: data.notes?.trim() || undefined });
     if (error || !id) throw new Error(error?.message || "Could not release the finished goods.");
     return id as string;

@@ -161,7 +161,7 @@ function FinishedGoodsReleasePage() {
                       <Button
                         size="sm"
                         disabled={
-                          item.unit_status !== "PASSED" && item.release?.status !== "RELEASED"
+                          item.unit_status !== "PASSED" && item.unit_status !== "HOLD" && item.release?.status !== "RELEASED"
                         }
                         onClick={() => setUnit(item)}
                       >
@@ -217,6 +217,7 @@ function ReleaseDialog({
   unit: {
     id: string;
     serial_number: string;
+    unit_status: string;
     release?: {
       status: string;
       packaging_reference: string | null;
@@ -228,18 +229,19 @@ function ReleaseDialog({
 }) {
   const [reference, setReference] = useState(unit.release?.packaging_reference ?? "");
   const [notes, setNotes] = useState(unit.release?.release_notes ?? "");
+  const [reason, setReason] = useState("");
   const mutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (status: "RELEASED" | "BLOCKED") =>
       decidePhase7FinishedGoodsRelease({
         data: {
           unitId: unit.id,
-          status: "RELEASED",
+          status,
           packagingReference: reference || null,
-          notes: notes || null,
+          notes: status === "BLOCKED" ? reason.trim() : notes || null,
         },
       }),
-    onSuccess: () => {
-      toast.success("Finished goods released");
+    onSuccess: (_, status) => {
+      toast.success(status === "BLOCKED" ? "Release blocked" : "Finished goods released");
       onSaved();
     },
     onError: (error: Error) => toast.error(error.message),
@@ -278,11 +280,18 @@ function ReleaseDialog({
             />
           </div>
         </div>
+        {unit.unit_status === "HOLD" && <p role="alert">Clear the quality hold before releasing this unit.</p>}
+        <Label htmlFor="block-reason">Reason for blocking release</Label>
+        <Input id="block-reason" value={reason} onChange={event => setReason(event.target.value)}
+          placeholder="Required only to block dispatch" disabled={mutation.isPending} />
         <DialogFooter>
           <Button variant="outline" disabled={mutation.isPending} onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={mutation.isPending} onClick={() => mutation.mutate()}>
+          <Button variant="destructive" disabled={mutation.isPending || !reason.trim()}
+            onClick={() => mutation.mutate("BLOCKED")}>Block release</Button>
+          <Button disabled={mutation.isPending || unit.unit_status === "HOLD" || Boolean(reason.trim())}
+            onClick={() => mutation.mutate("RELEASED")}>
             {unit.release?.status === "RELEASED" ? "Save release details" : "Release unit"}
           </Button>
         </DialogFooter>
