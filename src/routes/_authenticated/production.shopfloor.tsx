@@ -1,3 +1,4 @@
+import { readInventoryPages } from "@/lib/assignment-pages";
 import { shopFloorError, unitResults } from "@/lib/shop-floor";
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
@@ -30,10 +31,61 @@ function ShopFloorPage() {
   const [unit, setUnit] = useState<any | null>(null);
   const [eolUnit, setEolUnit] = useState<{id: string; serial_number: string} | null>(null);
   const [mode, setMode] = useState<"execution" | "inspection" | "test">("execution");
-  const { data: units = [], isLoading } = useQuery({ queryKey: ["production_units_shop_floor"], queryFn: async () => { const { data, error } = await sb.from("production_units").select("*, work_order:work_orders(work_order_number,product_name,status,route_id), current_step:production_route_steps(name,step_number)").order("created_at", { ascending: false }); if (error) throw error; return data as any[]; } });
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [page, setPage] = useState(0);
+  const roster = useQuery({
+    queryKey: ["production_units_shop_floor"],
+    retry: false,
+    queryFn: () => readInventoryPages<{
+      id: string; work_order_id: string; current_step_id: string | null;
+      serial_number: string; unit_status: string;
+      work_order: { work_order_number: string; product_name: string; route_id: string | null } | null;
+      current_step: { name: string; step_number: number } | null;
+    }>(async (from, to) => {
+      const result = await sb.from("production_units")
+        .select("id,work_order_id,current_step_id,serial_number,unit_status,work_order:work_orders(work_order_number,product_name,route_id),current_step:production_route_steps(name,step_number)", { count: "exact" })
+        .order("created_at", { ascending: false }).order("id").range(from, to);
+      if (result.error) throw result.error;
+      return result;
+    }),
+  });
+  const units = roster.data ?? [];
+  const term = search.trim().toLowerCase();
+  const filtered = units.filter(item => (!status || item.unit_status === status) &&
+    (!term || [item.serial_number, item.work_order?.work_order_number, item.work_order?.product_name, item.current_step?.name]
+      .some(value => value?.toLowerCase().includes(term))));
+  const limit = 50;
+  const last = Math.max(0, Math.ceil(filtered.length / limit) - 1);
+  const current = Math.min(page, last);
+  const visible = filtered.slice(current * limit, (current + 1) * limit);
   const stats = useMemo(() => ({ active: units.filter((item) => ["IN_PROCESS", "TESTING"].includes(item.unit_status)).length, hold: units.filter((item) => item.unit_status === "HOLD").length, passed: units.filter((item) => item.unit_status === "PASSED").length }), [units]);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["production_units_shop_floor"] }); qc.invalidateQueries({ queryKey: ["work_orders"] }); };
-  return <div className="space-y-4 p-4 md:p-6"><div className="flex items-center gap-2"><div className="flex-1"><h1 className="text-xl font-semibold">Shop floor</h1><p className="text-sm text-muted-foreground">Capture execution, inspection, and test evidence against serialized production units.</p></div></div><div className="grid gap-3 sm:grid-cols-3"><Stat label="Active units" value={stats.active} icon={<Play className="size-4" />} /><Stat label="On hold" value={stats.hold} icon={<ClipboardCheck className="size-4" />} /><Stat label="Passed test" value={stats.passed} icon={<CheckCircle2 className="size-4" />} /></div><Card className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>Serial number</TableHead><TableHead>Work order</TableHead><TableHead>Current step</TableHead><TableHead>Unit status</TableHead><TableHead>Record</TableHead></TableRow></TableHeader><TableBody>{isLoading ? <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">Loading…</TableCell></TableRow> : units.length === 0 ? <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">No serialized units are available yet.</TableCell></TableRow> : units.map((item) => <TableRow key={item.id}><TableCell className="font-medium">{item.serial_number}</TableCell><TableCell><div>{item.work_order?.work_order_number ?? "—"}</div><div className="text-xs text-muted-foreground">{item.work_order?.product_name ?? ""}</div></TableCell><TableCell>{item.current_step ? `${item.current_step.step_number}. ${item.current_step.name}` : "Not started"}</TableCell><TableCell><Badge variant={item.unit_status === "FAILED" || item.unit_status === "SCRAPPED" ? "destructive" : "secondary"}>{pretty(item.unit_status)}</Badge></TableCell><TableCell><div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" onClick={() => { setMode("execution"); setUnit(item); }}>Execute</Button><Button size="sm" variant="outline" onClick={() => { setMode("inspection"); setUnit(item); }}>Inspect</Button><Button size="sm" onClick={() => { setMode("test"); setUnit(item); }}>Test</Button><PermissionGate permission="production.approve"><Button size="sm" variant="outline" onClick={() => setEolUnit(item)}>Review EOL</Button></PermissionGate></div></TableCell></TableRow>)}</TableBody></Table></Card><RecordUnitDialog key={JSON.stringify([mode, unit?.id])} unit={unit} mode={mode} onOpenChange={(open) => { if (!open) setUnit(null); }} onSaved={() => { refresh(); setUnit(null); }} />{eolUnit && <EolApprovalDialog key={eolUnit.id} unit={eolUnit} onClose={() => setEolUnit(null)} />}</div>;
+  if (roster.isPending) return <p role="status" className="p-6">Loading shop floor…</p>;
+  if (roster.isError && !unit && !eolUnit) return <div role="alert" className="space-y-3 p-6">
+    <p>Could not verify the full shop-floor list. Refresh before recording work.</p>
+    <Button onClick={() => roster.refetch()} disabled={roster.isFetching}>Retry</Button>
+  </div>;
+  return <div className="space-y-4 p-4 md:p-6"><div className="flex items-center gap-2"><div className="flex-1"><h1 className="text-xl font-semibold">Shop floor</h1><p className="text-sm text-muted-foreground">Capture execution, inspection, and test evidence against serialized production units.</p></div></div><div className="grid gap-3 sm:grid-cols-3"><Stat label="Active units" value={stats.active} icon={<Play className="size-4" />} /><Stat label="On hold" value={stats.hold} icon={<ClipboardCheck className="size-4" />} /><Stat label="Passed test" value={stats.passed} icon={<CheckCircle2 className="size-4" />} /></div>
+  <div className="flex flex-wrap items-center gap-2">
+    <Input className="max-w-md" aria-label="Find production units" placeholder="Serial, work order, product or step"
+      value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} />
+    <select aria-label="Unit status" className="h-9 rounded-md border bg-background px-2 text-sm"
+      value={status} onChange={e => { setStatus(e.target.value); setPage(0); }}>
+      <option value="">All statuses</option>
+      {[...new Set(units.map(item => item.unit_status))].sort().map(value =>
+        <option key={value} value={value}>{pretty(value)}</option>)}
+    </select>
+    <span role="status" className="text-sm text-muted-foreground">{filtered.length} of {units.length} units</span>
+    <Button variant="outline" disabled={roster.isFetching} onClick={() => roster.refetch()}>Refresh</Button>
+  </div>
+  <Card className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>Serial number</TableHead><TableHead>Work order</TableHead><TableHead>Current step</TableHead><TableHead>Unit status</TableHead><TableHead>Record</TableHead></TableRow></TableHeader><TableBody>{!filtered.length ? <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">{units.length ? "No matching units." : "No serialized units are available yet."}</TableCell></TableRow> : visible.map((item) => <TableRow key={item.id}><TableCell className="font-medium">{item.serial_number}</TableCell><TableCell><div>{item.work_order?.work_order_number ?? "—"}</div><div className="text-xs text-muted-foreground">{item.work_order?.product_name ?? ""}</div></TableCell><TableCell>{item.current_step ? `${item.current_step.step_number}. ${item.current_step.name}` : "Not started"}</TableCell><TableCell><Badge variant={item.unit_status === "FAILED" || item.unit_status === "SCRAPPED" ? "destructive" : "secondary"}>{pretty(item.unit_status)}</Badge></TableCell><TableCell><div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" onClick={() => { setMode("execution"); setUnit(item); }}>Execute</Button><Button size="sm" variant="outline" onClick={() => { setMode("inspection"); setUnit(item); }}>Inspect</Button><Button size="sm" onClick={() => { setMode("test"); setUnit(item); }}>Test</Button><PermissionGate permission="production.approve"><Button size="sm" variant="outline" onClick={() => setEolUnit(item)}>Review EOL</Button></PermissionGate></div></TableCell></TableRow>)}</TableBody></Table></Card>
+  {last > 0 && <div className="flex items-center justify-end gap-3 text-sm">
+    <Button size="sm" variant="outline" disabled={!current} onClick={() => setPage(current - 1)}>Previous</Button>
+    Page {current + 1} of {last + 1}
+    <Button size="sm" variant="outline" disabled={current === last} onClick={() => setPage(current + 1)}>Next</Button>
+  </div>}
+  <RecordUnitDialog key={JSON.stringify([mode, unit?.id])} unit={unit} mode={mode} onOpenChange={(open) => { if (!open) setUnit(null); }} onSaved={() => { refresh(); setUnit(null); }} />{eolUnit && <EolApprovalDialog key={eolUnit.id} unit={eolUnit} onClose={() => setEolUnit(null)} />}</div>;
 }
 
 function Stat({ label, value, icon }: { label: string; value: number; icon: React.ReactNode }) { return <Card className="p-4"><div className="flex items-center gap-2 text-sm text-muted-foreground">{icon}{label}</div><p className="mt-1 text-2xl font-semibold">{value}</p></Card>; }
