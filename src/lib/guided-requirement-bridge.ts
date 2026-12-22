@@ -122,6 +122,11 @@ export function normalizeGuidedMasterSelections(
 }
 
 /** Recover draft suggestions from the legacy enquiry summary when the whole block is present. */
+export function invalidGuidedSelection(summary: string) {
+  const headers = summary.match(/^[ \t]*Selected Master Parameters[ \t]*\(/gim);
+  return !!headers && (headers.length !== 1 || !readEnquiryGuidedParameters(summary).length);
+}
+
 export function readEnquiryGuidedParameters(summary: string): GuidedMasterSpecFields["selectedParameters"] {
   const sections = [...summary.matchAll(/^Selected Master Parameters \((\d+)\):\r?\n([\s\S]*?)(?=\r?\n\r?\nAdditional Guided Details:|(?![\s\S]))/gm)];
   if (sections.length !== 1) return [];

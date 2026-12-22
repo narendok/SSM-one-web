@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { CreateCustomerDialog } from "@/components/sales/CreateCustomerDialog";
 import { GuidedRequirementWizardDialog } from "@/components/sales/GuidedRequirementWizardDialog";
-import { reviewedSummary, readEnquiryGuidedParameters, type GuidedMasterSpecFields } from "@/lib/guided-requirement-bridge";
+import { invalidGuidedSelection, reviewedSummary, readEnquiryGuidedParameters, type GuidedMasterSpecFields } from "@/lib/guided-requirement-bridge";
 
 const NONE = "none";
 const refresh = (queryClient: ReturnType<typeof useQueryClient>) => queryClient.invalidateQueries({ queryKey: ["sales_overview"] });
@@ -123,6 +123,9 @@ export function EnquiryDialog({ demoActor, open, onOpenChange, customers, contac
     event.preventDefault(); if (submitLock.current || isSubmitting) return;
     const form = new FormData(event.currentTarget);
     const requirementSummary = String(form.get("requirementSummary") ?? "").trim();
+    if (invalidGuidedSelection(requirementSummary)) {
+      return toast.error("Check the selected parameter count and IDs. Keep one list with one value per ID. Put notes under Additional Guided Details: after a blank line.");
+    }
     if (requirementSummary.length < 3) return toast.error("Add a concise requirement summary.");
     submitLock.current = true; setIsSubmitting(true); try {
       const session = getStoredTestSession();
@@ -301,6 +304,9 @@ export function OpportunityDialog({ actor, open, onOpenChange, customers, contac
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (submitLock.current || isSubmitting || knownOpportunity || completedSave) return; const form = new FormData(event.currentTarget); const name = String(form.get("name") ?? "").trim();
+    if (invalidGuidedSelection(linkedEnquiry?.requirement_summary ?? "")) {
+      return toast.error("The linked enquiry has an incomplete parameter list. Review the source enquiry before creating a proposal.");
+    }
     if (enquiryId !== NONE && !linkedEnquiry) return toast.error("Check the source enquiry and customer before saving.");
     if (!customerId) return toast.error("Select a customer."); if (name.length < 3) return toast.error("Enter a proposed project name.");
     submitLock.current = true; setIsSubmitting(true); try {

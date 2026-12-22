@@ -634,3 +634,35 @@ it.each([true, false])("only carries an active enquiry contact into the proposal
     data: expect.objectContaining({ contactId: active ? "person" : null, enquiryId: "enquiry" }),
   }));
 });
+
+it("keeps incomplete wizard rows editable without creating an enquiry", () => {
+  render(<QueryClientProvider client={new QueryClient()}>
+    <EnquiryDialog open onOpenChange={vi.fn()} customers={[]} contacts={[]} employees={[]} />
+  </QueryClientProvider>);
+  const summary = screen.getByPlaceholderText(/What is being requested/) as HTMLTextAreaElement;
+  for (const value of [
+    "Selected Master Parameters (2):\nINT-0012: Asia",
+    "Selected Master Parameters (2):\nINT-0012: Asia\nINT-0012: Europe",
+    "Selected Master Parameters (x):\nINT-0012: Asia\nSelected Master Parameters (1):\nINT-0047: 24 V",
+  ]) {
+    fireEvent.change(summary, { target: { value } });
+    fireEvent.submit(summary.form!);
+    expect(summary.value).toBe(value);
+    expect(createEnquiry).not.toHaveBeenCalled();
+  }
+});
+
+it("does not silently drop incomplete linked requirements into a proposal", async () => {
+  renderControlledDialog({
+    id: "linked-enquiry", enquiry_number: "ENQ-001", customer,
+    source: "manual", enquiry_date: "2026-10-09", priority: "medium", status: "draft",
+    requirement_summary: "Pilot\n\nSelected Master Parameters (2):\nINT-0012: Old region",
+    application: null, product_type: null, estimated_volume: null, expected_timeline: null,
+    next_action: null, next_action_date: null, notes: null,
+    created_at: customer.created_at, updated_at: customer.updated_at,
+  });
+  await completeRequiredFields();
+  fireEvent.submit(screen.getByText("Save proposed project").closest("form")!);
+  expect(createOpportunity).not.toHaveBeenCalled();
+  expect(saveSpecification).not.toHaveBeenCalled();
+});
