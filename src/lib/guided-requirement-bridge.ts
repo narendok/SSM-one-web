@@ -23,6 +23,7 @@ export interface GuidedMasterSpecFields {
   industryApplication: string;
   developmentScope: string;
   requirementSummary: string;
+  summaryWithoutRows?: string;
   workstreams: EngineeringWorkstream[];
   powerAndUnits: string;
   interfaces: string;
@@ -374,6 +375,7 @@ export function guidedStateToMasterSpecFields(state: Record<string, unknown>): G
     industryApplication,
     developmentScope,
     requirementSummary,
+    summaryWithoutRows: summarySections.filter(section => !section.startsWith("Selected Master Parameters (")).join("\n\n"),
     workstreams: Array.from(workstreamSet),
     powerAndUnits,
     interfaces,
@@ -389,7 +391,7 @@ export function guidedStateToMasterSpecFields(state: Record<string, unknown>): G
 }
 
 /** Only remove a generated list if it still matches its original source exactly. */
-export function reviewedSummary(summary: string, original: string, hasSelectionList: boolean, retainedRows: number) {
+export function reviewedSummary(summary: string, original: string, hasSelectionList: boolean, retainedRows: number, allowEmptyDraft = false) {
   if (!hasSelectionList || !/^Selected Master Parameters/m.test(summary)) return summary;
   const block = /^Selected Master Parameters \(\d+\):(?:\r?\nINT-\d{4}: .+)+/m;
   const normalized = summary.replaceAll("\r\n", "\n");
@@ -402,6 +404,7 @@ export function reviewedSummary(summary: string, original: string, hasSelectionL
   }
   const remaining = normalized.replace(block, "").trim();
   if (!remaining && !retainedRows) {
+    if (allowEmptyDraft) return "";
     throw new Error("Enter a requirement summary or keep at least one parameter.");
   }
   return remaining || "See reviewed parameter rows.";

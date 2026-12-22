@@ -54,6 +54,25 @@ it("restores client selections within a scope and clears them on reassignment", 
   apply(frame, "South");
   expect(detail.value).toContain("South");
   expect(screen.getByText("What is the target country/market?")).toBeTruthy();
+  const remove = (frame: HTMLIFrameElement, id: string | string[]) => {
+    fireEvent(window, new MessageEvent("message", {
+      origin: window.location.origin, source: frame.contentWindow,
+      data: { type: "SSM_GUIDED_REQUIREMENT_DRAFT", bridgeId: new URL(frame.src).searchParams.get("bridge"),
+        removedSelectionIds: Array.isArray(id) ? id : [id], wizardConfiguration: { masterRequirements: {} } },
+    }));
+  };
+  const clearFrame = open();
+  remove(clearFrame, "INT-0047");
+  expect(screen.getByText(/The selection changed/)).toBeTruthy();
+  expect(detail.value).toContain("INT-0012: South");
+  fireEvent.change(detail, { target: { value: "Manual context\n" + detail.value } });
+  remove(clearFrame, "INT-0012");
+  expect(detail.value).toContain("Manual context");
+  expect(detail.value).not.toContain("INT-0012");
+  expect(screen.queryByText(/Selected wizard parameters/)).toBeNull();
+  expect(screen.getByText("Submit client requirement").hasAttribute("disabled")).toBe(true);
+  fireEvent.change(detail, { target: { value: "" } });
+  apply(open(), "South");
   fireEvent.change(detail, { target: { value: "Manual context\n" + detail.value } });
   apply(open(), "West");
   expect(detail.value).toContain("Manual context");
@@ -71,7 +90,19 @@ it("restores client selections within a scope and clears them on reassignment", 
   fireEvent.click(screen.getByRole("button", { name: "Start new draft" }));
   const fresh = open();
   expect(new URL(fresh.src).searchParams.get("intakeGroups")).toBe("1,7");
-  apply(fresh, "Restored");
+  const ids = ["INT-0012", "INT-0047", "INT-0061", "INT-0682", "INT-0005"];
+  const answers = Object.fromEntries(ids.map(id => [id, id + " " + "x".repeat(1900)]));
+  fireEvent(window, new MessageEvent("message", {
+    origin: window.location.origin, source: fresh.contentWindow,
+    data: { type: "SSM_GUIDED_REQUIREMENT_DRAFT", bridgeId: new URL(fresh.src).searchParams.get("bridge"),
+      wizardConfiguration: { masterRequirements: answers } },
+  }));
+  expect(detail.value).not.toContain("Selected Master Parameters");
+  for (const id of ids) expect(screen.getByText(answers[id])).toBeTruthy();
+  remove(open(), ids);
+  expect(screen.queryByText(/Selected wizard parameters/)).toBeNull();
+  apply(open(), "Restored");
+  expect(screen.getByText("Restored")).toBeTruthy();
   load("Second");
   await screen.findByRole("heading", { name: "Second" });
   expect(screen.getByPlaceholderText("Requirement detail")).toHaveProperty("value", "");

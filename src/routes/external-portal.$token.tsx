@@ -1,6 +1,6 @@
 import type { IntakePolicy } from "@/lib/intake-policy";
 import { ParameterLabel } from "@/components/sales/EnquiryRequirements";
-import { reviewedSummary } from "@/lib/guided-requirement-bridge";
+import { reviewedSummary, readEnquiryGuidedParameters } from "@/lib/guided-requirement-bridge";
 import { GuidedRequirementWizardDialog } from "@/components/sales/GuidedRequirementWizardDialog";
 import { ClientBaselineReviews } from "@/components/sales/ClientBaselineReviews";
 import { useAuth } from "@/hooks/useAuth";
@@ -92,7 +92,30 @@ function ClientRequirementCard({ access, unavailableReason, policy, retry }: { p
     open={canDraft && Boolean(effectivePolicy) && wizardOpen}
     readSelections={() => selectedParameters.map((row) => ({ ...row, included: true }))}
     onOpenChange={setWizardOpen}
+    onClearSelections={(ids) => {
+      if (!selectedParameters.length || ids.length !== selectedParameters.length ||
+          selectedParameters.some((row, index) => row.id !== ids[index])) {
+        return "The selection changed. Reopen the wizard before removing these parameters.";
+      }
+      try {
+        const notes = reviewedSummary(description, generatedDescription.current,
+          Boolean(generatedDescription.current), 0, true);
+        setDescription(notes);
+        setSelectedParameters([]);
+        generatedDescription.current = "";
+      } catch (error) {
+        return error instanceof Error ? error.message : "Review the edited parameter list before removing it.";
+      }
+    }}
     onApplyDraft={(fields) => {
+      const parsed = readEnquiryGuidedParameters(fields.requirementSummary);
+      const complete = parsed.length === fields.selectedParameters.length &&
+        parsed.every((row, i) => row.id === fields.selectedParameters[i].id && row.value === fields.selectedParameters[i].value);
+      const summary = complete ? fields.requirementSummary :
+        fields.summaryWithoutRows || "Guided requirement draft";
+      if (summary.length > 12000 && (!description.trim() || description === generatedDescription.current)) {
+        return "Shorten the additional guided details before applying this draft.";
+      }
       let manual = description;
       if (description.trim() && description !== generatedDescription.current && generatedDescription.current) {
         try {
@@ -104,8 +127,8 @@ function ClientRequirementCard({ access, unavailableReason, policy, retry }: { p
       setSelectedParameters(fields.selectedParameters);
       setTitle((current) => current.trim() ? current : fields.projectTitle);
       if (!description.trim() || description === generatedDescription.current) {
-        generatedDescription.current = fields.requirementSummary;
-        setDescription(fields.requirementSummary);
+        generatedDescription.current = summary;
+        setDescription(summary);
       } else if (manual !== description) {
         generatedDescription.current = "";
         setDescription(manual);
