@@ -1,11 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { fetchSalesOverview } from "./sales";
 
+const demo = vi.hoisted(() => vi.fn(() => false));
+vi.mock("./demo-auth", () => ({ getStoredTestSession: demo }));
+
 const { failReview } = vi.hoisted(() => ({ failReview: { current: false } }));
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     from(table: string) {
+      if (demo()) throw new Error("Demo requested a live register");
       const orders: string[] = [];
       let exact = false;
       return {
@@ -32,6 +36,20 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 
 describe("Sales overview linked records", () => {
+  it("opens the demo overview without database calls and isolates draft edits across sessions", async () => {
+    demo.mockReturnValue(true);
+    try {
+      const first = await fetchSalesOverview();
+      expect(first.customers).toHaveLength(10);
+      expect(first.opportunities.length).toBeGreaterThanOrEqual(8);
+      expect(first.portalAccess).toEqual([]);
+      first.customers[0].legal_name = "Temporary edit";
+      expect((await fetchSalesOverview()).customers[0].legal_name).not.toBe("Temporary edit");
+    } finally {
+      demo.mockReturnValue(false);
+    }
+  });
+
   it("keeps older department assignments and downstream records alongside the demo data", async () => {
     const sales = await fetchSalesOverview();
     expect(sales.customers.some(row => row.customer_code === "CUST-TATA-CV")).toBe(true);

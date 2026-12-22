@@ -1,3 +1,4 @@
+import { getStoredTestSession } from "./demo-auth";
 import { readSalesRegister } from "./sales-register";
 import { supabase } from "@/integrations/supabase/client";
 import type { Project } from "@/lib/projects";
@@ -60,6 +61,25 @@ function fetchOpportunities() {
 }
 
 export async function fetchSalesOverview(): Promise<{ customers: SalesCustomer[]; contacts: SalesContact[]; enquiries: SalesEnquiry[]; opportunities: SalesOpportunity[]; clientProjects: Project[] | null; masterSpecifications: MasterSpecificationSummary[]; requirements: CustomerRequirement[]; feasibilityReviews: FeasibilityReview[]; feasibilityProvenance: FeasibilityProvenanceState; commercialRecords: CommercialRecord[]; baselines: RequirementBaseline[]; portalAccess: PortalAccess[]; handovers: SalesHandover[]; departments: Array<{ id: string; name: string; code: string | null }>; employees: Array<{ user_id: string; display_name: string | null; official_email: string | null }>; supportTickets: CustomerSupportTicket[] | null }> {
+  if (getStoredTestSession()) {
+    const feasibility = withUnavailableFeasibilityProvenance(
+      structuredClone(SAMPLE_FEASIBILITY_REVIEWS) as DeployedFeasibilityReview[],
+    );
+    return {
+      customers: structuredClone(SAMPLE_OEM_CUSTOMERS),
+      contacts: structuredClone(SAMPLE_CONTACTS),
+      enquiries: structuredClone(SAMPLE_ENQUIRIES),
+      opportunities: structuredClone(SAMPLE_OPPORTUNITIES),
+      clientProjects: structuredClone(SAMPLE_LIFECYCLE_PROJECTS),
+      requirements: structuredClone(SAMPLE_REQUIREMENTS),
+      commercialRecords: structuredClone(SAMPLE_COMMERCIAL_RECORDS),
+      baselines: structuredClone(SAMPLE_BASELINES),
+      feasibilityReviews: feasibility.reviews,
+      feasibilityProvenance: feasibility.provenance,
+      masterSpecifications: [], portalAccess: [], handovers: [],
+      departments: [], employees: [], supportTickets: null,
+    };
+  }
   const [customers, contacts, enquiries, opportunities, clientProjects, masterSpecifications, requirements, feasibilityReviews, commercialRecords, baselines, portalAccess, handovers, departments, employees, supportTickets] = await Promise.all([
     sb.from("customers").select(CUSTOMER_SELECT).neq("status", "archived").order("created_at", { ascending: false }),
     sb.from("customer_contacts").select("id,customer_id,full_name,job_title,email,phone,mobile,is_primary,is_active,customer:customers(id,legal_name,customer_code)").eq("is_active", true).order("full_name"),
