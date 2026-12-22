@@ -45,7 +45,9 @@ INSERT INTO public.hr_onboarding_items VALUES
 INSERT INTO public.employees (id, employment_status, date_of_joining)
 VALUES ('00000000-0000-4000-8000-000000000061', 'ACTIVE', '2026-12-31')
 ON CONFLICT (id) DO UPDATE SET date_of_joining = EXCLUDED.date_of_joining;
-UPDATE public.hr_employee_onboarding_items SET source_item_id = NULL WHERE is_required;
+INSERT INTO public.hr_onboarding_items VALUES
+  ('00000000-0000-4000-8000-000000000093', '00000000-0000-4000-8000-000000000091', 'Safety', NULL, 'hr', 3, true, 2);
+UPDATE public.hr_employee_onboarding_items SET source_item_id = '00000000-0000-4000-8000-000000000093' WHERE is_required;
 SET ROLE authenticated;
 DO $$
 BEGIN
@@ -60,13 +62,24 @@ SELECT pg_temp.finish('restore_checklist');
 RESET ROLE;
 DO $$
 BEGIN
-  IF (SELECT count(*) FROM public.hr_employee_onboarding_items WHERE source_item_id IS NOT NULL) <> 1
+  IF (SELECT count(*) FROM public.hr_employee_onboarding_items WHERE source_item_id IS NOT NULL) <> 2
     OR NOT EXISTS (SELECT 1 FROM public.hr_employee_onboarding_items WHERE source_item_id IS NOT NULL
       AND due_date = '2027-01-02' AND title = 'Orientation' AND is_required AND status = 'pending')
   THEN RAISE EXCEPTION 'Checklist recovery did not restore one correctly scheduled step'; END IF;
 END;
 $$;
-UPDATE public.hr_employee_onboarding_items SET status = 'completed' WHERE source_item_id IS NOT NULL;
+INSERT INTO public.hr_employee_onboarding_items SELECT * FROM public.hr_employee_onboarding_items WHERE title = 'Orientation';
+DO $$
+BEGIN
+  PERFORM pg_temp.finish('restore_checklist');
+  RAISE EXCEPTION 'Duplicate was ignored' USING ERRCODE = '22023';
+EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM <> 'Duplicate checklist steps require HR review' THEN RAISE; END IF;
+END;
+$$;
+DELETE FROM public.hr_employee_onboarding_items WHERE ctid IN
+  (SELECT ctid FROM public.hr_employee_onboarding_items WHERE title = 'Orientation' LIMIT 1);
+UPDATE public.hr_employee_onboarding_items SET status = 'completed' WHERE title = 'Orientation';
 SET ROLE authenticated;
 SELECT pg_temp.finish('complete');
 SELECT pg_temp.finish('complete');

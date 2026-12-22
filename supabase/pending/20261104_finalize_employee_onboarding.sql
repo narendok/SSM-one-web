@@ -15,12 +15,19 @@ BEGIN
   IF p_action = 'welcome_kit_ready' AND v_onboarding.welcome_kit_status = 'ready' THEN RETURN 'ready'; END IF;
   IF v_onboarding.status <> 'in_progress' THEN RAISE EXCEPTION 'Only an active onboarding can be updated'; END IF;
 
+  IF p_action IN ('restore_checklist','complete') THEN
+    PERFORM 1 FROM public.hr_employee_onboarding_items WHERE onboarding_id = p_onboarding FOR UPDATE;
+    IF EXISTS (
+      SELECT step.id FROM public.hr_onboarding_items step
+      JOIN public.hr_employee_onboarding_items saved ON saved.source_item_id = step.id
+      WHERE step.plan_id = v_onboarding.plan_id AND saved.onboarding_id = p_onboarding
+      GROUP BY step.id HAVING count(*) > 1
+    ) THEN RAISE EXCEPTION 'Duplicate checklist steps require HR review'; END IF;
+  END IF;
+
   IF p_action = 'restore_checklist' THEN
     IF v_onboarding.plan_id IS NULL THEN RAISE EXCEPTION 'A saved onboarding plan is required'; END IF;
-    IF EXISTS (
-      SELECT 1 FROM public.hr_employee_onboarding_items
-      WHERE onboarding_id = p_onboarding AND source_item_id IS NOT NULL
-    ) THEN RETURN 'checklist_restored'; END IF;
+
 
     INSERT INTO public.hr_employee_onboarding_items
       (onboarding_id, source_item_id, title, description, owner_kind, owner_user_id, due_date, is_required, sort_order)
@@ -32,17 +39,25 @@ BEGIN
       step.is_required, step.sort_order
     FROM public.hr_onboarding_items AS step
     JOIN public.employees AS employee ON employee.id = v_onboarding.employee_id
-    WHERE step.plan_id = v_onboarding.plan_id;
+    WHERE step.plan_id = v_onboarding.plan_id AND NOT EXISTS (
+      SELECT 1 FROM public.hr_employee_onboarding_items saved
+      WHERE saved.onboarding_id = p_onboarding AND saved.source_item_id = step.id
+    );
+    IF NOT FOUND AND EXISTS (
+      SELECT 1 FROM public.hr_onboarding_items WHERE plan_id = v_onboarding.plan_id
+    ) AND EXISTS (SELECT 1 FROM public.employees WHERE id = v_onboarding.employee_id)
+    THEN RETURN 'checklist_restored'; END IF;
     IF NOT FOUND THEN RAISE EXCEPTION 'No plan checklist steps are available'; END IF;
   ELSIF p_action = 'welcome_kit_ready' THEN
     IF v_onboarding.welcome_kit_status <> 'pending' THEN RAISE EXCEPTION 'A pending welcome kit is required'; END IF;
     UPDATE public.hr_employee_onboardings SET welcome_kit_status = 'ready' WHERE id = p_onboarding;
   ELSE
     IF EXISTS (
-      SELECT 1 FROM public.hr_onboarding_items WHERE plan_id = v_onboarding.plan_id
-    ) AND NOT EXISTS (
-      SELECT 1 FROM public.hr_employee_onboarding_items
-      WHERE onboarding_id = p_onboarding AND source_item_id IS NOT NULL
+      SELECT 1 FROM public.hr_onboarding_items step
+      WHERE step.plan_id = v_onboarding.plan_id AND NOT EXISTS (
+        SELECT 1 FROM public.hr_employee_onboarding_items saved
+        WHERE saved.onboarding_id = p_onboarding AND saved.source_item_id = step.id
+      )
     ) THEN RAISE EXCEPTION 'The plan checklist is missing'; END IF;
     IF v_onboarding.welcome_kit_status NOT IN ('not_required','ready') OR EXISTS (
       SELECT 1 FROM public.hr_employee_onboarding_items

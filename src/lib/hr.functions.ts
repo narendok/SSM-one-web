@@ -1,3 +1,4 @@
+import { checklistNeedsReview } from "./hr-checklist";
 import { provisioningReview } from "./hr-provisioning";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -428,19 +429,6 @@ export const createOnboardingItem = createServerFn({ method: "POST" })
     await logActivity(sb, context.userId, "onboarding_item", item.id, "created", `Added onboarding step: ${data.title}`);
     return { id: item.id };
   });
-
-function checklistNeedsReview(
-  expected: { id: string }[] | null,
-  saved: { source_item_id: string | null }[] | null,
-) {
-  if (!expected || !saved) return true;
-  const counts = new Map<string, number>();
-  for (const { source_item_id: id } of saved) {
-    if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
-  }
-  // Custom steps and retired template items cannot substitute for a current step.
-  return expected.some(({ id }) => counts.get(id) !== 1);
-}
 
 export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
