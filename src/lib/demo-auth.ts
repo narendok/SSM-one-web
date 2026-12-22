@@ -1,3 +1,4 @@
+import { resetDemoEnquiries } from "./demo-enquiries";
 import type { Session, User } from "@supabase/supabase-js";
 import { CANONICAL_DEPT_UUIDS } from "@/lib/canonical-departments";
 import { setWorkspaceDepartmentId } from "@/lib/workspace-context";
@@ -313,6 +314,7 @@ export function getStoredTestSession(): StoredDemoSession | null {
 }
 
 export function setStoredTestSession(account: DepartmentTestAccount): StoredDemoSession {
+  resetDemoEnquiries();
   const fakeUserId = `user-${account.id}`;
   const mockUser: User = {
     id: fakeUserId,
@@ -361,6 +363,7 @@ export function setStoredTestSession(account: DepartmentTestAccount): StoredDemo
 
 export function clearStoredTestSession() {
   if (typeof window === "undefined") return;
+  resetDemoEnquiries();
   window.localStorage.removeItem(DEMO_AUTH_STORAGE_KEY);
   setWorkspaceDepartmentId(null);
   window.dispatchEvent(new CustomEvent(DEMO_AUTH_CHANGE_EVENT, { detail: null }));

@@ -483,3 +483,36 @@ it("reopens the saved enquiry once and flags audit and readback issues instead o
   expect(onSaved).toHaveBeenCalledExactlyOnceWith("saved-42");
   expect(createEnquiry).toHaveBeenCalledTimes(1);
 });
+
+it("saves wizard selections into the demo overview only and clears them on logout", async () => {
+  const auth = await import("@/lib/demo-auth");
+  const { fetchSalesOverview } = await import("@/lib/sales");
+  const { SalesEnquiryWithSettings } = await import("./SalesEnquiryWithSettings");
+  const demo = auth.setStoredTestSession(auth.DEPARTMENT_TEST_ACCOUNTS[0]);
+  const onSaved = vi.fn();
+  try {
+    render(<QueryClientProvider client={new QueryClient()}>
+      <SalesEnquiryWithSettings actor={demo.user.id} open onOpenChange={vi.fn()} onSaved={onSaved}
+        customers={[]} contacts={[]} employees={[]} />
+    </QueryClientProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Guided Requirement Wizard" }));
+    const frame = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+    expect(new URL(frame.src).searchParams.get("intakeGroups")).toBe("1,2,3,4,5,6,7");
+    fireEvent(window, new MessageEvent("message", {
+      origin: window.location.origin, source: frame.contentWindow,
+      data: { bridgeId: new URL(frame.src).searchParams.get("bridge"), type: "SSM_GUIDED_REQUIREMENT_DRAFT",
+        wizardConfiguration: { masterRequirements: { "INT-0047": "24 V" } } },
+    }));
+    fireEvent.click(screen.getByText("Save demo draft"));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(createEnquiry).not.toHaveBeenCalled();
+    const id = onSaved.mock.calls[0][0];
+    const saved = (await fetchSalesOverview()).enquiries.find(row => row.id === id);
+    expect(saved?.requirement_summary).toContain("INT-0047: 24 V");
+    auth.clearStoredTestSession();
+    auth.setStoredTestSession(demo.account);
+    expect((await fetchSalesOverview()).enquiries.some(row => row.id === id)).toBe(false);
+  } finally {
+    auth.clearStoredTestSession();
+  }
+});

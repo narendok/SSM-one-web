@@ -1,3 +1,4 @@
+import { demoEnquiries } from "./demo-enquiries";
 import { getStoredTestSession } from "./demo-auth";
 import { readSalesRegister } from "./sales-register";
 import { supabase } from "@/integrations/supabase/client";
@@ -61,14 +62,15 @@ function fetchOpportunities() {
 }
 
 export async function fetchSalesOverview(): Promise<{ customers: SalesCustomer[]; contacts: SalesContact[]; enquiries: SalesEnquiry[]; opportunities: SalesOpportunity[]; clientProjects: Project[] | null; masterSpecifications: MasterSpecificationSummary[]; requirements: CustomerRequirement[]; feasibilityReviews: FeasibilityReview[]; feasibilityProvenance: FeasibilityProvenanceState; commercialRecords: CommercialRecord[]; baselines: RequirementBaseline[]; portalAccess: PortalAccess[]; handovers: SalesHandover[]; departments: Array<{ id: string; name: string; code: string | null }>; employees: Array<{ user_id: string; display_name: string | null; official_email: string | null }>; supportTickets: CustomerSupportTicket[] | null }> {
-  if (getStoredTestSession()) {
+  const demo = getStoredTestSession();
+  if (demo) {
     const feasibility = withUnavailableFeasibilityProvenance(
       structuredClone(SAMPLE_FEASIBILITY_REVIEWS) as DeployedFeasibilityReview[],
     );
     return {
       customers: structuredClone(SAMPLE_OEM_CUSTOMERS),
       contacts: structuredClone(SAMPLE_CONTACTS),
-      enquiries: structuredClone(SAMPLE_ENQUIRIES),
+      enquiries: [...demoEnquiries(demo.user.id), ...structuredClone(SAMPLE_ENQUIRIES)],
       opportunities: structuredClone(SAMPLE_OPPORTUNITIES),
       clientProjects: structuredClone(SAMPLE_LIFECYCLE_PROJECTS),
       requirements: structuredClone(SAMPLE_REQUIREMENTS),

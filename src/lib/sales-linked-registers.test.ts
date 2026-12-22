@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fetchSalesOverview } from "./sales";
 
-const demo = vi.hoisted(() => vi.fn(() => false));
+const demo = vi.hoisted(() => vi.fn<() => false | { user: { id: string } }>(() => false));
 vi.mock("./demo-auth", () => ({ getStoredTestSession: demo }));
 
 const { failReview } = vi.hoisted(() => ({ failReview: { current: false } }));
@@ -37,7 +37,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 
 describe("Sales overview linked records", () => {
   it("opens the demo overview without database calls and isolates draft edits across sessions", async () => {
-    demo.mockReturnValue(true);
+    demo.mockReturnValue({ user: { id: "user-demo" } });
     try {
       const first = await fetchSalesOverview();
       expect(first.customers).toHaveLength(10);
