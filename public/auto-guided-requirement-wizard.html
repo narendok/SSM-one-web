@@ -2776,12 +2776,15 @@
     let receivedProposalRows = false;
     const waitForSelections = new URLSearchParams(window.location.search).get('waitForSelections') === '1';
     const reviewedAnswers = new Map();
-    let wizardInputEventActive = false;
+    let wizardInputEvent = null;
     const wizardArrayProxies = new WeakMap();
-    const markWizardInput = () => {
-      wizardInputEventActive = true;
-      queueMicrotask(() => {
-        wizardInputEventActive = false;
+    const markWizardInput = event => {
+      // A browser can flush microtasks between capture and the target handler.
+      // Wait for dispatch to finish, but count mutations only during the event.
+      wizardInputEvent = event;
+      setTimeout(() => {
+        if (wizardInputEvent !== event) return;
+        wizardInputEvent = null;
         if (typeof syncGraphicParameterSuggestions === 'function') syncGraphicParameterSuggestions();
       });
     };
@@ -2832,7 +2835,12 @@
       deviceViewMode: 'isometric' // Single graphical preview; no alternate presentation mode
     }, {
       set(target, key, value) {
-        if (wizardInputEventActive) userChosenWizardKeys.add(String(key));
+        // Country and vehicle presets also synchronize the CAN checkbox.
+        // A synchronized default is not a customer selection.
+        if (wizardInputEvent?.eventPhase && (key !== 'hasCAN' ||
+            wizardInputEvent.target?.matches?.('#io_can_fd, #net_can, #sb-rec-can, #m-rec-can, #fva-can-bus'))) {
+          userChosenWizardKeys.add(String(key));
+        }
         return Reflect.set(target, key, value);
       },
       get(target, key, receiver) {
@@ -2841,7 +2849,7 @@
         if (!wizardArrayProxies.has(value)) {
           wizardArrayProxies.set(value, new Proxy(value, {
             set(array, property, nextValue) {
-              if (wizardInputEventActive) userChosenWizardKeys.add(String(key));
+              if (wizardInputEvent?.eventPhase) userChosenWizardKeys.add(String(key));
               return Reflect.set(array, property, nextValue);
             }
           }));

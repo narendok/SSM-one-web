@@ -56,3 +56,36 @@ it.each([true, false])("restores reviewed Sales values across selection changes 
     w.close();
   }
 }, 20000);
+
+it("maps graphical choices after capture without accepting preset CAN", async () => {
+  const dom = new JSDOM(readFileSync("public/auto-guided-requirement-wizard.html", "utf8"), {
+    url: "https://example.test/auto-guided-requirement-wizard.html",
+    runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: new VirtualConsole(),
+    beforeParse(w) {
+      w.parent = { postMessage: vi.fn() };
+      w.scrollTo = vi.fn();
+      Object.defineProperty(w.HTMLElement.prototype, "innerText", {
+        get() { return this.textContent; },
+        set(value) { this.textContent = value; },
+      });
+    },
+  });
+  const w = dom.window;
+  try {
+    await new Promise(resolve => w.setTimeout(resolve, 10));
+    // Model the browser microtask checkpoint before an inline handler.
+    w.queueMicrotask = callback => callback();
+    const click = async id => {
+      w.document.getElementById(id).click();
+      await new Promise(resolve => w.setTimeout(resolve, 0));
+    };
+    const selected = id => w.document.querySelector('input[aria-label^="Select ' + id + ' "]')?.checked;
+    await click("vcard-truck");
+    await click("s1-ccard-india");
+    await click("pwr-raw");
+    for (const id of ["INT-0007", "INT-0427", "INT-0012", "INT-0046"]) expect(selected(id), id).toBe(true);
+    expect(selected("INT-0460")).toBeFalsy();
+    await click("io_can_fd");
+    expect(selected("INT-0460")).toBe(true);
+  } finally { w.close(); }
+}, 20000);
