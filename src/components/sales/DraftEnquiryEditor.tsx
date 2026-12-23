@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { GuidedRequirementWizardDialog } from "./GuidedRequirementWizardDialog";
+import { ParameterLabel } from "./EnquiryRequirements";
 
 export function DraftEnquiryEditor({ enquiry, policy, onClose, onSaved }: {
   enquiry: SalesEnquiry; policy: IntakePolicy; onClose: () => void; onSaved: () => void;
@@ -18,9 +19,18 @@ export function DraftEnquiryEditor({ enquiry, policy, onClose, onSaved }: {
   const client = useQueryClient();
   const [summary, setSummary] = useState(enquiry.requirement_summary);
   const [wizard, setWizard] = useState(false);
+  const [rowEdits, setRowEdits] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [check, setCheck] = useState(false);
   const rows = readEnquiryGuidedParameters(summary);
+  function currentSummary() {
+    let result = summary;
+    for (const [id, value] of Object.entries(rowEdits)) {
+      if (!value.trim() || /[\r\n]/.test(value)) return null;
+      result = result.replace(new RegExp("^" + id + ": .*$", "m"), () => id + ": " + value.trim());
+    }
+    return result.length <= 4000 ? result : null;
+  }
   function apply(fields: GuidedMasterSpecFields, restored?: string[]) {
     if (restored && (restored.length !== rows.length || rows.some((row, i) => row.id !== restored[i])))
       return "The selection changed. Reopen the wizard.";
@@ -33,15 +43,17 @@ export function DraftEnquiryEditor({ enquiry, policy, onClose, onSaved }: {
       : [summary.trim(), replacement].filter(Boolean).join("\n\n");
     if (result.length > 4000) return "Shorten the selected values to fit the enquiry summary.";
     setSummary(result);
+    setRowEdits({});
   }
   async function save() {
     if (saving || check) return;
-    if (summary.trim().length < 3 || invalidGuidedSelection(summary)) {
+    const latest = currentSummary();
+    if (!latest || latest.trim().length < 3 || invalidGuidedSelection(latest)) {
       toast.error("Check the summary and selected parameter list."); return;
     }
     setSaving(true);
     try {
-      const result = await revise({ data: { enquiryId: enquiry.id, updatedAt: enquiry.updated_at, requirementSummary: summary.trim() } });
+      const result = await revise({ data: { enquiryId: enquiry.id, updatedAt: enquiry.updated_at, requirementSummary: latest.trim() } });
       if (!result.activityConfirmed) toast.warning("Draft saved. Verify the activity log separately.");
       setCheck(true);
       await client.invalidateQueries({ queryKey: ["sales_overview"] }, { throwOnError: true });
@@ -56,18 +68,29 @@ export function DraftEnquiryEditor({ enquiry, policy, onClose, onSaved }: {
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader><DialogTitle>Edit draft enquiry</DialogTitle>
           <DialogDescription>Changes apply to this enquiry before a proposal is linked.</DialogDescription></DialogHeader>
-        <Button type="button" variant="outline" disabled={saving || check} onClick={() => setWizard(true)}>Guided Requirement Wizard</Button>
+        <Button type="button" variant="outline" disabled={saving || check} onClick={() => { const latest = currentSummary(); if (!latest) { toast.error("Check selected values."); return; } setSummary(latest); setRowEdits({}); setWizard(true); }}>Guided Requirement Wizard</Button>
         <label className="text-sm font-medium">Requirement summary
-          <Textarea value={summary} maxLength={4000} disabled={saving || check} onChange={event => setSummary(event.target.value)} />
+          <Textarea value={summary} maxLength={4000} disabled={saving || check} onChange={event => { setSummary(event.target.value); setRowEdits({}); }} />
         </label>
+        {!!rows.length && <section aria-label="Selected parameter review" className="space-y-2">
+          <h3 className="font-medium">Review selected parameters</h3>
+          <table className="w-full table-fixed text-left text-sm"><thead><tr>
+            <th scope="col" className="w-1/2">Parameter</th><th scope="col">Selected value</th>
+          </tr></thead><tbody>{rows.map(row => <tr key={row.id} className="border-t align-top">
+            <th scope="row" className="py-2 pr-2 font-medium"><ParameterLabel id={row.id} /></th>
+            <td className="py-2"><Textarea aria-label={"Review " + row.id} value={rowEdits[row.id] ?? row.value}
+              maxLength={2000} disabled={saving || check} onChange={event => setRowEdits(current => ({ ...current, [row.id]: event.target.value }))} /></td>
+          </tr>)}</tbody></table>
+        </section>}
         {check ? <Button onClick={async () => { await client.invalidateQueries({ queryKey: ["sales_overview"] }); onSaved(); }}>Refresh and close</Button>
-          : <Button disabled={saving || summary.trim() === enquiry.requirement_summary.trim()} onClick={() => void save()}>{saving ? "Saving…" : "Save changes"}</Button>}
+          : <Button disabled={saving || currentSummary()?.trim() === enquiry.requirement_summary.trim()} onClick={() => void save()}>{saving ? "Saving…" : "Save changes"}</Button>}
       </DialogContent>
     </Dialog>
     <GuidedRequirementWizardDialog open={wizard} policy={policy} onOpenChange={setWizard}
       readSelections={() => rows.map(row => ({ ...row, included: true }))} onApplyDraft={apply}
       onClearSelections={ids => {
         if (ids.length !== rows.length || rows.some((row, i) => row.id !== ids[i])) return "Reopen the wizard.";
+        setRowEdits({});
         setSummary(summary.replace(/^Selected Master Parameters \(\d+\):(?:\r?\nINT-\d{4}: .+)+/m, "").trim());
       }} />
   </>;

@@ -46,3 +46,14 @@ it("restores selected rows into the wizard", () => {
     rows: [{ id: "INT-0012", value: "Original", included: true }],
   }), window.location.origin);
 });
+
+it("saves an edited catalogue row while retaining surrounding notes", async () => {
+  revise.mockResolvedValue({ activityConfirmed: true });
+  open();
+  const row = screen.getByRole("textbox", { name: "Review INT-0012" });
+  fireEvent.change(row, { target: { value: "Reviewed" } });
+  fireEvent.click(screen.getByText("Save changes"));
+  await waitFor(() => expect(revise).toHaveBeenCalledWith({ data: expect.objectContaining({
+    requirementSummary: enquiry.requirement_summary.replace("Original", "Reviewed"),
+  }) }));
+});
