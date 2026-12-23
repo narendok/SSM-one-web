@@ -223,6 +223,8 @@ export function CreateGRNDialog({
       );
       qc.invalidateQueries({ queryKey: ["purchase_orders"] }); void qc.invalidateQueries({queryKey:["department_dashboard","procurement"]});
       qc.invalidateQueries({ queryKey: ["grns"] });
+      void qc.invalidateQueries({ queryKey: ["finance-receipt-review"] });
+      void qc.invalidateQueries({ queryKey: ["ap-inbox"] });
       qc.invalidateQueries({ queryKey: ["procurement_parts"] });
       qc.invalidateQueries({ queryKey: ["components"] });
       void qc.invalidateQueries({ queryKey: ["incoming_inspections"] });
