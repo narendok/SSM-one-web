@@ -83,7 +83,7 @@ function EnquiriesPage() {
         contacts={sales.data?.contacts ?? []}
         employees={sales.data?.employees ?? []}
       />
-      {newProposalOpen && <OpportunityDialog actor={user?.id} onDemoSaved={item => { setOpportunityView("overview"); setOpportunityDetail(item); }} key={JSON.stringify([user?.id, proposalSource?.id])}
+      {newProposalOpen && <OpportunityDialog actor={user?.id} onVerified={item => { setOpportunityView("feasibility"); setOpportunityDetail(item); }} onDemoSaved={item => { setOpportunityView("overview"); setOpportunityDetail(item); }} key={JSON.stringify([user?.id, proposalSource?.id])}
         sourceEnquiry={proposalSource}
         open={newProposalOpen}
         onOpenChange={setNewProposalOpen}

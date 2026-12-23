@@ -797,3 +797,31 @@ it("links an active customer to the original enquiry and refreshes without repla
   expect(linkCustomer).toHaveBeenCalledExactlyOnceWith({data:{customerId:buyer.id,enquiryId:draft.id,updatedAt:draft.updated_at}});
   expect(screen.getByText("Reviewed intake")).toBeTruthy();
 });
+
+it("opens only the verified proposal in the current Sales register after a read-only retry", async () => {
+  const settings = await import("./useIntakePolicy");
+  const policy = vi.spyOn(settings,"useIntakePolicy").mockReturnValue({policy:undefined, failed:false, retry:vi.fn()});
+  try {
+    const client = new QueryClient();
+    const open = vi.fn();
+    const item = {id:"opp", customer, enquiry_id:null};
+    const spec = {id:"spec", opportunity_id:"opp", current_version:1, customer_id:customer.id};
+    const overview = (version:number) => client.setQueryData(["sales_overview","seller"], {
+      opportunities:[item], masterSpecifications:[{...spec,current_version:version}],
+    });
+    overview(2);
+    createOpportunity.mockResolvedValue({id:"opp",opportunityNumber:"OP-5"});
+    saveSpecification.mockResolvedValue({specificationId:"spec",versionId:"v1",specificationNumber:"S-5",versionNumber:1,readback:"confirmed"});
+    render(<QueryClientProvider client={client}><OpportunityDialog actor="seller" onVerified={open} open
+      onOpenChange={vi.fn()} customers={[customer]} contacts={[]} enquiries={[]} /></QueryClientProvider>);
+    await completeRequiredFields();
+    fireEvent.submit(screen.getByText("Save proposed project").closest("form")!);
+    await screen.findByText(/not both visible/);
+    expect(open).not.toHaveBeenCalled();
+    overview(1);
+    fireEvent.click(screen.getByText("Retry sales refresh"));
+    await waitFor(()=>expect(open).toHaveBeenCalledExactlyOnceWith(item));
+    expect(createOpportunity).toHaveBeenCalledTimes(1);
+    expect(saveSpecification).toHaveBeenCalledTimes(1);
+  } finally { policy.mockRestore(); }
+});

@@ -114,8 +114,7 @@ export function EnquiryDetail({
             ))}
             {linkedOpportunities.length === 0 && (
               <p className="rounded-md border p-3 text-sm text-muted-foreground">
-                This enquiry has no linked opportunity. Department review routing is currently
-                unavailable.
+                Create a proposed project with a linked customer to prepare department review from its saved specification.
               </p>
             )}
           </div>

@@ -1,3 +1,5 @@
+import { salesOverviewQueryKey } from "@/lib/sales-overview-query";
+import type { SalesOpportunity, MasterSpecificationSummary } from "@/lib/sales";
 import { verifySavedProposal, type ProposalCheck } from "@/lib/verify-saved-proposal";
 import { snapshotParameters } from "@/lib/snapshot-parameters";
 import { readbackWarning } from "@/lib/specification-readback";
@@ -171,7 +173,7 @@ export function EnquiryDialog({ demoActor, open, onOpenChange, customers, contac
       const selected = contactsForCustomer.find(contact => contact.id === id);
       if (selected && customerId === NONE) setCustomerId(selected.customer_id);
       setContactId(id);
-    }} options={[{ value: NONE, label: "Unknown / not linked yet" }, ...contactsForCustomer.map((contact) => ({ value: contact.id, label: customerId === NONE ? contact.full_name + " · " + customers.find(item => item.id === contact.customer_id)?.customer_code : contact.full_name }))]} /><div className="grid gap-3 sm:grid-cols-3"><FieldSelect label="Source" value={source} onValueChange={(value) => setSource(value as typeof source)} options={["manual", "website", "email", "gmail", "referral", "existing_customer", "marketing", "other"].map((value) => ({ value, label: value.replaceAll("_", " ") }))} /><FieldSelect label="Priority" value={priority} onValueChange={(value) => setPriority(value as typeof priority)} options={["low", "medium", "high", "urgent"].map((value) => ({ value, label: value }))} /><div><Label>Enquiry date</Label><Input name="enquiryDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required /></div></div><div><Label>Requirement summary</Label><Textarea name="requirementSummary" maxLength={4000} required placeholder="What is being requested? Use Unknown or To be confirmed where details are not available." /></div><div className="grid gap-3 sm:grid-cols-2"><div><Label>Industry / application</Label><Input name="application" maxLength={240} placeholder="Unknown / To be confirmed" /></div><div><Label>Product family</Label><Input name="productFamily" maxLength={240} placeholder="Distinct from delivery project type" /></div><div><Label>Estimated volume</Label><Input name="estimatedVolume" maxLength={240} placeholder="Unknown / To be confirmed" /></div><div><Label>Expected timeline</Label><Input name="expectedTimeline" maxLength={240} placeholder="Unknown / To be confirmed" /></div></div><div><Label>Next action</Label><Input name="nextAction" maxLength={1000} placeholder="Optional" /></div><div><Label>Next action date</Label><Input name="nextActionDate" type="date" /></div><div className="border p-3 text-sm text-muted-foreground">Department review can be prepared after this enquiry is saved. Sending for review is unavailable because no protected enquiry-routing or notification action is deployed.</div><DialogFooter><Button type="submit" disabled={isSubmitting}>{isSubmitting ? "Saving…" : demoActor ? "Save demo draft" : "Save draft"}</Button><Button type="button" variant="outline" disabled title="No protected enquiry review-dispatch action is available">Save &amp; send for review</Button></DialogFooter></form></DialogContent></Dialog><CreateCustomerDialog open={customerOpen} onOpenChange={setCustomerOpen} employees={employees} onCreated={(customer) => { setCustomerId(customer.id); setContactId(NONE); }} /><GuidedRequirementWizardDialog policy={policy} open={open && wizardOpen} onOpenChange={setWizardOpen} readSelections={readEnquirySelections} onClearSelections={clearEnquirySelections} onApplyDraft={applyEnquiryDraft} /></>;
+    }} options={[{ value: NONE, label: "Unknown / not linked yet" }, ...contactsForCustomer.map((contact) => ({ value: contact.id, label: customerId === NONE ? contact.full_name + " · " + customers.find(item => item.id === contact.customer_id)?.customer_code : contact.full_name }))]} /><div className="grid gap-3 sm:grid-cols-3"><FieldSelect label="Source" value={source} onValueChange={(value) => setSource(value as typeof source)} options={["manual", "website", "email", "gmail", "referral", "existing_customer", "marketing", "other"].map((value) => ({ value, label: value.replaceAll("_", " ") }))} /><FieldSelect label="Priority" value={priority} onValueChange={(value) => setPriority(value as typeof priority)} options={["low", "medium", "high", "urgent"].map((value) => ({ value, label: value }))} /><div><Label>Enquiry date</Label><Input name="enquiryDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required /></div></div><div><Label>Requirement summary</Label><Textarea name="requirementSummary" maxLength={4000} required placeholder="What is being requested? Use Unknown or To be confirmed where details are not available." /></div><div className="grid gap-3 sm:grid-cols-2"><div><Label>Industry / application</Label><Input name="application" maxLength={240} placeholder="Unknown / To be confirmed" /></div><div><Label>Product family</Label><Input name="productFamily" maxLength={240} placeholder="Distinct from delivery project type" /></div><div><Label>Estimated volume</Label><Input name="estimatedVolume" maxLength={240} placeholder="Unknown / To be confirmed" /></div><div><Label>Expected timeline</Label><Input name="expectedTimeline" maxLength={240} placeholder="Unknown / To be confirmed" /></div></div><div><Label>Next action</Label><Input name="nextAction" maxLength={1000} placeholder="Optional" /></div><div><Label>Next action date</Label><Input name="nextActionDate" type="date" /></div><div className="border p-3 text-sm text-muted-foreground">Save this enquiry, link a customer and create a proposed project. Department review uses the saved specification revision.</div><DialogFooter><Button type="submit" disabled={isSubmitting}>{isSubmitting ? "Saving…" : demoActor ? "Save demo draft" : "Save draft"}</Button></DialogFooter></form></DialogContent></Dialog><CreateCustomerDialog open={customerOpen} onOpenChange={setCustomerOpen} employees={employees} onCreated={(customer) => { setCustomerId(customer.id); setContactId(NONE); }} /><GuidedRequirementWizardDialog policy={policy} open={open && wizardOpen} onOpenChange={setWizardOpen} readSelections={readEnquirySelections} onClearSelections={clearEnquirySelections} onApplyDraft={applyEnquiryDraft} /></>;
 }
 
 function enquiryDraftFields(enquiry?: SalesEnquiry | null): Record<string, string> {
@@ -184,7 +186,7 @@ function enquiryDraftFields(enquiry?: SalesEnquiry | null): Record<string, strin
   };
 }
 
-export function OpportunityDialog({ actor, onDemoSaved, open, onOpenChange, customers, contacts, enquiries, sourceEnquiry }: { actor?: string; open: boolean; onOpenChange: (open: boolean) => void; customers: SalesCustomer[]; contacts: SalesContact[]; enquiries: SalesEnquiry[]; sourceEnquiry?: SalesEnquiry | null; onDemoSaved?: (item: import("@/lib/sales").SalesOpportunity) => void }) {
+export function OpportunityDialog({ actor, onVerified, onDemoSaved, open, onOpenChange, customers, contacts, enquiries, sourceEnquiry }: { actor?: string; open: boolean; onOpenChange: (open: boolean) => void; customers: SalesCustomer[]; contacts: SalesContact[]; enquiries: SalesEnquiry[]; sourceEnquiry?: SalesEnquiry | null; onVerified?: (item: SalesOpportunity) => void; onDemoSaved?: (item: import("@/lib/sales").SalesOpportunity) => void }) {
   const demo = actor?.startsWith("user-");
   const settings = useIntakePolicy(actor, open && !demo);
   const intake = demo ? { ...settings, policy: originalIntake } : settings;
@@ -322,6 +324,21 @@ export function OpportunityDialog({ actor, onDemoSaved, open, onOpenChange, cust
     onOpenChange(nextOpen);
   }
 
+  function openVerifiedProposal(saved: ProposalCheck) {
+    if (!onVerified) return;
+    const overview = queryClient.getQueryData<{
+      opportunities: SalesOpportunity[]; masterSpecifications: MasterSpecificationSummary[];
+    }>(salesOverviewQueryKey(actor ?? null));
+    const item = overview?.opportunities.find(row => row.id === saved.opportunityId);
+    const spec = overview?.masterSpecifications.find(row => row.opportunity_id === saved.opportunityId);
+    if (!actor || !item || item.customer?.id !== saved.customerId ||
+        (item.enquiry_id ?? NONE) !== enquiryId || !spec || spec.id !== saved.specificationId ||
+        spec.customer_id !== saved.customerId || spec.current_version !== saved.versionNumber) {
+      throw new Error("The saved proposal and specification revision are not both visible in this Sales view. Refresh without submitting again.");
+    }
+    onVerified(item);
+  }
+
   async function recheckProposal() {
     if (!completedSave?.warning || isRefreshing || getStoredTestSession()) return;
     setIsRefreshing(true);
@@ -340,7 +357,8 @@ export function OpportunityDialog({ actor, onDemoSaved, open, onOpenChange, cust
   async function refreshSalesOverview(closeAfterRefresh: boolean) {
     setIsRefreshing(true); setRefreshError(null);
     try {
-      await refresh(queryClient);
+      await queryClient.invalidateQueries({queryKey:["sales_overview"]}, {throwOnError:true});
+      if (closeAfterRefresh && completedSave) openVerifiedProposal(completedSave);
       toast.success(closeAfterRefresh ? "Sales list refreshed." : "Sales data refresh requested. Reconcile the saved opportunity before creating another proposal.");
       if (closeAfterRefresh) {
         resetCompletedDraft();
@@ -408,8 +426,9 @@ export function OpportunityDialog({ actor, onDemoSaved, open, onOpenChange, cust
       const completed = { ...receipt, opportunityNumber: opportunity.opportunityNumber, opportunityId: opportunity.id, customerId, draft, warning };
       setCompletedSave(completed); setKnownOpportunity(null);
       try {
-        await refresh(queryClient);
+        await queryClient.invalidateQueries({queryKey:["sales_overview"]}, {throwOnError:true});
         if (warning) return;
+        openVerifiedProposal(completed);
         toast.success(`Proposed project ${opportunity.opportunityNumber} saved with ${receipt.specificationNumber} rev ${receipt.versionNumber}`);
         resetCompletedDraft(); onOpenChange(false);
       } catch (cause) {

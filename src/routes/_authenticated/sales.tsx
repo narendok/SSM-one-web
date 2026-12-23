@@ -79,6 +79,7 @@ function SalesRoute() {
 function SalesDashboardPage() {
   const [dialog, setDialog] = useState<"enquiry" | null>(null);
   const canManageSales = usePermission("sales.manage");
+  const [linkedView, setLinkedView] = useState<"overview" | "feasibility">("overview");
   const [linkedId, setLinkedId] = useState<string | null>(null);
   const [proposalSourceId, setProposalSourceId] = useState<string | null>(null);
   const [selectedEnquiryId, setSelectedEnquiryId] = useState<string | null>(null);
@@ -131,6 +132,7 @@ function SalesDashboardPage() {
           linkedOpportunities={sales.data?.opportunities.filter((item) => item.enquiry_id === selectedEnquiryId) ?? []}
           onOpenOpportunity={(item) => {
             setSelectedEnquiryId(null);
+            setLinkedView("overview");
             setLinkedId(item.id);
           }}
           onStartProposal={canManageSales ? (enquiry) => {
@@ -140,7 +142,7 @@ function SalesDashboardPage() {
           onOpenChange={(open) => !open && setSelectedEnquiryId(null)}
         />
         {canManageSales && proposalSource && sales.data && (
-          <OpportunityDialog actor={user?.id} onDemoSaved={item => setLinkedId(item.id)}
+          <OpportunityDialog actor={user?.id} onVerified={item => { setLinkedView("feasibility"); setLinkedId(item.id); }} onDemoSaved={item => { setLinkedView("overview"); setLinkedId(item.id); }}
             key={JSON.stringify([user?.id, proposalSource.id])}
             open
             sourceEnquiry={proposalSource}
@@ -153,6 +155,7 @@ function SalesDashboardPage() {
         {linkedId && <LinkedOpportunity
           key={JSON.stringify([user?.id, linkedId])}
           opportunityId={linkedId}
+          opportunityView={linkedView}
           onClose={() => setLinkedId(null)}
           setSelectedEnquiryId={setSelectedEnquiryId}
           setSpecificationDetail={setDetail}
