@@ -20,6 +20,7 @@ it("shows dispatched build snapshots and links to the matching complaint queue",
   render(<QueryClientProvider client={new QueryClient()}><DispatchHandoffs /></QueryClientProvider>);
   expect(await screen.findByText(/D-1/)).toBeTruthy();
   expect(screen.getByText(/SN1 · HW B · FW 2/)).toBeTruthy();
+  expect(screen.getByText("Report unit issue").closest("a")?.getAttribute("href")).toContain("dispatch=dispatch-1&unit=u1");
   expect(screen.getByRole("link", { name: "View complaints" }).getAttribute("href")).toContain("shipment=dispatch-1");
   expect(screen.getByRole("link", { name: "Register complaint" }).getAttribute("href")).toContain("dispatch=dispatch-1");
 });

@@ -321,7 +321,7 @@ it("registers a complaint from verified dispatch and reads back its reference", 
   mock.shippedUnits.mockReturnValue({ order: () => ({ range }) });
   const close = vi.fn();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = (dispatchHandoffId?: string) => (
+  const view = (dispatchHandoffId?: string, dispatchUnitId?: string) => (
     <QueryClientProvider client={client}>
       <Phase9ListPage
         config={{
@@ -334,11 +334,18 @@ it("registers a complaint from verified dispatch and reads back its reference", 
           ],
         }}
         dispatchHandoffId={dispatchHandoffId}
+        dispatchUnitId={dispatchUnitId}
         onDispatchHandoffClosed={close}
       />
     </QueryClientProvider>
   );
-  const { rerender } = render(view("dispatch-1"));
+  const { rerender } = render(view("dispatch-1", "wrong-unit"));
+  expect(await screen.findByText(/This unit could not be verified/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true);
+  rerender(view("dispatch-1", "unit-1"));
+  expect(await screen.findByText("WO-1")).toBeTruthy();
+  expect(screen.getByText("SER-1", { selector: "dd" })).toBeTruthy();
+  rerender(view("dispatch-1"));
   expect(await screen.findByText("DSP-1")).toBeTruthy();
   expect(mock.dispatchById).toHaveBeenCalledWith("status", "DISPATCHED", "id", "dispatch-1");
   expect(screen.getByText("Fleet · C-01")).toBeTruthy();

@@ -111,6 +111,7 @@ export function Phase9ListPage({
   queue: routeQueue,
   onQueueChange,
   dispatchHandoffId,
+  dispatchUnitId,
   onDispatchHandoffClosed,
 }: {
   config: Phase9Config;
@@ -121,6 +122,7 @@ export function Phase9ListPage({
   queue?: ComplaintQueue;
   onQueueChange?: (next: ComplaintQueue) => void;
   dispatchHandoffId?: string;
+  dispatchUnitId?: string;
   onDispatchHandoffClosed?: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -519,10 +521,11 @@ export function Phase9ListPage({
           </div>
         )}
         <CreateDialog
-          key={JSON.stringify([user?.id, config.table, dispatchHandoffId, complaintFilter])}
+          key={JSON.stringify([user?.id, config.table, dispatchHandoffId, dispatchUnitId, complaintFilter])}
           sourceId={complaintFilter}
           config={config}
           initialDispatchId={dispatchHandoffId}
+          initialUnitId={dispatchUnitId}
           open={open || Boolean(dispatchHandoffId)}
           onOpenChange={(next) => {
             setOpen(next);
@@ -552,19 +555,21 @@ function CreateDialog({
   sourceId,
   config,
   initialDispatchId,
+  initialUnitId,
   open,
   onOpenChange,
   onSaved,
 }: {
   config: Phase9Config;
   initialDispatchId?: string;
+  initialUnitId?: string;
   sourceId?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: (id: string, links: Record<string, string | null>) => void;
 }) {
   const { user } = useAuth();
-  const [values, setValues] = useState<Record<string, string>>((): Record<string, string> => sourceId ? { complaint_id: sourceId } : initialDispatchId ? { dispatch_id: initialDispatchId } : {});
+  const [values, setValues] = useState<Record<string, string>>((): Record<string, string> => sourceId ? { complaint_id: sourceId } : initialDispatchId ? { dispatch_id: initialDispatchId, production_unit_id: initialUnitId ?? "" } : {});
   const [dispatchNumber, setDispatchNumber] = useState("");
   const [searchedDispatchNumber, setSearchedDispatchNumber] = useState("");
   const isComplaint = config.table === "customer_complaints";
@@ -865,6 +870,9 @@ function CreateDialog({
                       ))}
                     </SelectContent>
                   </Select>
+                  {initialUnitId && values.production_unit_id === initialUnitId && !selectedUnit && shippedUnits.isSuccess && (
+                    <p role="alert">This unit could not be verified on the dispatch. Check the shipment and select an accessible serial.</p>
+                  )}
                   {selectedUnit && (
                     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-muted-foreground">
                       <dt>Shipped serial</dt>
@@ -1042,12 +1050,12 @@ function CreateDialog({
                   (selectedClaim.complaint_id ?? "") !== (values.complaint_id ?? ""))) ||
               config.inputs.some((i) => i.required && !values[i.key]?.trim()) ||
               (isComplaint && Boolean(values.production_unit_id) &&
-                (!shippedUnits.isSuccess || !shippedUnits.data.some((line) =>
+                (shippedUnits.isFetching || !shippedUnits.isSuccess || !shippedUnits.data.some((line) =>
                   line.production_unit_id === values.production_unit_id
                 ))) ||
               (isComplaint &&
                 Boolean(values.dispatch_id) &&
-                (!dispatches.isSuccess ||
+                (dispatches.isFetching || !dispatches.isSuccess ||
                   !dispatches.data.some((item) => item.id === values.dispatch_id)))
             }
             onClick={() => {
