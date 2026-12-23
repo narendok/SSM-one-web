@@ -128,7 +128,7 @@ function SalesDashboardPage() {
           contacts={sales.data?.contacts ?? []}
           employees={sales.data?.employees ?? []}
         />
-        <EnquiryDetail customers={sales.data?.customers} onLinked={() => void sales.refetch()}
+        <EnquiryDetail actorId={user?.id} canEdit={Boolean(canManageSales)} customers={sales.data?.customers} onLinked={() => void sales.refetch()}
           enquiry={sales.data?.enquiries.find((item) => item.id === selectedEnquiryId) ?? null}
           linkedOpportunities={sales.data?.opportunities.filter((item) => item.enquiry_id === selectedEnquiryId) ?? []}
           onOpenOpportunity={(item) => {

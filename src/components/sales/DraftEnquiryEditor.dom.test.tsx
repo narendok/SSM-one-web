@@ -70,3 +70,24 @@ it("keeps reviewed values when editing notes and preserves matching IDs in manua
     requirementSummary:"INT-0012: historical note\nNew notes\n\nSelected Master Parameters (1):\nINT-0012: Reviewed",
   })}));
 });
+
+it("reopens a Sales demo draft and saves reviewed rows without a server write", async () => {
+  const auth = await import("@/lib/demo-auth");
+  const store = await import("@/lib/demo-enquiries");
+  const { EnquiryDetail } = await import("./EnquiryDetail");
+  const actor = auth.loginAsTestAccount(auth.DEPARTMENT_TEST_ACCOUNTS.find(account => account.id === "sales")!).user.id;
+  try {
+    const id = store.saveDemoEnquiry(actor, {...enquiry,status:"draft"});
+    const saved = store.demoEnquiries(actor)[0];
+    const refresh = vi.fn();
+    render(<QueryClientProvider client={new QueryClient()}><EnquiryDetail actorId={actor} canEdit
+      enquiry={saved} onLinked={refresh} onOpenChange={vi.fn()} /></QueryClientProvider>);
+    fireEvent.click(screen.getByText("Edit draft requirements"));
+    fireEvent.change(await screen.findByLabelText("Review INT-0012"), {target:{value:"Updated"}});
+    fireEvent.click(screen.getByText("Save changes"));
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(store.demoEnquiries(actor)).toMatchObject([{id, requirement_summary:enquiry.requirement_summary.replace("Original","Updated")}]);
+    expect(store.reviseDemoEnquiry(actor,saved,"stale")).toBe(false);
+    expect(revise).not.toHaveBeenCalled();
+  } finally { auth.clearStoredTestSession(); store.resetDemoEnquiries(); }
+});

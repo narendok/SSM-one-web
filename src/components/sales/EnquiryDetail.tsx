@@ -1,3 +1,4 @@
+import { originalIntake } from "@/lib/intake-policy";
 import { DraftEnquiryEditor } from "./DraftEnquiryEditor";
 import { useIntakePolicy } from "./useIntakePolicy";
 import { useServerFn } from "@tanstack/react-start";
@@ -41,10 +42,14 @@ export function EnquiryDetail({
   const [linkError, setLinkError] = useState(false);
   const [editing, setEditing] = useState(false);
   const actor = getStoredTestSession()?.user.id;
-  const { policy } = useIntakePolicy(actorId, editing && !actor);
+  const demo = Boolean(actor && actor === actorId && enquiry?.id.startsWith("demo-enquiry-"));
+  const editable = Boolean(enquiry && canEdit && actorId && enquiry.status === "draft" &&
+    !linkedOpportunities.length && (demo || (!actor && realId.test(enquiry.id))));
+  const settings = useIntakePolicy(actorId, editing && editable && !demo);
+  const policy = demo ? originalIntake : settings.policy;
   return (
     <>
-    <Dialog open={Boolean(enquiry) && !editing} onOpenChange={onOpenChange}>
+    <Dialog open={Boolean(enquiry) && !(editing && editable)} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{enquiry?.enquiry_number ?? "Enquiry"}</DialogTitle>
@@ -128,7 +133,7 @@ export function EnquiryDetail({
           </div>
         )}
         <DialogFooter>
-          {enquiry && canEdit && enquiry.status === "draft" && !linkedOpportunities.length && !actor && actorId && /^[0-9a-f-]{36}$/i.test(enquiry.id) && <Button type="button" variant="outline" onClick={() => setEditing(true)}>Edit draft requirements</Button>}
+          {editable && <Button type="button" variant="outline" onClick={() => setEditing(true)}>Edit draft requirements</Button>}
           {enquiry && !enquiry.customer && onStartProposal && (
             enquiry.id.startsWith("demo-enquiry-") && onLinked ? (
               <form key={enquiry.id} className="flex flex-wrap items-center gap-2" onSubmit={event => {
@@ -167,7 +172,7 @@ export function EnquiryDetail({
         </DialogFooter>
       </DialogContent>
     </Dialog>
-    {editing && enquiry && (policy ? <DraftEnquiryEditor key={enquiry.id} enquiry={enquiry} policy={policy} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); onLinked?.(); }} /> : <Dialog open onOpenChange={open => !open && setEditing(false)}><DialogContent><DialogHeader><DialogTitle>Loading intake settings</DialogTitle></DialogHeader><Button onClick={() => setEditing(false)}>Close</Button></DialogContent></Dialog>)}
+    {editing && editable && enquiry && (policy ? <DraftEnquiryEditor key={actorId + ":" + enquiry.id} demoActor={demo ? actorId : undefined} enquiry={enquiry} policy={policy} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); onLinked?.(); }} /> : <Dialog open onOpenChange={open => !open && setEditing(false)}><DialogContent><DialogHeader><DialogTitle>{settings.failed ? "Intake settings unavailable" : "Loading intake settings"}</DialogTitle></DialogHeader>{settings.failed && <Button onClick={settings.retry}>Retry</Button>}<Button onClick={() => setEditing(false)}>Close</Button></DialogContent></Dialog>)}
     </>
   );
 }

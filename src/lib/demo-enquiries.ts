@@ -46,3 +46,13 @@ export function linkDemoCustomer(actor: string, id: string, customer: NonNullabl
   row.customer = structuredClone(customer);
   return true;
 }
+
+export function reviseDemoEnquiry(actor: string, original: SalesEnquiry, summary: string) {
+  const row = drafts.find(item => item.id === original.id);
+  if (!actor || owner !== actor || !row || row.status !== "draft" ||
+      row.updated_at !== original.updated_at || row.requirement_summary !== original.requirement_summary ||
+      proposals.some(item => item.enquiry_id === row.id)) return false;
+  row.requirement_summary = summary;
+  row.updated_at = new Date().toISOString();
+  return true;
+}

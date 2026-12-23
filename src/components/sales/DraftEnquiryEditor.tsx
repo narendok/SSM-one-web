@@ -1,3 +1,5 @@
+import { getStoredTestSession } from "@/lib/demo-auth";
+import { reviseDemoEnquiry } from "@/lib/demo-enquiries";
 import { replaceEnquiryAnswer } from "@/lib/guided-requirement-bridge";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -13,8 +15,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { GuidedRequirementWizardDialog } from "./GuidedRequirementWizardDialog";
 import { ParameterLabel } from "./EnquiryRequirements";
 
-export function DraftEnquiryEditor({ enquiry, policy, onClose, onSaved }: {
-  enquiry: SalesEnquiry; policy: IntakePolicy; onClose: () => void; onSaved: () => void;
+export function DraftEnquiryEditor({ demoActor, enquiry, policy, onClose, onSaved }: {
+  demoActor?: string; enquiry: SalesEnquiry; policy: IntakePolicy; onClose: () => void; onSaved: () => void;
 }) {
   const revise = useServerFn(reviseDraftEnquiry);
   const client = useQueryClient();
@@ -56,6 +58,15 @@ export function DraftEnquiryEditor({ enquiry, policy, onClose, onSaved }: {
     }
     setSaving(true);
     try {
+      const session = getStoredTestSession();
+      if (session || demoActor || original.id.startsWith("demo-enquiry-")) {
+        if (!demoActor || session?.user.id !== demoActor || !reviseDemoEnquiry(demoActor, original, latest.trim()))
+          throw new Error("Reopen the demo enquiry.");
+        setCheck(true);
+        await client.invalidateQueries({ queryKey: ["sales_overview"] }, { throwOnError: true });
+        onSaved();
+        return;
+      }
       const result = await revise({ data: { enquiryId: enquiry.id, updatedAt: original.updated_at, requirementSummary: latest.trim() } });
       if (!result.activityConfirmed) toast.warning("Draft saved. Verify the activity log separately.");
       setCheck(true);
@@ -70,7 +81,7 @@ export function DraftEnquiryEditor({ enquiry, policy, onClose, onSaved }: {
     <Dialog open onOpenChange={open => { if (!open && !saving) onClose(); }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader><DialogTitle>Edit draft enquiry</DialogTitle>
-          <DialogDescription>Changes apply to this enquiry before a proposal is linked.</DialogDescription></DialogHeader>
+          <DialogDescription>{demoActor && "Demo edits clear on refresh or sign-out. "}Changes apply to this enquiry before a proposal is linked.</DialogDescription></DialogHeader>
         <Button type="button" variant="outline" disabled={saving || check} onClick={() => { const latest = currentSummary(); if (!latest) { toast.error("Check selected values."); return; } setSummary(latest); setRowEdits({}); setWizard(true); }}>Guided Requirement Wizard</Button>
         <label className="text-sm font-medium">Requirement summary
           <Textarea value={preview ?? summary} maxLength={4000} disabled={saving || check || preview === null} onChange={event => { setSummary(event.target.value); setRowEdits({}); }} />
