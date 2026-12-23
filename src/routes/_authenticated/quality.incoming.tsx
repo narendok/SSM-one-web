@@ -1,3 +1,4 @@
+import { useOverdueInspections } from "@/components/phase6/useOverdueInspections";
 import { readInventoryPages } from "@/lib/assignment-pages";
 import { IqcSample, type IqcCounts } from "@/components/phase6/IqcSample";
 import { iqcCutoff, iqcQueue, iqcReviewHours } from "@/components/phase6/iqcQueue";
@@ -18,7 +19,8 @@ import { toast } from "sonner";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 export const Route = createFileRoute("/_authenticated/quality/incoming")({
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (search: Record<string, unknown>): {grn: string | undefined; inspection: string | undefined; queue?: "overdue"} => ({
+    queue: z.literal("overdue").optional().catch(undefined).parse(search.queue),
     grn: z.string().uuid().optional().catch(undefined).parse(search.grn),
     inspection: z.string().uuid().optional().catch(undefined).parse(search.inspection),
   }),
@@ -33,17 +35,9 @@ export const Route = createFileRoute("/_authenticated/quality/incoming")({
 function IncomingQualityPage({ actorId, grn, inspection }: { actorId: string; grn?: string; inspection?: string }) {
   const [findings, setFindings] = useState<Record<string, string>>({});
   const qc = useQueryClient();
-  const [overdueOnly, setOverdueOnly] = useState(false);
-  const overdue = useQuery({
-    queryKey: ["incoming_inspections", actorId, grn ?? "all", inspection ?? null, "overdue-count"],
-    refetchInterval: 60000,
-    queryFn: async () => {
-      const query = supabase.from("incoming_inspections").select("id", { count: "exact", head: true });
-      const { count, error } = await iqcQueue(query, grn, inspection, iqcCutoff(Date.now()));
-      if (error || count === null) throw new Error("Inspection count unavailable");
-      return count;
-    },
-  });
+  const overdueOnly = Route.useSearch().queue === "overdue";
+  const navigate = Route.useNavigate();
+  const overdue = useOverdueInspections(actorId, grn, inspection);
   const { data: inspections = [], isPending, isError, refetch } = useQuery({
     queryKey: ["incoming_inspections", actorId, grn ?? "all", inspection ?? null, overdueOnly],
     refetchInterval: overdueOnly ? 60000 : false,
@@ -104,7 +98,7 @@ function IncomingQualityPage({ actorId, grn, inspection }: { actorId: string; gr
           <p className="text-xs text-muted-foreground">From inspection creation, within the current selection. Review overdue lots with the QA lead.</p>
         </div>
         {overdue.isError && <Button variant="link" onClick={() => void overdue.refetch()}>Retry count</Button>}
-        <Button variant="outline" aria-pressed={overdueOnly} onClick={() => setOverdueOnly(!overdueOnly)}>
+        <Button variant="outline" aria-pressed={overdueOnly} onClick={() => void navigate({ search: { grn, inspection, queue: overdueOnly ? undefined : "overdue" } })}>
           {overdueOnly ? "Show all statuses" : "Review overdue"}
         </Button>
       </div>

@@ -1,3 +1,4 @@
+import { IncomingReviewCard } from "./IncomingReviewCard";
 import { PurchaseQueueLink } from "./PurchaseQueueLink";
 import { ComplaintQueueLink } from "./ComplaintQueueLink";
 import { useMemo, useState } from "react";
@@ -110,7 +111,7 @@ export function DepartmentLeadDashboard() {
           </section>
 
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {dashboard.data.metrics.map((metric) => (
+            {activeDepartment?.id === "operations" && user?.id && <IncomingReviewCard actorId={user.id} />}{dashboard.data.metrics.map((metric) => (
               <Card key={metric.label} className={cn("border-l-4", toneClasses[metric.tone ?? "default"])}>
                 <CardContent className="p-4">
                   <p className="text-sm text-muted-foreground">{metric.label}</p>
