@@ -7,13 +7,13 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TaskBoard } from "./TaskBoard";
 
-const identity = vi.hoisted(() => ({id:"task-user", listeners:new Set<() => void>()}));
+const identity = vi.hoisted(() => ({id:"task-user", permissions: [] as string[], listeners:new Set<() => void>()}));
 vi.mock("@/hooks/useAuth", async () => {
   const {useSyncExternalStore} = await import("react");
   return {useAuth: () => ({user:{id:useSyncExternalStore(listener => {
     identity.listeners.add(listener);
     return () => { identity.listeners.delete(listener); };
-  }, () => identity.id)},loading:false})};
+  }, () => identity.id)},permissions:identity.permissions,loading:false})};
 });
 const fetchTasks = vi.fn();
 
@@ -51,6 +51,7 @@ function renderBoard(initialEntry: string, embedded: boolean, setupFetch: () => 
 
 afterEach(() => {
   cleanup();
+  identity.permissions = [];
   fetchTasks.mockReset();
 });
 
@@ -238,4 +239,24 @@ it("isolates task rows and search state across account changes in the same sessi
   await act(async () => resolveNext([{...tasks[0],title:"Second account work"}]));
   expect(await screen.findByText("Second account work")).toBeTruthy();
   identity.id = "task-user";
+});
+
+it.each([true, false])("scopes the actual task drawer complaint link to Service access (%s)", async allowed => {
+  const { TaskDrawer } = await vi.importActual<typeof import("./TaskDrawer")>("./TaskDrawer");
+  identity.permissions = allowed ? ["customer_service.view"] : [];
+  const id = "01a4e204-0000-4000-8000-000000000001";
+  const task = { ...tasks[0], project: null, customer_complaint_id: id,
+    customer_complaint: { id, complaint_code: "CMP-47", title: "Repair request", status: "OPEN" },
+  } as import("@/lib/tasks").ProjectTask;
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  for (const key of ["task_checklist", "task_activity"]) client.setQueryData([key, task.id, identity.id], []);
+  const root = createRootRoute({component: Outlet});
+  const home = createRoute({getParentRoute: () => root, path: "/", component: () =>
+    <TaskDrawer actorId={identity.id} task={task} onOpenChange={vi.fn()} onEdit={vi.fn()} />});
+  const service = createRoute({getParentRoute: () => root, path: "/customer-service/complaints"});
+  const router = createRouter({routeTree: root.addChildren([home, service]), history: createMemoryHistory({initialEntries:["/"]})});
+  render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
+  await screen.findByRole("dialog");
+  if (allowed) expect(screen.getByRole("link", {name: /CMP-47/}).getAttribute("href")).toBe("/customer-service/complaints?complaint=" + id);
+  else expect(screen.queryByText(/CMP-47/)).toBeNull();
 });

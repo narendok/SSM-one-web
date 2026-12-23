@@ -1,3 +1,4 @@
+import { PermissionGate } from "@/components/PermissionGate";
 import { refreshTaskViews } from "@/lib/refresh-task-views";
 import { taskAssigneeLabel } from "@/lib/tasks";
 import { useState } from "react";
@@ -91,7 +92,16 @@ export function TaskDrawer({
             {task.project && <ContextLink to="/projects/$projectId" params={{ projectId: task.project.id }} label={`${task.project.code} — ${task.project.name}`} />}
             {task.purchase_request && <ContextLink to="/procurement/requests" label={`${task.purchase_request.request_number} — Purchase request`} />}
             {task.qms_capa && <ContextLink to="/qms/capa" label={`${task.qms_capa.capa_code} — ${task.qms_capa.title}`} />}
-            {task.customer_complaint && <ContextLink to="/customer-service/complaints" label={`${task.customer_complaint.complaint_code} — ${task.customer_complaint.title}`} />}
+            {task.customer_complaint && (
+              <PermissionGate permission="customer_service.view">
+                <Button asChild variant="outline" size="sm" className="justify-between">
+                  <Link to="/customer-service/complaints" search={{ complaint: task.customer_complaint.id }}>
+                    {task.customer_complaint.complaint_code} — {task.customer_complaint.title}
+                    <ExternalLink className="size-3.5" />
+                  </Link>
+                </Button>
+              </PermissionGate>
+            )}
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">

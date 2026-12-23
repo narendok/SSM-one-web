@@ -139,7 +139,7 @@ vi.mock("@/integrations/supabase/client", () => ({
                   {
                     id: "return",
                     return_code: "RMA-1",
-                    complaint: mock.returnClaim ? { dispatch_id: "dispatch-44", production_unit_id: "unit-1",
+                    complaint: mock.returnClaim ? { complaint_code: "CMP_44", dispatch_id: "dispatch-44", production_unit_id: "unit-1",
                       dispatch: { status: "DISPATCHED", dispatch_number: "DSP-44", customer_id: "cust",
                         customer: { display_name: "Demo Fleet", customer_code: "C_01" } } } : null,
                     warranty: mock.returnClaim === "claim" ? { claim_code: "WAR_1", eligibility_status: mock.eligibility,
@@ -157,7 +157,7 @@ vi.mock("@/integrations/supabase/client", () => ({
                     complaint_id: "complaint",
                     production_unit_id: mock.claimUnit,
                     unit: { serial_number: "SER-44", firmware_reference: "FW-R3" },
-                    complaint: { dispatch_id: "dispatch-44", production_unit_id: "unit-1", dispatch: { customer_id: "cust", customer: { display_name: "Demo Fleet", customer_code: "C_01" }, dispatch_number: "DSP-44", dispatched_at: "2026-09-23T01:00:00Z", status: "DISPATCHED" } },
+                    complaint: { complaint_code: "CMP_44", dispatch_id: "dispatch-44", production_unit_id: "unit-1", dispatch: { customer_id: "cust", customer: { display_name: "Demo Fleet", customer_code: "C_01" }, dispatch_number: "DSP-44", dispatched_at: "2026-09-23T01:00:00Z", status: "DISPATCHED" } },
                     eligibility_status: mock.eligibility,
                     eligibility_notes: mock.notes,
                     status: "OPEN",
@@ -863,10 +863,11 @@ it.each(["customer_warranty_claims", "customer_returns"] as const)("links the ma
   mock.returnClaim = "claim";
   render(<QueryClientProvider client={new QueryClient()}>
     <Phase9ListPage config={{ ...config, table, columns: [
-      { key: "dispatch_number", label: "Dispatch" }, { key: "dispatch_customer", label: "Dispatch customer" },
+      { key: "complaint_code", label: "Complaint" }, { key: "dispatch_number", label: "Dispatch" }, { key: "dispatch_customer", label: "Dispatch customer" },
     ] }} />
   </QueryClientProvider>);
   expect((await screen.findByRole("link", { name: "DSP-44" })).getAttribute("href")).toBe("/production/dispatch?shipment=dispatch-44");
+  expect(screen.getByRole("link", {name: "CMP_44"}).getAttribute("href")).toBe("/customer-service/complaints?complaint=complaint");
   expect(screen.getByText("Demo Fleet · C_01")).toBeTruthy();
 });
 
@@ -876,7 +877,7 @@ it.each(["customer_warranty_claims", "customer_returns"] as const)("withholds sh
   mock.serializedReturn = true;
   render(<QueryClientProvider client={new QueryClient()}>
     <Phase9ListPage config={{ ...config, table, columns: [
-      { key: "dispatch_number", label: "Dispatch" }, { key: "dispatch_customer", label: "Dispatch customer" },
+      { key: "complaint_code", label: "Complaint" }, { key: "dispatch_number", label: "Dispatch" }, { key: "dispatch_customer", label: "Dispatch customer" },
     ] }} />
   </QueryClientProvider>);
   expect(await screen.findByText("Check unit links")).toBeTruthy();
@@ -908,5 +909,29 @@ it("scopes the complaint register and creation link to the dispatch across queue
   rerender(view("shipment-b"));
   await waitFor(() => expect(mock.filter).toHaveBeenCalledWith("customer_complaints", "dispatch_id", "shipment-b"));
   fireEvent.click(screen.getByRole("button", {name:"Clear dispatch filter"}));
+  expect(clear).toHaveBeenCalledOnce();
+});
+
+it("opens only the linked ticket, including closed complaints, and never falls back to the full queue", async () => {
+  const clear = vi.fn();
+  mock.filter.mockImplementation((_table, _field, id) => ({
+    range: () => id === "available"
+      ? { data: [{id, complaint_code: "CMP_123", status: "CLOSED"}], count: 1, error: null }
+      : { data: [], count: 0, error: null },
+  }));
+  const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+  const view = (id: string) => <QueryClientProvider client={client}>
+    <Phase9ListPage config={{ ...config, table: "customer_complaints", columns: [{key: "complaint_code", label: "Code"}] }}
+      queue="mine" complaintFilter={id} clearComplaintFilter={clear} />
+  </QueryClientProvider>;
+  const { rerender } = render(view("available"));
+  await screen.findByText("CMP_123");
+  expect(mock.filter).toHaveBeenCalledWith("customer_complaints", "id", "available");
+  expect(screen.queryByRole("group", {name: "Complaint queue"})).toBeNull();
+  expect(screen.queryByRole("button", {name: "New record"})).toBeNull();
+  rerender(view("hidden"));
+  await screen.findByText("The selected complaint is unavailable.");
+  expect(screen.queryByText("CMP_123")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Show all records" }));
   expect(clear).toHaveBeenCalledOnce();
 });

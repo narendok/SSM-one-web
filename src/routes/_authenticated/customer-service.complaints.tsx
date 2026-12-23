@@ -4,20 +4,26 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PermissionGate } from "@/components/PermissionGate";
 import { Phase9ListPage } from "@/components/phase9/Phase9ListPage";
 export const Route = createFileRoute("/_authenticated/customer-service/complaints")({
-  validateSearch: (search: Record<string, unknown>): { queue?: ComplaintQueue; shipment?: string } => ({
-    shipment: z.string().uuid().optional().parse(search.shipment),
-    queue: parseComplaintQueue(search.queue),
-  }),
+  validateSearch: (search: Record<string, unknown>): { queue?: ComplaintQueue; shipment?: string; complaint?: string } => {
+    const complaint = z.string().uuid().optional().parse(search.complaint);
+    if (complaint) return { complaint };
+    return {
+      shipment: z.string().uuid().optional().parse(search.shipment),
+      queue: parseComplaintQueue(search.queue),
+    };
+  },
   component: Complaints,
 });
 
 function Complaints() {
-  const { queue, shipment } = Route.useSearch();
+  const { queue, shipment, complaint } = Route.useSearch();
   const navigate = Route.useNavigate();
   return (
     <PermissionGate permission="customer_service.view">
       <Phase9ListPage
-        key={shipment ?? "all"}
+        key={complaint ?? shipment ?? "all"}
+        complaintFilter={complaint}
+        clearComplaintFilter={() => void navigate({ search: {} })}
         shipmentFilter={shipment}
         clearShipmentFilter={() => void navigate({ search: { queue } })}
         queue={queue ?? "all"}

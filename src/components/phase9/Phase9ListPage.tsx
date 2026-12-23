@@ -129,12 +129,13 @@ export function Phase9ListPage({
   const [activeReturn, setActiveReturn] = useState<ReturnReviewRecord | null>(null);
   const { user } = useAuth();
   const isComplaintRegister = config.table === "customer_complaints";
+  const singleTicket = isComplaintRegister && Boolean(complaintFilter);
   const isReturnRegister = config.table === "customer_returns";
   const isWarrantyRegister = config.table === "customer_warranty_claims";
   const columnCount =
     config.columns.length + (isComplaintRegister || isWarrantyRegister || isReturnRegister ? 1 : 0);
   const [localQueue, setLocalQueue] = useState<ComplaintQueue>("all");
-  const queue = routeQueue ?? localQueue;
+  const queue = singleTicket ? "all" : routeQueue ?? localQueue;
   const cutoff = isComplaintRegister && (queue === "overdue" || queue === "response") ? complaintDay() : null;
   const setQueue = onQueueChange ?? setLocalQueue;
   const queryClient = useQueryClient();
@@ -157,7 +158,8 @@ export function Phase9ListPage({
               { count: "exact" },
             )
             .order("created_at", { ascending: false }).order("id");
-          if (shipmentFilter) query = query.eq("dispatch_id", shipmentFilter);
+          if (complaintFilter) query = query.eq("id", complaintFilter);
+          else if (shipmentFilter) query = query.eq("dispatch_id", shipmentFilter);
           if (queue !== "all") {
             query = query.in("status", [...activeComplaintStates]);
             if (cutoff) query = queue === "response"
@@ -255,18 +257,18 @@ export function Phase9ListPage({
         </div>
         {complaintFilter && <Button variant="outline" onClick={clearComplaintFilter}>Show all records</Button>}
         {shipmentFilter && <Button variant="outline" onClick={clearShipmentFilter}>Clear dispatch filter</Button>}
-        <PermissionGate permission={phase9WritePermissions[config.table]}>
+        {!singleTicket && <PermissionGate permission={phase9WritePermissions[config.table]}>
           {shipmentFilter ? <Button asChild>
             <Link to="/customer-service" search={{ dispatch: shipmentFilter }}>Register complaint for this dispatch</Link>
           </Button> : <Button onClick={() => setOpen(true)}>
             <Plus />
             {config.createLabel ?? "New record"}
           </Button>}
-        </PermissionGate>
+        </PermissionGate>}
       </div>
       {shipmentFilter && <p role="status">Showing complaints for the selected dispatch only. Queue filters apply within this dispatch.</p>}
       {complaintFilter && <p role="status">Showing records for the selected complaint only.</p>}
-      {isComplaintRegister && (
+      {isComplaintRegister && !singleTicket && (
         <div role="group" aria-label="Complaint queue" className="flex flex-wrap gap-2">
           {(Object.keys(complaintQueues) as ComplaintQueue[]).map((key) => (
             <Button
@@ -322,14 +324,20 @@ export function Phase9ListPage({
                 <TableRow key={String(record.id)} className={record.id === savedId ? "bg-primary/5" : undefined}>
                   {config.columns.map((column) => (
                     <TableCell key={column.key}>
-                      {column.key === "dispatch_number" && typeof record.dispatch_id === "string" &&
+                      {column.key === "complaint_code" && (isReturnRegister || isWarrantyRegister) &&
+                        typeof record.complaint_id === "string" && typeof record.complaint_code === "string" &&
+                        record.complaint_code !== "Unavailable"
+                        ? <Link className="text-primary underline" to="/customer-service/complaints" search={{ complaint: record.complaint_id }}>
+                            {record.complaint_code}
+                          </Link>
+                        : column.key === "dispatch_number" && typeof record.dispatch_id === "string" &&
                         typeof record.dispatch_number === "string" && record.dispatch_number !== "Unavailable"
                         ? <PermissionGate permission="production.view" fallback={record.dispatch_number}>
                           <Link className="text-primary hover:underline" to="/production/dispatch" search={{ shipment: record.dispatch_id }}>
                             {record.dispatch_number}
                           </Link>
                         </PermissionGate>
-                        : ["dispatch_number", "dispatch_customer", "shipped_serial", "claim_code", "disposition"].includes(column.key)
+                        : ["complaint_code", "dispatch_number", "dispatch_customer", "shipped_serial", "claim_code", "disposition"].includes(column.key)
                         ? String(record[column.key] ?? "—")
                         : column.key === "firmware_reference" ? <>
                           {String(record.firmware_reference ?? "—")}
@@ -468,7 +476,7 @@ export function Phase9ListPage({
                   className="py-10 text-center text-muted-foreground"
                   colSpan={columnCount}
                 >
-                  {shipmentFilter ? "No accessible complaints match this dispatch and queue." : "No records yet."}
+                  {singleTicket ? "The selected complaint is unavailable." : shipmentFilter ? "No accessible complaints match this dispatch and queue." : "No records yet."}
                 </TableCell>
               </TableRow>
             )}
