@@ -28,6 +28,12 @@ export function CustomerBaselineDrafts({
 }) {
   const [draft, setDraft] = useState<"PRS" | "DVP">("PRS");
   const rows = source.guidedParameters ?? [];
+  const [previewReference, setPreviewReference] = useState<string | null>(null);
+  const clientPreview = !issued && previewReference === reference;
+  const estimates = [
+    ["Volumes", source.volumes],
+    ["Schedule", source.schedule],
+  ].filter(([, value]) => value !== undefined);
 
   return (
     <section
@@ -39,9 +45,34 @@ export function CustomerBaselineDrafts({
           {issued ? "Issued PRS and DVP" : "Customer baseline drafts"}
         </h3>
         <p className="text-sm text-muted-foreground">
-          {reference} · {issued ? "Client review" : "Internal review"}
+          {reference} · {issued ? "Client review" : clientPreview ? "Client scope preview" : "Internal review"}
         </p>
       </div>
+      {!issued && (
+        <div className="space-y-2">
+          <Button type="button" variant="outline" size="sm" aria-pressed={clientPreview}
+            onClick={() => setPreviewReference(clientPreview ? null : reference)}>
+            {clientPreview ? "Back to internal review" : "Preview client scope"}
+          </Button>
+          {clientPreview && <p className="text-xs text-muted-foreground">
+            Preview of the selected revision only. Nothing has been sent. Check the free-text fields for internal notes before issuing.
+          </p>}
+          {!clientPreview && estimates.length > 0 && (
+            <aside aria-label="Internal Sales estimates" className="rounded-md bg-muted p-3 text-sm">
+              <h4 className="font-medium">Internal Sales estimates</h4>
+              <p className="text-xs text-muted-foreground">These two fields are excluded from client sign-off.</p>
+              <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+                {estimates.map(([label, value]) => (
+                  <div key={label} className="min-w-0">
+                    <dt className="font-medium">{label}</dt>
+                    <dd className="whitespace-pre-wrap break-words">{value?.trim() || "To be confirmed"}</dd>
+                  </div>
+                ))}
+              </dl>
+            </aside>
+          )}
+        </div>
+      )}
       <div className="flex gap-2" role="group" aria-label="Review draft">
         <Button
           type="button"
@@ -75,8 +106,6 @@ export function CustomerBaselineDrafts({
               ["Environment and IP", source.environmentAndIp],
               ["Requested standards", source.requestedStandards],
               ["Exclusions", source.exclusions],
-              ...(!issued && source.volumes !== undefined ? [["Volumes", source.volumes]] : []),
-              ...(!issued && source.schedule !== undefined ? [["Schedule", source.schedule]] : []),
             ].map(([label, value]) => (
               <div key={label} className="min-w-0">
                 <dt className="font-medium">{label}</dt>

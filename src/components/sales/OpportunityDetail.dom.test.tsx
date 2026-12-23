@@ -271,6 +271,13 @@ it.each([
     expect(screen.getByRole("cell", { name: "12 V nominal" })).toBeTruthy();
     expect(screen.getByText("Volumes", { selector: "dt" })).toBeTruthy();
     expect(screen.getByText("Schedule", { selector: "dt" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Preview client scope" }));
+    expect(screen.queryByText("Volumes", { selector: "dt" })).toBeNull();
+    expect(screen.queryByText("Schedule", { selector: "dt" })).toBeNull();
+    expect(screen.getByRole("cell", { name: "12 V nominal" })).toBeTruthy();
+    expect(screen.getByText("MASTER-2026-0001 · revision 3 · Client scope preview")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Back to internal review" }));
+    expect(screen.getByLabelText("Internal Sales estimates")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "DVP preview" }));
     expect(screen.getByRole("heading", { name: "Design Verification Plan" })).toBeTruthy();
     expect(screen.getByRole("cell", { name: "To be planned" })).toBeTruthy();
