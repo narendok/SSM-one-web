@@ -34,6 +34,9 @@ export interface PurchaseOrderItem {
 
 export interface PurchaseOrder {
   id: string;
+  quote_release_required?: boolean;
+  approved_at?: string | null;
+  approved_by?: string | null;
   po_number: string;
   vendor_id: string | null;
   status: PoStatus;

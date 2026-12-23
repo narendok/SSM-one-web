@@ -1,3 +1,4 @@
+import {dispatchAllowed} from "./po-release";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { renderPoHtml } from "@/lib/po-html";
@@ -13,6 +14,7 @@ export interface SendPoEmailInput {
 export interface SendPoEmailResult {
   /** true when the e-mail actually left through the mail provider */
   sent: boolean;
+  recordPending?: boolean;
   subject: string;
   html: string;
   to: string;
@@ -43,6 +45,8 @@ export const sendPoEmail = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }): Promise<SendPoEmailResult> => {
     const { supabase } = context;
+    const permission = await supabase.rpc("has_permission", {_user_id:context.userId,_permission_key:"procurement.edit"});
+    if(permission.error || permission.data!==true) throw new Error("Purchase edit permission required.");
     const { data: po, error } = await supabase
       .from("purchase_orders")
       .select(
@@ -54,6 +58,7 @@ export const sendPoEmail = createServerFn({ method: "POST" })
     if (!po) throw new Error("Purchase order not found");
 
     const order = po as unknown as PurchaseOrder;
+    if(!dispatchAllowed(order)) throw new Error("Purchase order unavailable for dispatch. Check release status.");
     const to = data.to.trim();
     const cc = parseList(data.cc);
     const subject = `Purchase Order ${order.po_number} — PartsBench`;
@@ -104,8 +109,14 @@ export const sendPoEmail = createServerFn({ method: "POST" })
       };
     }
 
-    const { error: rpcError } = await supabase.rpc("mark_po_sent", { _po_id: data.po_id, _address: to });
-    if (rpcError) throw new Error(rpcError.message);
+    try {
+      const {error:rpcError}=await supabase.rpc("mark_po_sent",{_po_id:data.po_id,_address:to});
+      if(rpcError)throw rpcError;
+      const saved=await supabase.from("purchase_orders").select("sent_to,sent_at").eq("id", data.po_id).single();
+      if(saved.error || !saved.data?.sent_at || saved.data.sent_to!==to || saved.data.sent_at===order.sent_at)throw new Error();
+    } catch {
+      return {sent:true,recordPending:true,subject,html,to,cc,po_number:order.po_number};
+    }
 
     return { sent: true, subject, html, to, cc, po_number: order.po_number };
   });

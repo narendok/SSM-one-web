@@ -1,3 +1,4 @@
+import {released} from "./po-release";
 import { formatMoney, type PurchaseOrder } from "@/lib/procurement";
 
 export function escapeHtml(s: string): string {
@@ -36,6 +37,7 @@ export function renderPoHtml(po: PurchaseOrder, opts?: { message?: string | null
   .sign{margin-top:64px;text-align:right}
   .msg{margin-top:16px;padding:10px 12px;background:#f8fafc;border-left:3px solid #94a3b8;white-space:pre-wrap}
 </style></head><body>
+${po.quote_release_required ? (po.status==="CANCELLED" ? "<strong>CANCELLED</strong>" : released(po) ? "<p>Revision 1 · Purchase lead released · "+escapeHtml(po.approved_at!)+"</p>" : "<strong>INTERNAL DRAFT · Pending purchase lead release</strong>") : ""}
 <div class="head">
   <div><h1>PartsBench</h1><div class="muted">Purchase Order</div></div>
   <div class="r">

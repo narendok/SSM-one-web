@@ -1,3 +1,5 @@
+import {dispatchAllowed,released} from "@/lib/po-release";
+import {supabase} from "@/integrations/supabase/client";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -38,6 +40,7 @@ export function PODetailView({
 }) {
   const qc = useQueryClient();
   const send = useServerFn(sendPoEmail);
+  const [reconcile,setReconcile]=useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
   const [to, setTo] = useState("");
@@ -48,6 +51,7 @@ export function PODetailView({
   const [closeReason, setCloseReason] = useState("");
 
   useEffect(() => {
+    setSendOpen(false);setClosing(null);
     if (po) {
       setTo(po.sent_to ?? po.vendor?.email ?? "");
       setCc("");
@@ -60,6 +64,19 @@ export function PODetailView({
     qc.invalidateQueries({ queryKey: ["purchase_orders"] });
   }
 
+  async function release() {
+    if(!po||!po.expected_delivery_date)return;
+    setBusy(true);
+    try{
+     const rpc=supabase.rpc.bind(supabase) as unknown as (name:"release_supplier_order",args:{p_po:string;p_due:string;p_total:number})=>Promise<{error:unknown;data:unknown}>;
+     const result=await rpc("release_supplier_order",{p_po:po.id,p_due:po.expected_delivery_date,p_total:po.total_amount});
+     if(result.error||result.data!==po.id)throw new Error("Release unavailable. Check Purchase lead assignment, approved terms and backend activation.");
+     const saved=await supabase.from("purchase_orders").select("approved_at,approved_by,status").eq("id",po.id).single();
+     if(saved.error||!saved.data?.approved_by||!saved.data.approved_at||saved.data.status!=="DRAFT")throw new Error("Refresh the order to confirm release before sending.");
+     toast.success("Released for dispatch. No email sent.");
+    } catch(e){toast.error(e instanceof Error?e.message:"Could not verify release.");}
+    finally{refresh();setBusy(false)}
+  }
   async function markSentOnly() {
     if (!po) return;
     setBusy(true);
@@ -84,6 +101,7 @@ export function PODetailView({
     setBusy(true);
     try {
       const res = await send({ data: { po_id: po.id, to: to.trim(), cc: cc.trim() || null, message: message.trim() || null } });
+      if(res.recordPending){setReconcile(ids=>[...ids,po.id]);setSendOpen(false);setFallback(null);refresh();toast.warning("Mail accepted. Check the sent record before retrying.");return;}
       if (res.sent) {
         toast.success(`${res.po_number} e-mailed to ${res.to}`);
         setFallback(null);
@@ -147,6 +165,8 @@ export function PODetailView({
                   {po.po_number}
                   <Badge variant={statusVariant(po.status)}>{statusLabel(po.status)}</Badge>
                 </DialogTitle>
+                {reconcile.includes(po.id)&&<p role="alert">Mail provider accepted this PO. Verify the dispatch record before sending again.</p>}
+                {po.quote_release_required&&po.status!=="CANCELLED"&&(released(po)?<p>Revision 1 · Released by Purchase lead on {new Date(po.approved_at!).toLocaleString()}</p>:<PermissionGate permission="procurement.edit" fallback="Awaiting Purchase lead release"><Button disabled={busy||!po.expected_delivery_date||po.status!=="DRAFT"} onClick={release}>Release as Purchase lead</Button></PermissionGate>)}
                 <PermissionGate permission="finance.view">
                   <Link className="text-sm text-primary underline" to="/finance/payment-plans" search={{ order: po.id, status: undefined }}>View payment milestones</Link>
                 </PermissionGate>
@@ -242,10 +262,10 @@ export function PODetailView({
                 <Button variant="outline" onClick={() => printHtmlDocument(renderPoHtml(po), () => toast.error("Allow pop-ups to print the purchase order"))}>
                   <Printer className="h-4 w-4" /> Download PO PDF
                 </Button>
-                {po.status !== "CANCELLED" && (
+                {dispatchAllowed(po)&&!reconcile.includes(po.id) && (<PermissionGate permission="procurement.edit">
                   <Button variant="secondary" onClick={() => setSendOpen(true)}>
                     <Send className="h-4 w-4" /> {po.sent_at ? "Re-send to vendor" : "Send to vendor"}
-                  </Button>
+                  </Button></PermissionGate>
                 )}
                 {(po.status === "SENT" || po.status === "PARTIALLY_RECEIVED") && (
                   <PermissionGate permission="inventory.manage"><Button onClick={() => onReceive(po)}><PackageCheck className="h-4 w-4" /> Receive shipment (GRN)</Button></PermissionGate>
@@ -256,7 +276,7 @@ export function PODetailView({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={sendOpen} onOpenChange={setSendOpen}>
+      <Dialog open={sendOpen&&!!po&&dispatchAllowed(po)&&!reconcile.includes(po.id)} onOpenChange={setSendOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader><DialogTitle>Send {po?.po_number} to {po?.vendor?.name ?? "vendor"}</DialogTitle></DialogHeader>
           <div className="space-y-3">
