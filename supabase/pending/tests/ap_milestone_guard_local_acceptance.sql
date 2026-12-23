@@ -50,6 +50,22 @@ BEGIN
  RAISE EXCEPTION 'Stale QA accepted';
  EXCEPTION WHEN check_violation THEN NULL; END;
  UPDATE incoming_inspections SET status='ACCEPTED';
+ -- These mutations preserve the review category and revision IDs.
+ BEGIN
+ UPDATE ap_verified_line_snapshot SET tax=tax+1;
+ UPDATE payment_milestones SET status='PAID',approval_notes='Payment reference: UTR-TAX' WHERE id=m;
+ RAISE EXCEPTION 'Repriced tax accepted';
+ EXCEPTION WHEN check_violation THEN IF sqlerrm<>'Settlement evidence changed since approval' THEN RAISE;END IF;END;
+ BEGIN
+ UPDATE incoming_inspections SET disposition_by=gen_random_uuid();
+ UPDATE payment_milestones SET status='PAID',approval_notes='Payment reference: UTR-QA' WHERE id=m;
+ RAISE EXCEPTION 'Replaced QA reviewer accepted';
+ EXCEPTION WHEN check_violation THEN IF sqlerrm<>'Settlement evidence changed since approval' THEN RAISE;END IF;END;
+ BEGIN
+ UPDATE ap_exception_requests SET reason='Changed after approval';
+ UPDATE payment_milestones SET status='PAID',approval_notes='Payment reference: UTR-EX' WHERE id=m;
+ RAISE EXCEPTION 'Changed exception accepted';
+ EXCEPTION WHEN check_violation THEN IF sqlerrm<>'Settlement evidence changed since approval' THEN RAISE;END IF;END;
  UPDATE ap_settlement_clearances SET revoked_at=clock_timestamp();
  BEGIN
  UPDATE payment_milestones SET status='PAID' WHERE id=m;
@@ -86,11 +102,18 @@ BEGIN
  THEN RAISE EXCEPTION 'Settlement or standalone advance failed'; END IF;
 END $test$;
 
+ALTER TABLE incoming_inspections ENABLE ROW LEVEL SECURITY;
+CREATE POLICY inspection_test ON incoming_inspections FOR SELECT TO authenticated USING
+ (current_setting('test.receipts',true)='yes');
+SET test.receipts='yes';
 SET ROLE authenticated;
 DO $check$
 BEGIN
  IF (SELECT count(*) FROM ap_milestone_history)<>2 OR has_table_privilege('authenticated','ap_milestone_history','UPDATE')
  THEN RAISE EXCEPTION 'History access mismatch'; END IF;
+ SET test.receipts='no';
+ IF EXISTS(SELECT FROM ap_milestone_history) THEN RAISE EXCEPTION 'Restricted receipt history exposed'; END IF;
+ SET test.receipts='yes';
  SET test.finance='no';
  IF EXISTS(SELECT FROM ap_milestone_history) THEN RAISE EXCEPTION 'History leaked'; END IF;
 END $check$;

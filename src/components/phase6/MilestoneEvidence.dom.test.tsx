@@ -49,3 +49,17 @@ it.each(["truncated","wrong milestone"])("withholds %s history",async mode=>{
   await screen.findByRole("alert");
   expect(screen.queryByText(/UTR-1/)).toBeNull();
 });
+
+it("displays the signed line, tax, QA and exception evidence from history",async()=>{
+  read.mockResolvedValue({data:row});
+  history.mockResolvedValue({count:1,data:[{...event,evidence:[{...event.evidence[0],
+    outcome:"TAX_REVIEW",exception:"x",exception_source:{requester:"buyer",reason:"Rounding reviewed"},
+    source:{invoice_ref:"INV77",line_ref:"9",units:2,unit_price:4,tax:2,approved_tax:1,
+      tax_revision:"rev",po:"po",grn:"grn",inspection:"inspection",qa_reviewer:"qa",verified_by:"finance"}
+  }]}]});
+  open();
+  await screen.findByText("Invoice INV77 · Line 9");
+  expect(screen.getByText("Invoice tax 2 · Approved tax 1")).toBeTruthy();
+  expect(screen.getByText(/QA reviewer · qa/)).toBeTruthy();
+  expect(screen.getByText(/buyer · Rounding reviewed/)).toBeTruthy();
+});

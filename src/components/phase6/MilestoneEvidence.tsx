@@ -9,6 +9,12 @@ const evidence = z.array(z.object({
   reservation:z.string(), invoice:z.string(), policy:z.string(), decision:z.string(),
   reviewer:z.string(), outcome:z.string(), exception:z.string().nullable(),
   amount:z.number(), currency:z.string(),
+  source:z.object({
+    invoice_ref:z.string(), line_ref:z.string(), units:z.number(), unit_price:z.number(),
+    tax:z.number(), approved_tax:z.number(), tax_revision:z.string(), po:z.string(),
+    grn:z.string(), inspection:z.string(), qa_reviewer:z.string(), verified_by:z.string(),
+  }).optional(),
+  exception_source:z.object({reason:z.string(),requester:z.string()}).nullish(),
 })).min(1);
 const events = z.array(z.object({
   event_id:z.string(), milestone_id:z.string(), actor:z.string(), recorded_at:z.string(),
@@ -79,6 +85,16 @@ export function MilestoneEvidence({actor,id}:{actor:string;id:string}) {
                 {event.evidence.map(item=><details key={item.reservation}>
                   <summary className="cursor-pointer text-primary">{item.outcome.replaceAll("_"," ")} · Reservation {item.reservation.slice(0,8)}</summary>
                   <p>Invoice revision · {item.invoice}</p><p>Policy revision · {item.policy}</p>
+                  {item.source ? <div className="space-y-1 break-words rounded bg-muted p-2">
+                    <p>Invoice {item.source.invoice_ref} · Line {item.source.line_ref}</p>
+                    <p>{item.source.units} units × {item.currency} {item.source.unit_price}</p>
+                    <p>Invoice tax {item.source.tax} · Approved tax {item.source.approved_tax}</p>
+                    <p>Tax revision · {item.source.tax_revision}</p>
+                    <p>PO · {item.source.po}</p><p>GRN · {item.source.grn}</p>
+                    <p>Inspection · {item.source.inspection}</p><p>QA reviewer · {item.source.qa_reviewer}</p>
+                    <p>Invoice verifier · {item.source.verified_by}</p>
+                  </div> : <p>Detailed source snapshot unavailable for this event.</p>}
+                  {item.exception_source && <p className="whitespace-pre-wrap break-words">Exception requested by {item.exception_source.requester} · {item.exception_source.reason}</p>}
                   <p>Reservation · {item.reservation}</p><p>Decision · {item.decision}</p>
                   <p>Reviewer · {item.reviewer}</p>{item.exception && <p>Exception · {item.exception}</p>}
                 </details>)}
