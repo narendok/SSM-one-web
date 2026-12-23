@@ -34,7 +34,8 @@ import { toast } from "sonner";
 export const Route = createFileRoute("/_authenticated/finance/expenses")({
   validateSearch: (search: Record<string, unknown>) => ({
     expense: z.string().uuid().optional().catch(undefined).parse(search.expense),
-  }),
+    project: z.string().uuid().optional().catch(undefined).parse(search.project),
+  }) as { expense?: string; project?: string },
   component: ExpensesPage,
 });
 
@@ -42,11 +43,11 @@ const expensePageSize = 50;
 
 function ExpensesPage() {
   const { user } = useAuth();
-  const { expense } = Route.useSearch();
-  return user ? <ExpenseRegister key={`${user.id}:${expense ?? "all"}`} actorId={user.id} expenseId={expense} /> : null;
+  const { expense, project } = Route.useSearch();
+  return user ? <ExpenseRegister key={`${user.id}:${expense ?? "all"}:${project ?? "all"}`} actorId={user.id} expenseId={expense} projectId={project} /> : null;
 }
 
-function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: string }) {
+function ExpenseRegister({ actorId, expenseId, projectId }: { actorId: string; expenseId?: string; projectId?: string }) {
   const navigate = Route.useNavigate();
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
@@ -59,7 +60,7 @@ function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: 
   const invalidRange = Boolean(from && through && from > through);
   const qc = useQueryClient();
   const { data, isPending, isError, refetch } = useQuery({
-    queryKey: ["quick_expenses", actorId, expenseId ?? "all", from, through, classification, status, mineOnly, page],
+    queryKey: ["quick_expenses", actorId, expenseId ?? "all", projectId ?? "all", from, through, classification, status, mineOnly, page],
     enabled: !invalidRange,
     queryFn: async () => {
       let query = supabase
@@ -72,6 +73,7 @@ function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: 
         .order("id", { ascending: false })
         .range(page * expensePageSize, (page + 1) * expensePageSize - 1);
       if (expenseId) query = query.eq("id", expenseId);
+      if (projectId) query = query.eq("project_id", projectId);
       if (mineOnly) query = query.eq("requester_id", actorId);
       if (from) query = query.gte("created_at", new Date(`${from}T00:00:00`).toISOString());
       if (through) {
@@ -127,9 +129,13 @@ function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: 
       </div>
       {expenseId && (
         <Button asChild variant="link" className="px-0">
-          <Link to="/finance/expenses" search={{ expense: undefined }}>Show all expense requests</Link>
+          <Link to="/finance/expenses" search={{ expense: undefined, project: projectId }}>Show all expense requests</Link>
         </Button>
       )}
+      {projectId && !expenseId && <div className="flex items-center gap-2 text-sm">
+        <span>Filtered to the selected project</span>
+        <Button asChild variant="link"><Link to="/finance/expenses" search={{ expense: undefined, project: undefined }}>Show all projects</Link></Button>
+      </div>}
       {expenseId && !isError && expenses.length === 1 && (
         <div className="text-sm text-muted-foreground">
           {managerRoute.isPending && <p>Checking reporting manager…</p>}

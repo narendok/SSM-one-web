@@ -33,6 +33,6 @@ function ExpenseSummary({projectId, actorId}: {projectId:string; actorId?:string
     {query.isSuccess && (query.data.length ? query.data.map(row => <p key={row.currency} className="text-sm">
       {row.currency} · Approved {formatMoney(row.approved,row.currency)} · Pending {formatMoney(row.pending,row.currency)}
     </p>) : <p className="text-sm">No linked expense requests visible.</p>)}
-    <Button asChild variant="link"><Link to="/finance/expenses" search={{expense:undefined}}>Open expense register</Link></Button>
+    <Button asChild variant="link"><Link to="/finance/expenses" search={{expense:undefined, project:projectId}}>Open expense register</Link></Button>
   </Card>;
 }
