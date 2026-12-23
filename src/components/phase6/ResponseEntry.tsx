@@ -1,3 +1,4 @@
+import { Reinspection } from "./Reinspection";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -51,8 +52,9 @@ export function ResponseEntry({ row, actorId }: { row: Record<string, unknown>; 
       : saved ? <div className="space-y-1 break-words">
         <p>Evidence reference · {saved.evidence_ref}</p><p>Containment · {saved.containment}</p>
         <p>Recorded · {saved.recorded_at}</p>
-        {(saved.root_cause !== row.root_cause || saved.corrective_action !== row.corrective_action) &&
-          <p role="alert">The response differs from the NCR. Check both records with QA.</p>}
+        {(saved.root_cause !== row.root_cause || saved.corrective_action !== row.corrective_action) ?
+          <p role="alert">The response differs from the NCR. Check both records with QA.</p> : Boolean(row.inspection_id && row.vendor_id && row.id && row.updated_at) &&
+          <Reinspection key={String(row.updated_at)} row={row} actorId={actorId} />}
       </div> : save.isSuccess ? <p role="alert">Response submitted. Refresh to confirm evidence.</p>
       : editable ? <PermissionGate permission={["quality.edit","procurement.edit"]} fallback={<p>No response evidence recorded.</p>}>
         <form className="space-y-2" onSubmit={event => {
