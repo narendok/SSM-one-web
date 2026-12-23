@@ -1,3 +1,4 @@
+import { productionCustomerLabel } from "@/lib/production-customers";
 import { warrantyEnd } from "@/lib/warranty-end";
 import { ShippedBuild, BuildDetails, useShippedBuild } from "./ShippedBuild";
 import { readInventoryPages } from "@/lib/assignment-pages";
@@ -123,7 +124,7 @@ export function Phase9ListPage({
           let query = supabase
             .from("customer_complaints")
             .select(
-              "returns:customer_returns!customer_returns_complaint_id_fkey(return_code,status),claims:customer_warranty_claims!customer_warranty_claims_complaint_id_fkey(claim_code,eligibility_status),id,complaint_code,title,severity,status,owner_user_id,updated_at,customer_visible_update,description,response_due_date,closure_due_date,dispatch_id,production_unit_id,unit:production_units!customer_complaints_production_unit_id_fkey(serial_number,firmware_reference),dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number)",
+              "returns:customer_returns!customer_returns_complaint_id_fkey(return_code,status),claims:customer_warranty_claims!customer_warranty_claims_complaint_id_fkey(claim_code,eligibility_status),id,complaint_code,title,severity,status,owner_user_id,updated_at,customer_visible_update,description,response_due_date,closure_due_date,dispatch_id,production_unit_id,unit:production_units!customer_complaints_production_unit_id_fkey(serial_number,firmware_reference),dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number,customer_id,customer:customers!production_dispatches_customer_id_fkey(id,legal_name,display_name,customer_code))",
               { count: "exact" },
             )
             .order("created_at", { ascending: false }).order("id");
@@ -141,6 +142,9 @@ export function Phase9ListPage({
           ...record,
           pendingReturns: record.returns?.filter(item => item.status !== "CLOSED").map(item => item.return_code) ?? [],
           pendingClaims: record.claims?.filter(item => item.eligibility_status === "REVIEW_REQUIRED").map(item => item.claim_code) ?? [],
+          dispatch_customer: record.dispatch
+            ? productionCustomerLabel(record.dispatch.customer, record.dispatch.customer_id)
+            : record.dispatch_id ? "Unavailable" : null,
           build_dispatch_id: record.dispatch_id,
           dispatch_number:
             record.dispatch?.dispatch_number ?? (record.dispatch_id ? "Unavailable" : null),
@@ -530,7 +534,7 @@ function CreateDialog({
     queryFn: async () => {
       const query = supabase
         .from("production_dispatches")
-        .select("id,dispatch_number,dispatched_at,carrier_name,tracking_reference")
+        .select("id,dispatch_number,dispatched_at,carrier_name,tracking_reference,customer_id,customer:customers!production_dispatches_customer_id_fkey(id,legal_name,display_name,customer_code)")
         .eq("status", "DISPATCHED");
       if (initialDispatchId) {
         const { data, error } = await query.eq("id", initialDispatchId).maybeSingle();
@@ -900,6 +904,10 @@ function CreateDialog({
                   </Select>
                   {selectedDispatch && (
                     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                      <dt>Dispatch customer</dt>
+                      <dd>{selectedDispatch.customer_id
+                        ? productionCustomerLabel(selectedDispatch.customer, selectedDispatch.customer_id)
+                        : "No customer linked"}</dd>
                       <dt>Dispatched (UTC)</dt>
                       <dd>{selectedDispatch.dispatched_at?.slice(0, 10) ?? "Unavailable"}</dd>
                       <dt>Carrier</dt>

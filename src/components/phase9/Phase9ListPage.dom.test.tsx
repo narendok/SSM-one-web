@@ -85,6 +85,8 @@ vi.mock("@/integrations/supabase/client", () => ({
                   id,
                   dispatch_number: "DSP-1",
                   dispatched_at: "2026-09-23T01:00:00Z",
+                  customer_id: "customer-1",
+                  customer: { id: "customer-1", legal_name: "Fleet Limited", display_name: "Fleet", customer_code: "C-01" },
                   carrier_name: "Example Carrier",
                   tracking_reference: "AWB-001",
                 } : null,
@@ -125,7 +127,7 @@ vi.mock("@/integrations/supabase/client", () => ({
                     returns: [{ return_code: "RMA-A", status: "RECEIVED" }, { return_code: "RMA-B", status: "CLOSED" }],
                     claims: [{ claim_code: "WAR-A", eligibility_status: "REVIEW_REQUIRED" }, { claim_code: "WAR-B", eligibility_status: "IN_WARRANTY" }],
                     id: "complaint", complaint_code: "CMP-123", status: mock.stage, updated_at: "2026-09-01T00:00:00Z", owner_user_id: mock.owner, dispatch_id: "dispatch-1",
-                    dispatch: { dispatch_number: "DSP-1" }, production_unit_id: mock.savedUnit,
+                    dispatch: { dispatch_number: "DSP-1", customer_id: "customer-1", customer: null }, production_unit_id: mock.savedUnit,
                     unit: { serial_number: "SER-1", firmware_reference: "FW-R1" },
                   }] : []),
                   { id: "recorded", production_unit_id: "unit", unit: { serial_number: "SER-04", firmware_reference: "FW-R2" } },
@@ -322,7 +324,7 @@ it("registers a complaint from verified dispatch and reads back its reference", 
         config={{
           ...config,
           table: "customer_complaints",
-          columns: [{ key: "shipped_serial", label: "Shipped serial" }],
+          columns: [{ key: "shipped_serial", label: "Shipped serial" }, { key: "dispatch_customer", label: "Dispatch customer" }],
           inputs: [
             { key: "dispatch_id", label: "Dispatch (optional)" },
             { key: "production_unit_id", label: "Shipped unit" },
@@ -336,6 +338,7 @@ it("registers a complaint from verified dispatch and reads back its reference", 
   const { rerender } = render(view("dispatch-1"));
   expect(await screen.findByText("DSP-1")).toBeTruthy();
   expect(mock.dispatchById).toHaveBeenCalledWith("status", "DISPATCHED", "id", "dispatch-1");
+  expect(screen.getByText("Fleet · C-01")).toBeTruthy();
   expect(screen.getByText("AWB-001")).toBeTruthy();
   expect(screen.getByText("2026-09-23")).toBeTruthy();
   const unit = screen.getByRole("combobox", { name: "Shipped unit" });
@@ -376,6 +379,8 @@ it("registers a complaint from verified dispatch and reads back its reference", 
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
   rerender(view());
   expect(screen.queryByRole("dialog")).toBeNull();
+  expect(await screen.findByText("Customer unavailable")).toBeTruthy();
+  expect(screen.queryByText("Fleet · C-01")).toBeNull();
   expect(await screen.findByText(/different dispatch or unit/)).toBeTruthy();
   expect(screen.queryByText("Complaint CMP-123 registered.")).toBeNull();
   mock.savedUnit = "unit-1";
