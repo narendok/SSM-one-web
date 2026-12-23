@@ -6,10 +6,15 @@ export function FinanceMatchPreview() {
   const [tax, setTax] = useState("");
   const [precision, setPrecision] = useState("2");
   const [result, setResult] = useState<string | null>(null);
+  const [po, setPo] = useState("");
+  const [invoice, setInvoice] = useState("");
+  const [poTax, setPoTax] = useState("");
+  const [invoiceTax, setInvoiceTax] = useState("");
   const valid = price.trim() !== "" && tax.trim() !== "" &&
     /^\d+(\.\d+)?$/.test(price.trim()) && Number.isFinite(Number(price)) &&
     /^\d+(\.\d+)?$/.test(tax.trim()) && Number.isFinite(Number(tax)) &&
     /^[0-8]$/.test(precision);
+  const comparable = [po, invoice, poTax, invoiceTax].every(v => /^\d+(\.\d+)?$/.test(v) && Number.isFinite(Number(v)));
   return <section className="space-y-3 rounded-lg border p-4">
     <h2 className="font-semibold">Invoice tolerance preview</h2>
     <p>Preview proposed currency allowances. Values entered here do not publish a policy.</p>
@@ -21,10 +26,19 @@ export function FinanceMatchPreview() {
             onChange={event => { (setter as (v: string) => void)(event.target.value); setResult(null); }} />
         </label>)}
     </div>
-    <Button disabled={!valid} onClick={() => setResult(
+    <div className="grid gap-3 sm:grid-cols-2">
+      {([{label:"PO unit price",value:po,set:setPo},{label:"Invoice unit price",value:invoice,set:setInvoice},
+        {label:"Approved tax",value:poTax,set:setPoTax},{label:"Invoice tax",value:invoiceTax,set:setInvoiceTax}]).map(field =>
+        <label key={field.label}>{field.label}
+          <input className="block w-full rounded border bg-background p-2" value={field.value}
+            onChange={event => {field.set(event.target.value); setResult(null);}} />
+        </label>)}
+    </div>
+    <Button disabled={!valid || !comparable} onClick={() => setResult(
       "Price allowance " + Number(price).toFixed(Number(precision)) +
-      " · Tax allowance " + Number(tax).toFixed(Number(precision))
-    )}>Preview allowances</Button>
+      " · Tax allowance " + Number(tax).toFixed(Number(precision)) +
+      " · " + ((Number(invoice) > Number(po) + Number(price) || Math.abs(Number(invoiceTax) - Number(poTax)) > Number(tax)) ? "Review required" : "Within proposed allowances")
+    )}>Compare amounts</Button>
     {result && <p role="status">{result}</p>}
   </section>;
 }
