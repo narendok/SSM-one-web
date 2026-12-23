@@ -22,7 +22,10 @@ export function ParameterLabel({ id }: { id: string }) {
   );
 }
 
-export function EnquiryRequirements({ summary }: { summary: string }) {
+export function EnquiryRequirements({ summary, onReview }: {
+  summary: string;
+  onReview?: (id: string, value: string) => void;
+}) {
   const [search, setSearch] = useState("");
   const rows = readEnquiryGuidedParameters(summary);
   const source = <p className="whitespace-pre-wrap break-words text-muted-foreground">{summary}</p>;
@@ -42,14 +45,15 @@ export function EnquiryRequirements({ summary }: { summary: string }) {
     const entry = lookup(id);
     return [id, value, entry?.name, entry?.cat, entry?.unit].join(" ").toLowerCase().includes(term);
   });
+  const visible = new Set(filtered.map(row => row.id));
   const context = summary
     .replace(/^Selected Master Parameters \(\d+\):(?:\r?\nINT-\d{4}: .+)+/m, "")
     .trim();
   return (
-    <section className="space-y-3" aria-label="Saved enquiry requirements">
-      {context && <p className="whitespace-pre-wrap break-words">{context}</p>}
+    <section className="space-y-3" aria-label={onReview ? "Draft enquiry requirements" : "Saved enquiry requirements"}>
+      {!onReview && context && <p className="whitespace-pre-wrap break-words">{context}</p>}
       <p className="text-xs text-muted-foreground">
-        Saved selections with current catalogue labels. Customer agreement is recorded in the PRS
+        {onReview ? "Review and edit these draft values before saving." : "Saved selections with current catalogue labels."} Customer agreement is recorded in the PRS
         review.
       </p>
       <Input
@@ -70,26 +74,33 @@ export function EnquiryRequirements({ summary }: { summary: string }) {
                 Parameter
               </th>
               <th scope="col" className="p-2">
-                Saved value
+                {onReview ? "Selected value" : "Saved value"}
               </th>
             </tr>
           </thead>
           <tbody>
-            {filtered.map(({ id, value }) => (
-              <tr key={id} className="border-t align-top">
+            {/* Keep filtered inputs mounted so form submission includes every answer. */}
+            {(onReview ? rows : filtered).map(({ id, value }) => (
+              <tr key={id} hidden={!visible.has(id)} className="border-t align-top">
                 <th scope="row" className="p-2 font-medium">
                   <ParameterLabel id={id} />
                 </th>
-                <td className="whitespace-pre-wrap break-words p-2">{value}</td>
+                <td className="whitespace-pre-wrap break-words p-2">
+                  {onReview ? (
+                    <Input name={"review-" + id} aria-label={"Review " + id}
+                      key={id + ":" + value} defaultValue={value} maxLength={2000}
+                      onBlur={event => onReview(id, event.target.value)} />
+                  ) : value}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <details>
+      {!onReview && <details>
         <summary className="cursor-pointer">Original enquiry text</summary>
         {source}
-      </details>
+      </details>}
     </section>
   );
 }

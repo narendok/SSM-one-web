@@ -317,6 +317,13 @@ it("saves the guided New Enquiry as an enquiry only", async () => {
   fireEvent.change(rowInput, { target: { value: "Reviewed region" } });
   fireEvent.blur(rowInput);
   expect(summary.value).toContain("INT-0012: Reviewed region");
+  expect(screen.getAllByRole("table")).toHaveLength(1);
+  expect(screen.queryByText(/Saved selections/)).toBeNull();
+  const filter = screen.getByRole("searchbox", { name: "Filter requirements" });
+  fireEvent.change(filter, {target: {value: "unmatched-search"}});
+  expect(screen.getByText("0 of 1 selected parameters")).toBeTruthy();
+  expect(new FormData(summary.form!).get("review-INT-0012")).toBe("Reviewed region");
+  fireEvent.change(filter, {target: {value: "Reviewed region"}});
   fireEvent.change(summary, { target: { value: summary.value.replace("Example region", "Reviewed region") } });
   fireEvent.click(screen.getByRole("button", { name: "Guided Requirement Wizard" }));
   const retry = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
@@ -337,6 +344,9 @@ it("saves the guided New Enquiry as an enquiry only", async () => {
   expect(summary.value.match(/Selected Master Parameters/g)).toHaveLength(1);
   expect(summary.value).toContain("Customer needs a pilot batch.");
   expect(summary.value).toContain("INT-0012: Reviewed region");
+  expect(screen.getByText("1 of 2 selected parameters")).toBeTruthy();
+  expect(new FormData(summary.form!).get("review-INT-0047")).toBe("24 V");
+  fireEvent.change(filter, {target: {value: ""}});
   expect(summary.value).toContain("INT-0047: 24 V");
   fireEvent.submit(summary.form!);
   await waitFor(() => expect(close).toHaveBeenCalledWith(false));
