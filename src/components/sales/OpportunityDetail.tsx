@@ -56,7 +56,7 @@ import { Textarea } from "@/components/ui/textarea";
 
 type Props = {
   actorId?: string;
-  startBaseline?: { id: string; baseline_number: string } | null;
+  baselines?: import("@/lib/sales").RequirementBaseline[];
   opportunity: SalesOpportunity | null;
   initialView?: "overview" | "feasibility" | "handover";
   specificationConflict?: boolean;
@@ -623,7 +623,7 @@ function FeasibilityHandoverDialog({
 }
 export function OpportunityDetail({
   actorId,
-  startBaseline,
+  baselines = [],
   initialView = "overview",
   opportunity,
   specification: candidate,
@@ -756,14 +756,21 @@ export function OpportunityDetail({
                     alone does not convert it.
                   </p>
                 </section>
-                {actorId && !conflict && startBaseline && (
-                  <SalesProjectStart
-                    key={`${actorId}:${startBaseline.id}`}
-                    actorId={actorId}
-                    baseline={startBaseline}
-                    departments={departments}
-                  />
-                )}
+                {actorId && !conflict && !specificationRefresh && baselines.map((baseline) => {
+                  if (baseline.status !== "active") return null;
+                  const requirement = linkedRequirements.find(row => row.id === baseline.requirement_id &&
+                    row.current_revision === baseline.revision_number);
+                  if (!requirement) return null;
+                  return (
+                    <SalesProjectStart
+                      key={JSON.stringify([actorId, baseline.id, requirement.id, requirement.current_revision])}
+                      actorId={actorId}
+                      baseline={baseline}
+                      requirementNumber={requirement.requirement_number}
+                      departments={departments}
+                    />
+                  );
+                })}
               </TabsContent>
               <TabsContent value="customer-inputs">
                 <section className="border p-3">

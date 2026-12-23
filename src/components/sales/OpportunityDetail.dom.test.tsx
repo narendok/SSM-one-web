@@ -545,3 +545,36 @@ it("retries only Sales refresh after confirmed reviewer assignment", async () =>
   expect(handover).toHaveBeenCalledTimes(1);
   expect(screen.queryByLabelText("Department 1")).toBeNull();
 });
+
+const eligibility = vi.hoisted(() => vi.fn(async () => true));
+vi.mock("@/lib/sales-project-start.functions", () => ({
+  readSalesProjectStartEligibility: eligibility,
+  readSalesDirectPilotReadiness: async () => false,
+  startSalesResearchProject: vi.fn(),
+}));
+
+it("checks every active baseline for the matching customer and current requirement revision only", async () => {
+  const requirements = ["first", "second", "foreign"].map(id => ({
+    id, requirement_number: id, customer_id: id === "foreign" ? "other" : "customer-id",
+    current_revision: 3, opportunity_id: opportunity.id, status: "submitted", title: id,
+    customer_reference: null, updated_at: "2026-10-10",
+  }));
+  const baselines = ["first", "second", "foreign", "old", "inactive"].map(id => ({
+    id, baseline_number: "BL-" + id, requirement_id: ["old", "inactive"].includes(id) ? "first" : id,
+    revision_number: id === "old" ? 2 : 3, status: id === "inactive" ? "superseded" : "active",
+    approved_at: "2026-10-11",
+  }));
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <OpportunityDetail actorId="sales-user" opportunity={opportunity} specification={null}
+        requirements={requirements} baselines={baselines} reviews={[]} employees={[]} departments={[]}
+        feasibilityProvenance={{available:false,error:null}} onViewSpecification={() => undefined}
+        onOpenChange={() => undefined} />
+    </QueryClientProvider>
+  );
+  expect(await screen.findByText("Approved baseline BL-first")).toBeTruthy();
+  expect(await screen.findByText("Approved baseline BL-second")).toBeTruthy();
+  expect(eligibility.mock.calls).toEqual([
+    [{data:{baselineId:"first"}}], [{data:{baselineId:"second"}}],
+  ]);
+});

@@ -578,19 +578,6 @@ export function LinkedOpportunity({
   const opportunityDetail = sales.data?.opportunities.find((item) => item.id === opportunityId);
   const opportunitySource = sales.data?.enquiries.find((item) => item.id === opportunityDetail?.enquiry_id);
   const { specification: selectedSpecification, conflict } = salesSpecificationLink(opportunityDetail, sales.data?.masterSpecifications);
-  const startBaseline = opportunityDetail
-    ? sales.data?.baselines.find(
-        (baseline) =>
-          baseline.status === "active" &&
-          sales.data?.requirements.some(
-            (requirement) =>
-              requirement.id === baseline.requirement_id &&
-              requirement.opportunity_id === opportunityDetail.id &&
-              requirement.customer_id === opportunityDetail.customer?.id &&
-              requirement.current_revision === baseline.revision_number,
-          ),
-      )
-    : null;
   if (opportunityId.startsWith("demo-proposal-")) {
     return <DemoProposalDetail actor={user?.id} id={opportunityId} onClose={onClose} />;
   }
@@ -598,7 +585,7 @@ export function LinkedOpportunity({
   return (
       <OpportunityDetail
         actorId={user?.id}
-        startBaseline={startBaseline}
+        baselines={sales.data?.baselines}
         initialView={opportunityView}
         opportunity={opportunityDetail}
         specification={selectedSpecification}
