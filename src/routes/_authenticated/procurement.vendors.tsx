@@ -1,3 +1,5 @@
+import { useAuth } from "@/hooks/useAuth";
+import { SupplierRisk, useSupplierRisk } from "@/components/procurement/SupplierRisk";
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -32,6 +34,10 @@ function VendorsPage() {
   const { data: vendors = [], isLoading, refetch } = useQuery({ queryKey: ["vendors"], queryFn: fetchVendors });
   const { data: orders = [] } = useQuery({ queryKey: ["purchase_orders"], queryFn: fetchPurchaseOrders });
 
+  const { user } = useAuth();
+  const risk = useSupplierRisk(import.meta.env.VITE_SUPPLIER_RESPONSE_ENABLED === "true" ? user?.id : undefined,
+    vendors.map(vendor => vendor.id));
+
   const activeCounts = useMemo(() => {
     const m = new Map<string, number>();
     for (const o of orders) {
@@ -63,6 +69,7 @@ function VendorsPage() {
         <Input className="pl-8" placeholder="Search vendors…" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
 
+      {risk.isError && <p role="alert" className="text-sm">Supplier review flags unavailable. <button className="underline" onClick={() => void risk.refetch()}>Retry</button></p>}
       <Card className="overflow-x-auto">
         <Table>
           <TableHeader>
@@ -86,6 +93,7 @@ function VendorsPage() {
               <TableRow key={v.id}>
                 <TableCell className="font-medium">
                   {v.name}{" "}
+                  {!risk.isError && <SupplierRisk count={risk.data?.[v.id]} />}
                   {!v.is_active && <Badge variant="outline" className="ml-1">Inactive</Badge>}
                 </TableCell>
                 <TableCell>{v.contact_person ?? "—"}</TableCell>

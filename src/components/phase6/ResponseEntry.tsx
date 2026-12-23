@@ -39,6 +39,8 @@ export function ResponseEntry({ row, actorId }: { row: Record<string, unknown>; 
     },
     onSuccess: async () => {
       await Promise.all([client.invalidateQueries({ queryKey: key }),
+        client.invalidateQueries({ queryKey: ["supplier-risk", actorId] }),
+        client.invalidateQueries({ queryKey: ["supplier-metrics", actorId] }),
         client.invalidateQueries({ queryKey: ["supplier_ncrs", actorId] })]);
     },
   });
