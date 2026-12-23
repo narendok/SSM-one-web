@@ -1,3 +1,4 @@
+import { refreshTaskViews } from "@/lib/refresh-task-views";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -88,8 +89,7 @@ export function TaskDialog({
       if (task) await updateTask(task.id, payload);
       else await createTask(payload);
       toast.success(task ? "Task updated" : "Task created");
-      qc.invalidateQueries({ queryKey: ["project_tasks"] });
-      qc.invalidateQueries({ queryKey: ["open_task_count"] });
+      void refreshTaskViews(qc);
       onOpenChange(false);
     } catch (e: any) {
       toast.error(e?.message ?? "Could not save the task");

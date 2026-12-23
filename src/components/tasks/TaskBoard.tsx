@@ -1,3 +1,4 @@
+import { refreshTaskViews } from "@/lib/refresh-task-views";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -124,8 +125,7 @@ export function TaskBoard({ projectId, compact = false, assigneeId, taskId, onTa
   }, [tasks]);
 
   function refresh() {
-    qc.invalidateQueries({ queryKey: ["project_tasks"] });
-    qc.invalidateQueries({ queryKey: ["open_task_count"] });
+    void refreshTaskViews(qc);
   }
 
   async function move(task: ProjectTask, status: TaskStatus) {

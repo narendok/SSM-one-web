@@ -1,3 +1,4 @@
+import { refreshTaskViews } from "@/lib/refresh-task-views";
 import { taskAssigneeLabel } from "@/lib/tasks";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -48,9 +49,8 @@ export function TaskDrawer({
   const done = checklist.filter((c) => c.is_done).length;
   const pct = checklist.length ? Math.round((done / checklist.length) * 100) : 0;
 
-  function refresh() {
-    qc.invalidateQueries({ queryKey: ["project_tasks"] });
-    qc.invalidateQueries({ queryKey: ["open_task_count"] });
+  function refresh(taskChanged = false) {
+    if (taskChanged) void refreshTaskViews(qc);
     qc.invalidateQueries({ queryKey: ["task_checklist", task!.id] });
     qc.invalidateQueries({ queryKey: ["task_activity", task!.id] });
   }
@@ -63,7 +63,7 @@ export function TaskDrawer({
     try {
       await updateTask(task!.id, { status: next });
       toast.success(`Moved to ${statusLabel(next)}`);
-      refresh();
+      refresh(true);
     } catch (e: any) {
       toast.error(e?.message ?? "Could not change the status");
     }
@@ -209,7 +209,7 @@ export function TaskDrawer({
                   await deleteTask(task.id);
                   toast.success("Task deleted");
                   onOpenChange(false);
-                  refresh();
+                  refresh(true);
                 } catch {
                   toast.error("Only admins, project managers or the task creator can delete a task.");
                 }

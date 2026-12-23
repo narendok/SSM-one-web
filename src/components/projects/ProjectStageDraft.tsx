@@ -1,3 +1,4 @@
+import { refreshTaskViews } from "@/lib/refresh-task-views";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useRef, useState } from "react";
@@ -39,8 +40,7 @@ export function ProjectStageDraft({
     onSuccess: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: ["recorded-lifecycle-stages", actorId, projectId] }),
-        client.invalidateQueries({ queryKey: ["shared_product_lifecycle", projectId] }),
-        client.invalidateQueries({ queryKey: ["project_tasks", projectId] }),
+        refreshTaskViews(client),
       ]);
     },
   });

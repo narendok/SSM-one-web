@@ -1,3 +1,4 @@
+import { refreshTaskViews } from "@/lib/refresh-task-views";
 import { ComplaintQueueLink } from "./ComplaintQueueLink";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -9,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { fetchCanonicalDepartments, fetchTasks, OPEN_TASK_STATUSES, updateTask, type CanonicalDepartment, type ProjectTask } from "@/lib/tasks";
+import { taskAssigneeLabel, fetchCanonicalDepartments, fetchTasks, OPEN_TASK_STATUSES, updateTask, type CanonicalDepartment, type ProjectTask } from "@/lib/tasks";
 import { departmentWorkTarget } from "@/lib/department-workspace";
 import { groupWorkspaceTasks, taskDueLabel } from "@/lib/task-workspace";
 import { workspaceForDepartment } from "@/lib/department-workspace-navigation";
@@ -62,7 +63,7 @@ export function CommandCenter() {
     {selectedDepartment && workspace && <>
       <section className="border-y py-5"><div className="mb-3 flex items-center justify-between gap-4"><div><h2 className="text-lg font-semibold">{workspace.label} work</h2><p className="mt-1 text-sm text-muted-foreground">Only the areas relevant to this workspace are shown here. Access remains enforced separately.</p></div><Button asChild variant="outline" size="sm"><Link to="/dashboards" search={{ department: workspace.id }}>Open lead workspace</Link></Button></div><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{workspace.items.map((item) => <Button key={item.to + item.label} asChild variant="outline" className="h-auto justify-start gap-3 px-3 py-3 text-left"><Link to={item.to}><item.icon className="size-4 shrink-0 text-primary" /><span className="min-w-0"><span className="block text-sm font-medium">{item.label}</span></span></Link></Button>)}</div></section>
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{dashboard.data?.metrics.map((metric) => <Card key={metric.label} className={metric.tone === "critical" ? "border-destructive/50" : metric.tone === "attention" ? "border-amber-500/50" : undefined}><CardContent className="p-4"><p className="text-sm text-muted-foreground">{metric.label}</p><p className="mt-1 text-3xl font-semibold">{metric.value ?? "Unavailable"}</p><p className="mt-1 text-xs text-muted-foreground">{metric.detail}</p>{metric.complaintQueue && <ComplaintQueueLink queue={metric.complaintQueue} />}</CardContent></Card>)}</section>
-      <section className="grid gap-4 xl:grid-cols-[1.2fr_0.8fr]"><Card><CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-lg"><AlertTriangle className="size-4 text-primary" /> Concise pending checklist <Badge variant="secondary">{tasks.isSuccess ? quickView.today : "—"}</Badge></CardTitle><CardDescription>Urgent, high-priority, blocked, due-today, or overdue department work.</CardDescription></CardHeader><CardContent className="space-y-3">{!tasks.isSuccess ? (tasks.isError ? <p role="alert" className="text-sm text-muted-foreground">Tasks could not be loaded. <Button variant="link" disabled={tasks.isFetching} onClick={() => void tasks.refetch()}>{tasks.isFetching ? "Retrying…" : "Retry tasks"}</Button></p> : <p role="status" className="text-sm text-muted-foreground">Loading tasks…</p>) : conciseChecklist.length ? conciseChecklist.map((task) => <Link key={task.id} to="/tasks" search={{ assignee: undefined, task: task.id }} className="block border-b pb-3 last:border-0 last:pb-0 hover:text-primary"><p className="text-sm font-medium">{task.title}</p><p className="mt-1 text-xs text-muted-foreground">{task.assignee?.name ?? "Unassigned"}{task.due_date ? ` · Due ${task.due_date}` : ""}{task.project?.code ? ` · ${task.project?.code}` : ""}</p></Link>) : <p className="py-3 text-sm text-muted-foreground">No urgent or due department tasks are visible.</p>}<Button asChild variant="outline" className="w-full"><Link to="/tasks" search={{ assignee: undefined, task: undefined }}>Open task board</Link></Button></CardContent></Card><AvailabilityCard availability={availability} /></section>
+      <section className="grid gap-4 xl:grid-cols-[1.2fr_0.8fr]"><Card><CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-lg"><AlertTriangle className="size-4 text-primary" /> Concise pending checklist <Badge variant="secondary">{tasks.isSuccess ? quickView.today : "—"}</Badge></CardTitle><CardDescription>Urgent, high-priority, blocked, due-today, or overdue department work.</CardDescription></CardHeader><CardContent className="space-y-3">{!tasks.isSuccess ? (tasks.isError ? <p role="alert" className="text-sm text-muted-foreground">Tasks could not be loaded. <Button variant="link" disabled={tasks.isFetching} onClick={() => void tasks.refetch()}>{tasks.isFetching ? "Retrying…" : "Retry tasks"}</Button></p> : <p role="status" className="text-sm text-muted-foreground">Loading tasks…</p>) : conciseChecklist.length ? conciseChecklist.map((task) => <Link key={task.id} to="/tasks" search={{ assignee: undefined, task: task.id }} className="block border-b pb-3 last:border-0 last:pb-0 hover:text-primary"><p className="text-sm font-medium">{task.title}</p><p className="mt-1 text-xs text-muted-foreground">{taskAssigneeLabel(task)}{task.due_date ? ` · Due ${task.due_date}` : ""}{task.project?.code ? ` · ${task.project?.code}` : ""}</p></Link>) : <p className="py-3 text-sm text-muted-foreground">No urgent or due department tasks are visible.</p>}<Button asChild variant="outline" className="w-full"><Link to="/tasks" search={{ assignee: undefined, task: undefined }}>Open task board</Link></Button></CardContent></Card><AvailabilityCard availability={availability} /></section>
       <section><div className="mb-3"><h2 className="text-lg font-semibold">Department quick view</h2><p className="mt-1 text-sm text-muted-foreground">Open work and management areas for today.</p></div><div className="grid gap-3 sm:grid-cols-3"><QuickViewCard label="Needs attention" value={tasks.isSuccess ? quickView.today : null} detail="Today, overdue, blocked, or priority tasks" to="/tasks" /><QuickViewCard label="Priority work" value={tasks.isSuccess ? quickView.priority : null} detail="High and urgent tasks" to="/tasks" /><QuickViewCard label="Pending work" value={tasks.isSuccess ? quickView.pending : null} detail="All open tasks visible to this workspace" to="/tasks" /></div></section>
     </>}
     {tasks.isLoading ? <div className="flex min-h-48 items-center justify-center text-sm text-muted-foreground"><Loader2 className="mr-2 size-4 animate-spin" /> Loading your work pulse…</div> : tasks.isError ? <div className="border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">Tasks could not be loaded. Your access has not been changed; refresh or try again later.</div> : <>
@@ -94,19 +95,23 @@ function AvailabilityCard({ availability }: { availability: ReturnType<typeof us
   </Card>;
 }
 
-function TaskChecklist({ title, description, tasks, defaultOpen = true }: { title: string; description: string; tasks: ProjectTask[]; defaultOpen?: boolean }) {
+export function TaskChecklist({ title, description, tasks, defaultOpen = true }: { title: string; description: string; tasks: ProjectTask[]; defaultOpen?: boolean }) {
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
+  const [saving, setSaving] = useState<string | null>(null);
   const completeTask = async (task: ProjectTask, checked: boolean) => {
-    if (!checked) return;
+    if (!checked || saving || task.lifecycle_source_key) return;
+    if (task.department === "qa" && !confirm("QA sign-off: confirm this quality task has been verified and can be closed?")) return;
     try {
+      setSaving(task.id);
       await updateTask(task.id, { status: "done" });
-      await queryClient.invalidateQueries({ queryKey: ["command-center-tasks"] });
-      await queryClient.invalidateQueries({ queryKey: ["project_tasks"] });
+      await refreshTaskViews(queryClient);
       toast.success("Task marked complete");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not update the task");
+    } finally {
+      setSaving(null);
     }
   };
 
@@ -114,7 +119,11 @@ function TaskChecklist({ title, description, tasks, defaultOpen = true }: { titl
   return <Card>
     <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-lg"><AlertTriangle className="size-4 text-primary" /> {title}<Badge variant="secondary">{total}</Badge></CardTitle><CardDescription>{description}</CardDescription></CardHeader>
     <CardContent className="space-y-1">
-       {tasks.map((task) => <Collapsible key={task.id} open={openTaskId === task.id} onOpenChange={(isOpen) => setOpenTaskId(isOpen ? task.id : null)}><div className="border-b py-3 last:border-0"><div className="flex items-start gap-3"><Checkbox aria-label={`Mark ${task.title} complete`} onCheckedChange={(checked) => void completeTask(task, Boolean(checked))} /><CollapsibleTrigger className="min-w-0 flex-1 text-left"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-sm font-medium">{task.title}</p><div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1"><UserRound className="size-3" />{task.assignee?.name ?? "Unassigned"}</span><span className="inline-flex items-center gap-1"><CalendarDays className="size-3" />{taskDueLabel(task.due_date)}</span><StatusBadge status={task.status} />{task.department_record && <span>{task.department_record.code ?? task.department_record.name}</span>}{task.project && <span>{task.project.code}</span>}{task.drive_node_id && <span className="inline-flex items-center gap-1"><FileText className="size-3" />Document linked</span>}</div></div><ChevronDown className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform data-[state=open]:rotate-180" /></div></CollapsibleTrigger></div><CollapsibleContent className="pl-7 pt-3"><TaskDetails task={task} /></CollapsibleContent></div></Collapsible>)}
+       {tasks.map((task) => <Collapsible key={task.id} open={openTaskId === task.id} onOpenChange={(isOpen) => setOpenTaskId(isOpen ? task.id : null)}><div className="border-b py-3 last:border-0"><div className="flex items-start gap-3">{task.lifecycle_source_key ? (
+         task.project_id ? <Link to="/projects/$projectId" params={{projectId: task.project_id}}
+           search={{tab:"lifecycle"}} hash={`task-${task.id}`}
+           className="text-xs text-primary underline">Open stage</Link> : <Badge variant="outline">Lifecycle</Badge>
+       ) : <Checkbox checked={false} disabled={Boolean(saving)} aria-busy={saving === task.id} aria-label={`Mark ${task.title} complete`} onCheckedChange={(checked) => void completeTask(task, Boolean(checked))} />}<CollapsibleTrigger className="min-w-0 flex-1 text-left"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-sm font-medium">{task.title}</p><div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1"><UserRound className="size-3" />{taskAssigneeLabel(task)}</span><span className="inline-flex items-center gap-1"><CalendarDays className="size-3" />{taskDueLabel(task.due_date)}</span><StatusBadge status={task.status} />{task.department_record && <span>{task.department_record.code ?? task.department_record.name}</span>}{task.project && <span>{task.project.code}</span>}{task.drive_node_id && <span className="inline-flex items-center gap-1"><FileText className="size-3" />Document linked</span>}</div></div><ChevronDown className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform data-[state=open]:rotate-180" /></div></CollapsibleTrigger></div><CollapsibleContent className="pl-7 pt-3"><TaskDetails task={task} /></CollapsibleContent></div></Collapsible>)}
        {total === 0 && <p className="py-5 text-sm text-muted-foreground">No open tasks are visible in this workspace view.</p>}
       {!defaultOpen && total > 0 && <p className="pt-2 text-xs text-muted-foreground">Open any task to see its notes, progress, project, and owner.</p>}
     </CardContent>

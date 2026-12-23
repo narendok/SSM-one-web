@@ -1,3 +1,4 @@
+import { refreshTaskViews } from "@/lib/refresh-task-views";
 import { useEffect } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { ProjectStageAssignment } from "./ProjectStageAssignment";
@@ -12,7 +13,7 @@ import {
 } from "@/lib/project-stage-work.functions";
 import { useServerFn } from "@tanstack/react-start";
 import { ProjectStageDraft } from "./ProjectStageDraft";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -29,6 +30,7 @@ export function RecordedLifecycleStages({
   actorId: string;
   departmentId?: string | null;
 }) {
+  const client = useQueryClient();
   const readAvailability = useServerFn(readProjectStageWorkAvailability);
   const availability = useQuery({
     queryKey: ["project-stage-work-availability", actorId, projectId],
@@ -69,6 +71,9 @@ export function RecordedLifecycleStages({
       );
     },
   });
+  const refreshStageWork = async () => {
+    await Promise.all([stages.refetch(), reviews.refetch(), handovers.refetch(), refreshTaskViews(client)]);
+  };
   const hash = useLocation({ select: (location) => location.hash });
   const visibleIds = (stages.data ?? []).map((stage) => stage.id);
   const taskIds = [...new Set((stages.data ?? []).flatMap(stage =>
@@ -268,9 +273,7 @@ export function RecordedLifecycleStages({
                         updatedAt={record.updated_at}
                         ownerId={record.owner_employee_id}
                         reviewerId={record.reviewer_employee_id}
-                        onSaved={async () => {
-                          await stages.refetch();
-                        }}
+                        onSaved={refreshStageWork}
                       />
                     </PermissionGate>
                   )}
@@ -282,13 +285,7 @@ export function RecordedLifecycleStages({
                       evidenceName={handover.evidence_name}
                       requestNote={handover.request_note}
                       mayAccept={handover.may_accept}
-                      onSaved={async () => {
-                        await Promise.all([
-                          stages.refetch(),
-                          reviews.refetch(),
-                          handovers.refetch(),
-                        ]);
-                      }}
+                      onSaved={refreshStageWork}
                     />
                   )}
                   {!handover &&
@@ -303,13 +300,7 @@ export function RecordedLifecycleStages({
                         recordId={record.id}
                         updatedAt={record.updated_at}
                         gated={record.stage?.requires_gated_handover !== false}
-                        onSaved={async () => {
-                          await Promise.all([
-                            stages.refetch(),
-                            reviews.refetch(),
-                            handovers.refetch(),
-                          ]);
-                        }}
+                        onSaved={refreshStageWork}
                       />
                     )}
                   {availability.isFetchedAfterMount &&
@@ -330,9 +321,7 @@ export function RecordedLifecycleStages({
                             ),
                           )
                         }
-                        onSaved={async () => {
-                          await stages.refetch();
-                        }}
+                        onSaved={refreshStageWork}
                       />
                     )}
                 </li>
