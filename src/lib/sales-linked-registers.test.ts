@@ -33,7 +33,7 @@ vi.mock("@/integrations/supabase/client", () => ({
             return { data: null, count: null, error: "review page unavailable" };
           }
           return { data: [{
-            ...(pins ? { source_revision_id: "rev", source_revision_number: 2 } : {}), id: table + start, requirement_id: "customer_requirements" + start,
+            ...(pins ? { source_revision_id: "rev", source_revision_number: 2, master_specification_version_id:"v3", master_specification_version_number:3 } : {}), id: table + start, requirement_id: "customer_requirements" + start,
             opportunity_id: "sales_opportunities" + start, baseline_id: "requirement_baselines" + start,
             department_id: "mechanical", status: "pending",
           }], count: 2, error: null };
@@ -90,6 +90,8 @@ describe("Sales overview linked records", () => {
     const sales = await fetchSalesOverview();
     const id = "requirement_feasibility_reviews1";
     expect(sales.enquiryReviews?.find(r => r.id === id)?.source_revision_number).toBe(2);
+    expect(sales.enquiryReviews?.find(r => r.id === id)?.master_specification_version_id).toBe("v3");
+    expect(sales.feasibilityReviews.find(r => r.id === id)?.master_specification_version_id).toBeNull();
     expect(sales.feasibilityReviews.find(r => r.id === id)?.source_revision_number).toBeNull();
     legacy.current = true;
     try {

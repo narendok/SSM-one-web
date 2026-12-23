@@ -70,9 +70,9 @@ async function fetchReviewRegister() {
       .select(columns, { count: "exact" }).order("created_at", { ascending: false })
       .order("id").range(start, end);
     if (legacy) return page(fields);
-    const result = await page(fields + ",source_revision_id,source_revision_number");
+    const result = await page(fields + ",source_revision_id,source_revision_number,master_specification_version_id,master_specification_version_number");
     if (start === 0 && ["42703", "PGRST204"].includes(result.error?.code) &&
-        /source_revision_(id|number)/.test(result.error.message)) {
+        /(source_revision|master_specification_version)_(id|number)/.test(result.error.message)) {
       legacy = true;
       return page(fields);
     }
@@ -157,6 +157,8 @@ export async function fetchSalesOverview(): Promise<{ customers: SalesCustomer[]
       ...row, // Routing only, never approval evidence.
       source_revision_id: rawFeasibility[index].source_revision_id ?? null,
       source_revision_number: rawFeasibility[index].source_revision_number ?? null,
+      master_specification_version_id: rawFeasibility[index].master_specification_version_id ?? null,
+      master_specification_version_number: rawFeasibility[index].master_specification_version_number ?? null,
     })),
     feasibilityReviews: feasibility.reviews,
     feasibilityProvenance: feasibility.provenance,

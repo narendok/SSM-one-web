@@ -55,6 +55,7 @@ function EnquiriesPage() {
         </div>
       )}
       {(sales.data || !sales.isError) && <EnquiriesWorkspace
+        specifications={sales.data?.masterSpecifications ?? []}
         enquiries={sales.data?.enquiries ?? []}
         opportunities={sales.data?.opportunities ?? []}
         requirements={sales.data?.requirements ?? []}

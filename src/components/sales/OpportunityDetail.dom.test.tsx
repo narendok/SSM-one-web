@@ -428,7 +428,7 @@ it.each([
   }
 });
 
-it("separates historical reviews from current analysis and retains both internal notes", async () => {
+it("keeps historical and missing specification evidence out of current analysis", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const rows = [1, 2].map(n => ({
     id: String(n), requirement_id: "req", source_revision_id: String(n), source_revision_number: n,
@@ -442,7 +442,7 @@ it("separates historical reviews from current analysis and retains both internal
       feasibilityProvenance={{ available: false, error: "Not installed" }}
       onViewSpecification={() => undefined} onOpenChange={() => undefined} />
   </QueryClientProvider>);
-  for (const text of ["Revision 1 · Other revision", "Revision 2 · Current", "Supply 1", "Heat 1", "1 recorded assignments"])
+  for (const text of ["Revision 1 · Other revision", "Revision unverified", "Supply 1", "Heat 1", "0 recorded assignments"])
     expect(screen.getByText(text)).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Client preview" }));
   expect(screen.queryByText("Heat 1")).toBeNull();

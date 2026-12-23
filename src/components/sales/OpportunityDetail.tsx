@@ -672,7 +672,8 @@ export function OpportunityDetail({
   const linkedRequirements = requirements.filter((item) => item.opportunity_id === opportunity?.id &&
     item.customer_id === opportunity?.customer?.id);
   const revisionOf = (row: FeasibilityReview) => reviewRevision(row,
-    linkedRequirements.find(req => req.id === row.requirement_id)?.current_revision);
+    linkedRequirements.find(req => req.id === row.requirement_id)?.current_revision,
+    reviewSource && version.data ? {number:version.data.version_number, id:version.data.id} : undefined);
   const linkedReviews = reviews.filter((review) =>
     linkedRequirements.some((requirement) => requirement.id === review.requirement_id),
   );
@@ -928,6 +929,8 @@ export function OpportunityDetail({
                                     ? "Revision unverified"
                                     : `Revision ${review.source_revision_number} · ${revisionOf(review) === "current" ? "Current" : "Other revision"}`}
                                 />
+                                <WorkspaceField label="Master Specification revision"
+                                  value={review.master_specification_version_number ? String(review.master_specification_version_number) : "Unverified"} />
                                 <WorkspaceField label="Assumptions" value={review.assumptions} />
                                 <WorkspaceField label="Risks" value={review.risks}
                                 />

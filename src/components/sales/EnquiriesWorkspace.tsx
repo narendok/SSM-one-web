@@ -2,7 +2,7 @@ import { reviewRevision } from "./review-revision";
 import { useMemo, useState } from "react";
 import { Plus, Search, LayoutDashboard, Share2, ArrowUpRight } from "lucide-react";
 import type {
-  CustomerRequirement,
+  CustomerRequirement, MasterSpecificationSummary,
   FeasibilityReview,
   SalesEnquiry,
   SalesOpportunity,
@@ -38,6 +38,7 @@ type WorkItem = {
 type Props = {
   enquiries: SalesEnquiry[];
   opportunities: SalesOpportunity[];
+  specifications?: MasterSpecificationSummary[];
   requirements: CustomerRequirement[];
   reviews: FeasibilityReview[];
   onNew: () => void;
@@ -64,6 +65,7 @@ function feasibilitySummary(
   opportunityId: string,
   requirements: CustomerRequirement[],
   reviews: FeasibilityReview[],
+  specs: MasterSpecificationSummary[],
 ): FeasibilitySummary {
   const revisions = new Map(
     requirements
@@ -77,7 +79,8 @@ function feasibilitySummary(
       counts: "No assigned team",
       nextAction: "Review routing is unavailable",
     };
-  const state = (row: FeasibilityReview) => reviewRevision(row, revisions.get(row.requirement_id));
+  const state = (row: FeasibilityReview) => reviewRevision(row, revisions.get(row.requirement_id),
+    specs.length === 1 ? {number:specs[0].current_version} : undefined);
   const current = linkedReviews.filter((review) => state(review) === "current");
   const unverified = linkedReviews.filter((review) => state(review) === "unverified").length;
   const historical = linkedReviews.length - current.length - unverified;
@@ -114,6 +117,7 @@ function feasibilitySummary(
 export function EnquiriesWorkspace({
   enquiries,
   opportunities,
+  specifications = [],
   requirements,
   reviews,
   onNew,
@@ -172,6 +176,7 @@ export function EnquiriesWorkspace({
         opportunity.id,
         requirements.filter((row) => row.customer_id === opportunity.customer?.id),
         reviews,
+        specifications.filter(spec => spec.opportunity_id === opportunity.id && spec.customer_id === opportunity.customer?.id),
       ),
       isSample:
         Boolean(opportunity.customer?.is_sample) ||
@@ -186,7 +191,7 @@ export function EnquiriesWorkspace({
       ),
       ...enquiryItems,
     ];
-  }, [enquiries, opportunities, requirements, reviews]);
+  }, [enquiries, opportunities, requirements, reviews, specifications]);
   const visible = useMemo(
     () =>
       items.filter((item) => {

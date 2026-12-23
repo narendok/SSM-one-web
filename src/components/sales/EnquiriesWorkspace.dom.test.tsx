@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { reviewRevision } from "./review-revision";
 import { EnquiriesWorkspace } from "./EnquiriesWorkspace";
 import type { SalesOpportunity } from "@/lib/sales";
 afterEach(cleanup);
@@ -56,13 +57,16 @@ it.each([
   [2, "not_feasible", "Review negative verdict", "0 pending · 1 completed"],
   [2, "feasible_with_conditions", "Check condition resolution", "0 pending · 1 completed"],
   [2, "pending", "Await assigned review", "1 pending · 0 completed"],
+  [2, "feasible", "Check current revision routing", "1 other revision", 1],
+  [2, "feasible", "Verify review revisions", "1 revision unverified", null],
 ] as const)(
   "reports revision %s verdict %s without treating historical reviews as current",
-  (revision, status, action, counts) => {
+  (revision, status, action, counts, master: number | null = 2) => {
     render(
       <EnquiriesWorkspace
         enquiries={[]}
         opportunities={[opportunity]}
+        specifications={[{opportunity_id:"opp", current_version:2} as import("@/lib/sales").MasterSpecificationSummary]}
         requirements={[
           {
             id: "req",
@@ -76,6 +80,7 @@ it.each([
             department_id: "hardware",
             status,
             source_revision_number: revision,
+            master_specification_version_number: master, master_specification_version_id:master ? "v"+master : null,
             source_revision_id: revision ? String(revision) : null,
           } as import("@/lib/sales").FeasibilityReview,
         ]}
@@ -90,3 +95,11 @@ it.each([
     expect(screen.getByText(counts)).toBeTruthy();
   },
 );
+
+it("requires the exact version when opening the detailed analysis", () => {
+  const row = {source_revision_id:"r2", source_revision_number:2,
+    master_specification_version_id:"approved-v2", master_specification_version_number:2,
+  } as import("@/lib/sales").FeasibilityReview;
+  expect(reviewRevision(row,2,{number:2,id:"unrelated-v2"})).toBe("unverified");
+  expect(reviewRevision(row,2,{number:2,id:"approved-v2"})).toBe("current");
+});
