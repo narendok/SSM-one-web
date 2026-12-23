@@ -313,7 +313,10 @@ it("saves the guided New Enquiry as an enquiry only", async () => {
   expect(summary.value).toContain("Customer needs a pilot batch.");
   expect(summary.value).toContain("INT-0012: Example region");
   expect(screen.getByText("Review selected parameters")).toBeTruthy();
-  expect(screen.getAllByText("Example region").length).toBeGreaterThan(0);
+  const rowInput = screen.getByRole("textbox", { name: "Review INT-0012" });
+  fireEvent.change(rowInput, { target: { value: "Reviewed region" } });
+  fireEvent.blur(rowInput);
+  expect(summary.value).toContain("INT-0012: Reviewed region");
   fireEvent.change(summary, { target: { value: summary.value.replace("Example region", "Reviewed region") } });
   fireEvent.click(screen.getByRole("button", { name: "Guided Requirement Wizard" }));
   const retry = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
