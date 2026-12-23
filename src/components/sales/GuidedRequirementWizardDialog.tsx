@@ -85,6 +85,11 @@ export function GuidedRequirementWizardDialog({
         removed.every(id => typeof id === "string" && /^INT-\d{4}$/.test(id)) &&
         rawConfig.masterRequirements && typeof rawConfig.masterRequirements === "object" &&
         !Array.isArray(rawConfig.masterRequirements) && !Object.keys(rawConfig.masterRequirements).length;
+      // A filtered-out answer must never look like an intentional exclusion.
+      const invalidSelection = expectsRestore && event.data.restoredSelectionIds !== undefined &&
+        (!rawConfig.masterRequirements || typeof rawConfig.masterRequirements !== "object" ||
+          Array.isArray(rawConfig.masterRequirements) ||
+          Object.keys(rawConfig.masterRequirements).length !== mapped.selectedParameters.length);
       const noChanges = !clearing && mapped.mappedFieldCount === 0;
       if (noChanges) {
         setLastStatus("No parameters transferred. Select a requirement and send the draft again.");
@@ -95,6 +100,7 @@ export function GuidedRequirementWizardDialog({
         );
         const message = oversized
           ? oversized[0] + " exceeds 2,000 characters. Shorten the value before sending."
+          : invalidSelection ? "Check blank or invalid parameter rows before applying this selection."
           : clearing ? onClearSelections!(removed) : onApplyDraft(mapped, event.data.restoredSelectionIds);
         if (message) {
           setLastStatus(message);

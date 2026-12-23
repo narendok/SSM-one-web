@@ -151,6 +151,25 @@ function SpecificationEditor({
   const [parameters, setParameters] = useState<EditableParameter[]>(() =>
     (draft.guidedParameters ?? []).map(({ id, value }) => ({ id, value, included: true })),
   );
+  const wizardSource = useRef<EditableParameter[]>([]);
+  function reviewWizardRows(ids: string[], incoming: Array<{ id: string; value: string }>) {
+    const active = parameters.filter(row => row.included);
+    if (saving || parameters !== wizardSource.current || !Array.isArray(ids) ||
+        ids.length !== active.length || active.some((row, index) => ids[index] !== row.id)) {
+      return "This revision changed. Reopen the wizard to review the latest rows.";
+    }
+    const answers = new Map(incoming.map(row => [row.id, row.value]));
+    const existing = new Set(parameters.map(row => row.id));
+    setParameters([
+      ...parameters.map(row => ({
+        ...row,
+        included: answers.has(row.id),
+        value: answers.get(row.id) ?? row.value,
+      })),
+      ...incoming.filter(row => !existing.has(row.id)).map(row => ({ ...row, included: true })),
+    ]);
+    toast.success("Parameters updated in the draft. Review changes before saving a new revision.");
+  }
   const missingValue = parameters.find((row) => row.included && !row.value.trim());
   function patchRow(index: number, change: Partial<Pick<EditableParameter, "included" | "value">>) {
     setParameters((rows) => rows.map((row, i) => i === index ? { ...row, ...change } : row));
@@ -258,11 +277,11 @@ function SpecificationEditor({
         label="Requirement summary"
         defaultValue={draft.requirementSummary}
       />
-      <Button type="button" variant="outline" disabled={saving || Boolean(actorId && !intake.policy)} onClick={() => setWizardOpen(true)}>
+      <Button type="button" variant="outline" disabled={saving || Boolean(actorId && !intake.policy)} onClick={() => { wizardSource.current = parameters; setWizardOpen(true); }}>
         Add parameters from wizard
       </Button>
       <p className="text-xs text-muted-foreground">
-        The wizard adds new rows only. Edit values and exclusions below before saving this revision.
+        Review additions, changed values and exclusions below. Changes stay in this draft until you save a new revision.
       </p>
       {intake.failed && <Button type="button" variant="link" onClick={intake.retry}>Retry intake settings</Button>}
       <GuidedRequirementWizardDialog
@@ -270,7 +289,13 @@ function SpecificationEditor({
         open={wizardOpen}
         onOpenChange={setWizardOpen}
         readSelections={() => parameters}
-        onApplyDraft={({ selectedParameters }) => {
+        onClearSelections={ids => reviewWizardRows(ids, [])}
+        onApplyDraft={({ selectedParameters }, restored) => {
+          if (restored !== undefined) {
+            if (!selectedParameters.length) return "Review the selection before removing all parameters.";
+            return reviewWizardRows(restored, selectedParameters);
+          }
+          // Older wizard messages without restore metadata may only add new IDs.
           const existing = new Set(parameters.map(({ id }) => id));
           const additions = selectedParameters.filter(({ id }) => !existing.has(id));
           if (!additions.length) return "Select a new parameter. Edit existing rows in the revision form.";

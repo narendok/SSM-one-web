@@ -307,6 +307,33 @@ it.each([
     expect(screen.getByText("Added · INT-0012")).toBeTruthy();
     expect(screen.getByLabelText("Value for INT-0012")).toHaveProperty("value", "India");
     expect(saveRevision).not.toHaveBeenCalled();
+    const applyReviewed = async (restoredSelectionIds: string[], masterRequirements: Record<string, string>) => {
+      await user.click(screen.getByRole("button", { name: "Add parameters from wizard" }));
+      const wizard = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+      const bridgeId = new URL(wizard.src).searchParams.get("bridge");
+      const send = (data: object) => fireEvent(window, new MessageEvent("message", {
+        source: wizard.contentWindow, origin: window.location.origin, data: { ...data, bridgeId },
+      }));
+      send({ type: "SSM_GUIDED_SELECTIONS_RESTORED" });
+      if (restoredSelectionIds.length === 2) {
+        send({ type: "SSM_GUIDED_REQUIREMENT_DRAFT", restoredSelectionIds,
+          wizardConfiguration: { masterRequirements: { "INT-0001": " ", "INT-0012": "Europe" } } });
+        expect(screen.getByText(/Check blank or invalid parameter rows/)).toBeTruthy();
+        expect(screen.getByTitle("Auto-Guided Requirement Wizard")).toBe(wizard);
+      }
+      send({ type: "SSM_GUIDED_REQUIREMENT_DRAFT", restoredSelectionIds,
+        removedSelectionIds: Object.keys(masterRequirements).length ? undefined : restoredSelectionIds,
+        wizardConfiguration: { masterRequirements } });
+    };
+    await applyReviewed(["INT-0001", "INT-0012"], { "INT-0012": "Europe" });
+    expect(screen.getByLabelText("Include INT-0001")).toHaveProperty("checked", false);
+    expect(screen.getByLabelText("Value for INT-0012")).toHaveProperty("value", "Europe");
+    await applyReviewed(["INT-0012"], {});
+    expect(screen.getByLabelText("Include INT-0012")).toHaveProperty("checked", false);
+    await applyReviewed([], { "INT-0001": "24 V nominal", "INT-0012": "India" });
+    expect(screen.getByLabelText("Include INT-0001")).toHaveProperty("checked", true);
+    expect(screen.getByLabelText("Value for INT-0012")).toHaveProperty("value", "India");
+    expect(saveRevision).not.toHaveBeenCalled();
     await user.click(screen.getByText("Specification details"));
     fireEvent.change(screen.getByLabelText("Power / units"), { target: { value: "24 V" } });
     fireEvent.change(screen.getByLabelText("What changed in this revision?"), { target: { value: "Updated supply" } });
