@@ -243,9 +243,10 @@ it("isolates task rows and search state across account changes in the same sessi
 
 it.each([true, false])("scopes the actual task drawer complaint link to Service access (%s)", async allowed => {
   const { TaskDrawer } = await vi.importActual<typeof import("./TaskDrawer")>("./TaskDrawer");
-  identity.permissions = allowed ? ["customer_service.view"] : [];
+  identity.permissions = allowed ? ["customer_service.view", "procurement.view", "qms.view"] : [];
   const id = "01a4e204-0000-4000-8000-000000000001";
   const task = { ...tasks[0], project: null, customer_complaint_id: id,
+    purchase_request: {id, request_number: "PR-44", status:"OPEN"}, qms_capa: {id, capa_code:"CAPA-33", title:"Quality", status:"OPEN"},
     customer_complaint: { id, complaint_code: "CMP-47", title: "Repair request", status: "OPEN" },
   } as import("@/lib/tasks").ProjectTask;
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
@@ -259,4 +260,8 @@ it.each([true, false])("scopes the actual task drawer complaint link to Service 
   await screen.findByRole("dialog");
   if (allowed) expect(screen.getByRole("link", {name: /CMP-47/}).getAttribute("href")).toBe("/customer-service/complaints?complaint=" + id);
   else expect(screen.queryByText(/CMP-47/)).toBeNull();
+  if (allowed) {
+    expect(screen.getByRole("link", {name:/PR-44/}).getAttribute("href")).toBe("/procurement/requests?request=" + id);
+    expect(screen.getByRole("link", {name:/CAPA-33/}).getAttribute("href")).toBe("/qms/capa?capa=" + id);
+  } else expect(screen.queryByText(/PR-44|CAPA-33/)).toBeNull();
 });

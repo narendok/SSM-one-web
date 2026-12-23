@@ -1,3 +1,5 @@
+import { TaskSourceDetail } from "@/components/tasks/TaskSourceDetail";
+import { z } from "zod";
 import { AssignedBomReviews } from "@/components/procurement/AssignedBomReviews";
 import { PermissionGate } from "@/components/PermissionGate";
 import { useMemo, useState } from "react";
@@ -18,7 +20,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { Link } from "@tanstack/react-router";
 
-export const Route = createFileRoute("/_authenticated/procurement/requests")({ component: PurchaseRequestsPage, head: () => ({ meta: [{ title: "Purchase requests — SSM One" }, { name: "description", content: "Create, review, and approve traceable purchase requests for project and operational demand." }, { property: "og:title", content: "Purchase requests — SSM One" }, { property: "og:description", content: "Manage purchasing demand with review and approval controls." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }) });
+export const Route = createFileRoute("/_authenticated/procurement/requests")({
+  validateSearch: (search: Record<string, unknown>): { request?: string } => ({
+    request: z.string().uuid().optional().parse(search.request),
+  }),
+  component: SourceRoute, head: () => ({ meta: [{ title: "Purchase requests — SSM One" }, { name: "description", content: "Create, review, and approve traceable purchase requests for project and operational demand." }, { property: "og:title", content: "Purchase requests — SSM One" }, { property: "og:description", content: "Manage purchasing demand with review and approval controls." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }) });
 const sb = supabase as any;
 
 function PurchaseRequestsPage() {
@@ -30,3 +36,9 @@ function PurchaseRequestsPage() {
 }
 function Stat({ label, value }: { label: string; value: number }) { return <Card className="p-4"><p className="text-sm text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-semibold">{value}</p></Card>; }
 function RequestDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (value: boolean) => void; onCreated: () => void }) { const [mpn, setMpn] = useState(""); const [quantity, setQuantity] = useState("1"); const [requiredDate, setRequiredDate] = useState(""); const [urgency, setUrgency] = useState("NORMAL"); const [notes, setNotes] = useState(""); const mutation = useMutation({ mutationFn: () => createPurchaseRequest({ data: { source_type: "MANUAL", required_date: requiredDate || null, urgency, notes: notes || null, items: [{ mpn: mpn || null, required_quantity: Number(quantity), unit: "EA" }] } }), onSuccess: (request) => { toast.success(`Purchase request ${request.request_number} created`); onCreated(); onOpenChange(false); setMpn(""); setQuantity("1"); setNotes(""); }, onError: (error: Error) => toast.error(error.message) }); return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent><DialogHeader><DialogTitle>New purchase request</DialogTitle><DialogDescription>Department and requester are resolved from your signed-in context.</DialogDescription></DialogHeader><div className="grid gap-4 py-2"><div className="grid gap-2"><Label>MPN or item description</Label><Input value={mpn} onChange={(e) => setMpn(e.target.value)} placeholder="e.g. STM32F103C8T6" /></div><div className="grid grid-cols-2 gap-3"><div className="grid gap-2"><Label>Required quantity</Label><Input type="number" min="1" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></div><div className="grid gap-2"><Label>Required date</Label><Input type="date" value={requiredDate} onChange={(e) => setRequiredDate(e.target.value)} /></div></div><div className="grid gap-2"><Label>Urgency</Label><Select value={urgency} onValueChange={setUrgency}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["LOW", "NORMAL", "HIGH", "URGENT"].map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div><div className="grid gap-2"><Label>Notes</Label><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Need, source context, or impact if delayed" /></div></div><DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button><Button disabled={mutation.isPending} onClick={() => mutation.mutate()}><Send className="h-4 w-4" /> Submit request</Button></DialogFooter></DialogContent></Dialog>; }
+function SourceRoute() {
+  const { request } = Route.useSearch();
+  return request ? <PermissionGate permission="procurement.view">
+    <TaskSourceDetail kind="request" id={request} />
+  </PermissionGate> : <PurchaseRequestsPage />;
+}

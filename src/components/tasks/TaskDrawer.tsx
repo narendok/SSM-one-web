@@ -90,8 +90,20 @@ export function TaskDrawer({
 
           <div className="grid gap-2 text-sm">
             {task.project && <ContextLink to="/projects/$projectId" params={{ projectId: task.project.id }} label={`${task.project.code} — ${task.project.name}`} />}
-            {task.purchase_request && <ContextLink to="/procurement/requests" label={`${task.purchase_request.request_number} — Purchase request`} />}
-            {task.qms_capa && <ContextLink to="/qms/capa" label={`${task.qms_capa.capa_code} — ${task.qms_capa.title}`} />}
+            {task.purchase_request && <PermissionGate permission="procurement.view">
+              <Button asChild variant="outline" size="sm" className="justify-between">
+                <Link to="/procurement/requests" search={{ request: task.purchase_request.id }}>
+                  {task.purchase_request.request_number} — Purchase request<ExternalLink className="size-3.5" />
+                </Link>
+              </Button>
+            </PermissionGate>}
+            {task.qms_capa && <PermissionGate permission="qms.view">
+              <Button asChild variant="outline" size="sm" className="justify-between">
+                <Link to="/qms/capa" search={{ capa: task.qms_capa.id }}>
+                  {task.qms_capa.capa_code} — {task.qms_capa.title}<ExternalLink className="size-3.5" />
+                </Link>
+              </Button>
+            </PermissionGate>}
             {task.customer_complaint && (
               <PermissionGate permission="customer_service.view">
                 <Button asChild variant="outline" size="sm" className="justify-between">
