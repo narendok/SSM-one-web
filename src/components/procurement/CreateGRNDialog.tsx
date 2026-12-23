@@ -1,3 +1,4 @@
+import {useAuth} from "@/hooks/useAuth";
 import { useNavigate } from "@tanstack/react-router";
 import { usePermission } from "@/components/PermissionGate";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -59,9 +60,10 @@ export function CreateGRNDialog({
 }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const {user}=useAuth();
   const canInspect = usePermission("quality.view");
-  const { data: orders = [], isSuccess: ordersReady, isError: ordersFailed, refetch: reloadOrders } = useQuery({ queryKey: ["purchase_orders"], queryFn: fetchPurchaseOrders });
-  const { data: parts = [] } = useQuery({ queryKey: ["procurement_parts"], queryFn: fetchSearchableParts });
+  const { data: orders = [], isSuccess: ordersReady, isError: ordersFailed, refetch: reloadOrders } = useQuery({ queryKey: ["purchase_orders",user?.id], queryFn: fetchPurchaseOrders });
+  const { data: parts = [], isSuccess:partsReady,isError:partsFailed,refetch:reloadParts } = useQuery({ queryKey: ["procurement_parts",user?.id], queryFn: fetchSearchableParts });
   const { data: categories = [] } = useQuery({
     queryKey: ["grn_categories"],
     queryFn: async () => {
@@ -83,6 +85,8 @@ export function CreateGRNDialog({
   const [saving, setSaving] = useState(false);
   const posting = useRef(false);
   const [quickAdd, setQuickAdd] = useState<PurchaseOrderItem | null>(null);
+  const [existingId,setExistingId]=useState("");
+  const matching=quickAdd?parts.filter(p=>p.part_number.trim()===quickAdd.mpn.trim()):[];
   const [qaName, setQaName] = useState("");
   const [qaManufacturer, setQaManufacturer] = useState("");
   const [qaCategory, setQaCategory] = useState(NO_REASON);
@@ -111,18 +115,18 @@ export function CreateGRNDialog({
   }
 
   function openQuickAdd(it: PurchaseOrderItem) {
-    setQuickAdd(it);
+    setExistingId("");setQuickAdd(it);
     setQaName(it.description ?? it.mpn);
     setQaManufacturer("");
     setQaCategory(NO_REASON);
   }
 
   async function saveQuickAdd(skipDetails: boolean) {
-    if (!quickAdd) return;
+    if (!quickAdd||!partsReady||qaBusy||(matching.length&&!matching.some(p=>p.id===existingId))) return;
     setQaBusy(true);
     try {
       await quickCreateComponentForPoItem({
-        po_item_id: quickAdd.id,
+        po_item_id: quickAdd.id,existingId:existingId||undefined,
         mpn: quickAdd.mpn,
         name: skipDetails ? quickAdd.mpn : qaName.trim() || quickAdd.mpn,
         manufacturer: skipDetails ? null : qaManufacturer.trim() || null,
@@ -130,7 +134,7 @@ export function CreateGRNDialog({
         cost: quickAdd.unit_cost,
         needs_review: true,
       });
-      toast.success(`${quickAdd.mpn} added to inventory — it is flagged for review so you can finish the details later.`);
+      toast.success(existingId?"Existing inventory part linked":`${quickAdd.mpn} added to inventory — it is flagged for review so you can finish the details later.`);
       setQuickAdd(null);
       await qc.invalidateQueries({ queryKey: ["purchase_orders"] });
       await qc.invalidateQueries({ queryKey: ["procurement_parts"] });
@@ -387,7 +391,9 @@ export function CreateGRNDialog({
       <Dialog open={!!quickAdd} onOpenChange={(v) => !v && setQuickAdd(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader><DialogTitle>Add {quickAdd?.mpn} to inventory</DialogTitle></DialogHeader>
-          <p className="text-sm text-muted-foreground">
+          {!partsReady ? <p role="status">{partsFailed?<Button onClick={()=>void reloadParts()}>Retry inventory lookup</Button>:"Checking inventory…"}</p>:matching.length?<><label>Matching inventory part<select aria-label="Matching inventory part" value={existingId} onChange={e=>setExistingId(e.target.value)} className="w-full border bg-background p-2"><option value="">Verify and select a part</option>{matching.map(p=><option key={p.id} value={p.id}>{p.name} · {p.manufacturer??"Unknown manufacturer"} · {p.id.slice(0,8)}</option>)}</select></label>
+ <Button disabled={!existingId||qaBusy} onClick={()=>saveQuickAdd(false)}>Link existing part</Button></>:<>
+ <p className="text-sm text-muted-foreground">
             Fill in what you know — you can skip and finish later. Either way the part shows up in the review list on the inventory page.
           </p>
           <div className="space-y-3">
@@ -415,7 +421,7 @@ export function CreateGRNDialog({
           <DialogFooter>
             <Button variant="outline" onClick={() => saveQuickAdd(true)} disabled={qaBusy}>Skip for now</Button>
             <Button onClick={() => saveQuickAdd(false)} disabled={qaBusy}>Save part</Button>
-          </DialogFooter>
+          </DialogFooter></> }
         </DialogContent>
       </Dialog>
     </>

@@ -7,7 +7,7 @@ BEGIN
   IF jsonb_array_length(_items) = 0 THEN RAISE EXCEPTION 'No received items provided'; END IF;
   payload := jsonb_build_object('po_id', _po_id, 'vendor_invoice_number', _vendor_invoice_number, 'vendor_invoice_date', _vendor_invoice_date, 'storage_notes', _storage_notes, 'items', _items);
   IF _idempotency_key IS NOT NULL THEN cached := public.inventory_request_result(_idempotency_key, 'GRN', payload); IF cached IS NOT NULL THEN RETURN cached; END IF; END IF;
-  SELECT po_number, vendor_id INTO po_no, po_vendor_id FROM public.purchase_orders WHERE id = _po_id FOR UPDATE;
+  SELECT po_number, vendor_id INTO po_no, po_vendor_id FROM public.purchase_orders WHERE id = _po_id AND status IN ('SENT','PARTIALLY_RECEIVED') FOR UPDATE;
   IF po_no IS NULL THEN RAISE EXCEPTION 'Purchase order not found'; END IF;
   PERFORM 1 FROM public.purchase_order_items WHERE po_id = _po_id ORDER BY id FOR UPDATE;
   grn_no := public.next_document_number('GRN');
@@ -15,7 +15,7 @@ BEGIN
   FOR it IN SELECT value FROM jsonb_array_elements(_items) AS x(value) ORDER BY value->>'po_item_id', value->>'component_id' LOOP
     qty := COALESCE((it->>'quantity')::int, 0); rej := COALESCE((it->>'quantity_rejected')::int, 0); comp := (it->>'component_id')::uuid;
     IF (qty <= 0 AND rej <= 0) OR comp IS NULL THEN CONTINUE; END IF;
-    IF NOT EXISTS (SELECT 1 FROM public.purchase_order_items WHERE id = NULLIF(it->>'po_item_id','')::uuid AND po_id = _po_id AND component_id = comp) THEN RAISE EXCEPTION 'Received item does not belong to this purchase order'; END IF;
+    IF NOT EXISTS (SELECT 1 FROM public.purchase_order_items WHERE id = NULLIF(it->>'po_item_id','')::uuid AND po_id = _po_id AND component_id = comp AND NOT short_closed) THEN RAISE EXCEPTION 'Received item does not belong to this purchase order'; END IF;
     IF qty + rej > COALESCE((SELECT quantity_ordered - quantity_received - quantity_rejected FROM public.purchase_order_items WHERE id = NULLIF(it->>'po_item_id','')::uuid), 0) THEN RAISE EXCEPTION 'Received quantity exceeds the outstanding purchase order quantity'; END IF;
     loc_id := NULLIF(it->>'location_id','')::uuid;
     IF loc_id IS NULL AND qty > 0 THEN

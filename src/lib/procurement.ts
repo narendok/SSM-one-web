@@ -252,11 +252,11 @@ export interface SearchablePart {
 }
 
 export async function fetchSearchableParts(): Promise<SearchablePart[]> {
-  const { data, error } = await sb
-    .from("components")
-    .select("id,name,part_number,manufacturer,cost,locations(id,label,location_type,quantity)")
-    .order("name");
-  if (error) throw error;
+  const data=await readInventoryPages<SearchablePart>(async(from,to)=>{
+    const page=await sb.from("components").select("id,name,part_number,manufacturer,cost,locations(id,label,location_type,quantity)",{count:"exact"}).order("name").order("id").range(from,to);
+    if(page.error)throw page.error;
+    return page;
+  });
   return ((data ?? []) as any[]).map((c) => ({
     ...c,
     locations: c.locations ?? [],
@@ -301,6 +301,7 @@ export async function shortClosePoItem(itemId: string, reason: string, undo = fa
 /** Quick-adds a stockable part for a PO line that isn't linked to inventory yet. */
 export async function quickCreateComponentForPoItem(input: {
   po_item_id: string;
+  existingId?: string;
   mpn: string;
   name: string;
   manufacturer: string | null;
@@ -308,37 +309,18 @@ export async function quickCreateComponentForPoItem(input: {
   cost: number | null;
   needs_review: boolean;
 }): Promise<string> {
-  let categoryId = input.category_id;
-  if (!categoryId) {
-    const { data: cats } = await sb.from("categories").select("id,slug").order("sort_order");
-    const list = (cats ?? []) as { id: string; slug: string }[];
-    categoryId = (list.find((c) => /^uncategorized$/i.test(c.slug)) ?? list[0])?.id ?? null;
-  }
-  if (!categoryId) throw new Error("No category available — create one first");
-
-  const { data, error } = await sb
-    .from("components")
-    .insert({
-      category_id: categoryId,
-      name: input.name || input.mpn,
-      part_number: input.mpn,
-      manufacturer: input.manufacturer,
-      value: input.name || input.mpn,
-      cost: input.cost,
-      low_stock_threshold: 0,
-      needs_review: input.needs_review,
-    })
-    .select("id")
-    .single();
-  if (error) throw error;
-
-  const componentId = (data as { id: string }).id;
-  const { error: linkError } = await sb
-    .from("purchase_order_items")
-    .update({ component_id: componentId })
-    .eq("id", input.po_item_id);
-  if (linkError) throw linkError;
-  return componentId;
+  const rpc=supabase.rpc.bind(supabase) as unknown as (name:"bind_inward_component",args:Record<string,string|null>)=>Promise<{data:string|null;error:{code:string;message:string}|null}>;
+  const {data,error}=await rpc("bind_inward_component",{
+    p_item:input.po_item_id,p_mpn:input.mpn,p_existing:input.existingId??null,
+    p_category:input.category_id,p_name:input.name,p_manufacturer:input.manufacturer
+  });
+  if(error?.code==="PGRST202")throw new Error("Inventory linking awaits backend activation.");
+  if(error?.message==="Select existing inventory part") throw new Error("This part exists. Refresh and select its inventory record.");
+  if(error||!data)throw new Error("Check inventory access, open quantity, category and exact part number.");
+  const saved=await supabase.from("purchase_order_items").select("component_id,mpn").eq("id",input.po_item_id).single();
+  if(saved.error||saved.data?.component_id!==data||saved.data.mpn!==input.mpn||(input.existingId&&input.existingId!==data))
+    throw new Error("Part link unconfirmed. Refresh the purchase order before retrying.");
+  return data;
 }
 
 export interface PendingLine {

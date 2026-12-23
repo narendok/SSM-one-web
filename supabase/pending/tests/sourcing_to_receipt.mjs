@@ -1,0 +1,19 @@
+// Disposable, in-memory database only. Requires @electric-sql/pglite 0.6.4.
+import {createRequire} from 'node:module';
+import {readFileSync} from 'node:fs';
+const {PGlite}=createRequire(import.meta.url)('@electric-sql/pglite');
+const db=new PGlite();
+const read=file=>readFileSync(new URL(file+'.sql',import.meta.url),'utf8').replaceAll('\r\n','\n');
+const [setup,checks]=read("sourcing_to_receipt").split("-- APPLY CONTRACT HERE");
+try {
+ await db.exec(read("supplier_sourcing").split("-- APPLY CONTRACT HERE")[0]);
+ await db.exec(setup);
+ const grn=read("grn_storage_location_acceptance");
+ await db.exec(grn.slice(grn.indexOf("CREATE TABLE locations"),grn.indexOf("\\ir")));
+ for(const migration of ["20261107_supplier_sourcing","20261108_supplier_quote_original","20261109_supplier_quote_decisions","20261110_quote_order","20261111_quote_release","20261112_po_delivery_alerts","20261113_po_dispatch","20261220_inward_component","20261221_require_grn_storage_location"]){
+  await db.exec(read("../"+migration));
+ }
+ await db.exec(checks);
+ console.log("PASS: PR, RFQ, quote, Vault, lead reviews, draft, release, dispatch, delivery, inventory and IQC hold");
+} catch(e){console.error(e.message,e.where,e.internalQuery);process.exitCode=1}
+finally{await db.close()}
