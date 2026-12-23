@@ -1,3 +1,4 @@
+import {DispatchReview} from "./DispatchReview";
 import {dispatchAllowed,released} from "@/lib/po-release";
 import {supabase} from "@/integrations/supabase/client";
 import { useEffect, useState } from "react";
@@ -19,7 +20,6 @@ import { printHtmlDocument, renderPoHtml } from "@/lib/po-html";
 import { sendPoEmail } from "@/lib/po-email.functions";
 import {
   formatMoney,
-  markPoSent,
   pendingQty,
   poPendingQty,
   poReceivedPct,
@@ -62,6 +62,7 @@ export function PODetailView({
 
   function refresh() {
     qc.invalidateQueries({ queryKey: ["purchase_orders"] });
+    qc.invalidateQueries({queryKey:["po-dispatch"]});
   }
 
   async function release() {
@@ -81,7 +82,8 @@ export function PODetailView({
     if (!po) return;
     setBusy(true);
     try {
-      await markPoSent(po.id, to.trim() || "manually marked");
+      const result=await send({data:{po_id:po.id,to:to.trim(),previous:po.sent_at,manual:true}});
+      if(result.recordPending){refresh();setSendOpen(false);throw new Error("Check the dispatch record before marking again.");}
       toast.success(`${po.po_number} marked as sent`);
       refresh();
       setSendOpen(false);
@@ -100,7 +102,7 @@ export function PODetailView({
     }
     setBusy(true);
     try {
-      const res = await send({ data: { po_id: po.id, to: to.trim(), cc: cc.trim() || null, message: message.trim() || null } });
+      const res = await send({ data: { po_id: po.id, previous:po.sent_at, to: to.trim(), cc: cc.trim() || null, message: message.trim() || null } });
       if(res.recordPending){setReconcile(ids=>[...ids,po.id]);setSendOpen(false);setFallback(null);refresh();toast.warning("Mail accepted. Check the sent record before retrying.");return;}
       if (res.sent) {
         toast.success(`${res.po_number} e-mailed to ${res.to}`);
@@ -109,12 +111,12 @@ export function PODetailView({
         refresh();
       } else {
         setFallback({ subject: res.subject, html: res.html, reason: res.reason });
-        toast.message("E-mail service not connected yet", {
+        toast.message("Email was not sent", {
           description: "Copy the order or open it in your own mail app — nothing is lost.",
         });
       }
     } catch (e: any) {
-      toast.error(e.message ?? "Could not send the purchase order");
+      refresh();setSendOpen(false);toast.error(e.message ?? "Could not send the purchase order");
     } finally {
       setBusy(false);
     }
@@ -262,10 +264,11 @@ export function PODetailView({
                 <Button variant="outline" onClick={() => printHtmlDocument(renderPoHtml(po), () => toast.error("Allow pop-ups to print the purchase order"))}>
                   <Printer className="h-4 w-4" /> Download PO PDF
                 </Button>
-                {dispatchAllowed(po)&&!reconcile.includes(po.id) && (<PermissionGate permission="procurement.edit">
+                {dispatchAllowed(po) && (<PermissionGate permission="procurement.edit"><DispatchReview key={po.id} id={po.id} resolved={()=>{setReconcile(ids=>ids.filter(id=>id!==po.id));refresh()}}>
+                  {!reconcile.includes(po.id)&&(
                   <Button variant="secondary" onClick={() => setSendOpen(true)}>
                     <Send className="h-4 w-4" /> {po.sent_at ? "Re-send to vendor" : "Send to vendor"}
-                  </Button></PermissionGate>
+                  </Button>)} </DispatchReview></PermissionGate>
                 )}
                 {(po.status === "SENT" || po.status === "PARTIALLY_RECEIVED") && (
                   <PermissionGate permission="inventory.manage"><Button onClick={() => onReceive(po)}><PackageCheck className="h-4 w-4" /> Receive shipment (GRN)</Button></PermissionGate>

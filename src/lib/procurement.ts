@@ -293,11 +293,6 @@ export function poReceivedPct(po: PurchaseOrder): number {
   return Math.round((done / ordered) * 100);
 }
 
-export async function markPoSent(poId: string, address: string): Promise<void> {
-  const { error } = await sb.rpc("mark_po_sent", { _po_id: poId, _address: address });
-  if (error) throw error;
-}
-
 export async function shortClosePoItem(itemId: string, reason: string, undo = false): Promise<void> {
   const { error } = await sb.rpc("short_close_po_item", { _item_id: itemId, _reason: reason, _undo: undo });
   if (error) throw error;
