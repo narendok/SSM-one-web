@@ -36,11 +36,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 export const Route = createFileRoute("/_authenticated/finance/expenses")({
   validateSearch: (search: Record<string, unknown>) => ({
+    mine: search.mine === true || search.mine === "true",
     fiscalMonth: z.coerce.number().int().min(1).max(12).optional().catch(undefined).parse(search.fiscalMonth),
     yearOffset: z.union([z.literal(0),z.literal(-1)]).optional().catch(undefined).parse(search.yearOffset),
     expense: z.string().uuid().optional().catch(undefined).parse(search.expense),
     project: z.string().uuid().optional().catch(undefined).parse(search.project),
-  }) as { expense?: string; project?: string; fiscalMonth?: number; yearOffset?: number },
+  }) as { mine?: boolean; expense?: string; project?: string; fiscalMonth?: number; yearOffset?: number },
   component: ExpensesPage,
 });
 
@@ -48,8 +49,8 @@ const expensePageSize = 50;
 
 function ExpensesPage() {
   const { user } = useAuth();
-  const { expense, project, fiscalMonth, yearOffset } = Route.useSearch();
-  return user ? <ExpenseRegister key={`${user.id}:${expense ?? "all"}:${project ?? "all"}:${fiscalMonth}:${yearOffset}`} actorId={user.id} expenseId={expense} projectId={project} /> : null;
+  const { expense, project, fiscalMonth, yearOffset, mine } = Route.useSearch();
+  return user ? <ExpenseRegister key={`${user.id}:${expense ?? "all"}:${project ?? "all"}:${fiscalMonth}:${yearOffset}:${mine}`} actorId={user.id} expenseId={expense} projectId={project} /> : null;
 }
 
 function ExpenseRegister({ actorId, expenseId, projectId }: { actorId: string; expenseId?: string; projectId?: string }) {
@@ -64,7 +65,7 @@ function ExpenseRegister({ actorId, expenseId, projectId }: { actorId: string; e
   const [through, setThrough] = useState(initial?.through ?? "");
   const [classification, setClassification] = useState("");
   const [status, setStatus] = useState("");
-  const [mineOnly, setMineOnly] = useState(false);
+  const [mineOnly, setMineOnly] = useState(Boolean(selection.mine));
   const invalidRange = Boolean(from && through && from > through);
   const qc = useQueryClient();
   function filteredRequests<T extends string>(columns: T) {
@@ -138,7 +139,7 @@ function ExpenseRegister({ actorId, expenseId, projectId }: { actorId: string; e
       </div>
       {expenseId && (
         <Button asChild variant="link" className="px-0">
-          <Link to="/finance/expenses" search={{ expense: undefined, project: projectId }}>Show all expense requests</Link>
+          <Link to="/finance/expenses" search={{ expense: undefined, project: projectId, mine: mineOnly }}>{mineOnly ? "View my requests" : "Show all expense requests"}</Link>
         </Button>
       )}
       {projectId && !expenseId && <div className="flex items-center gap-2 text-sm">
@@ -323,7 +324,7 @@ function ExpenseRegister({ actorId, expenseId, projectId }: { actorId: string; e
                 <TableRow key={expense.id}>
                   <TableCell className="font-medium">
                     {expenseId ? expense.expense_number : (
-                      <Link className="underline underline-offset-2" to="/finance/expenses" search={{ expense: expense.id }}>
+                      <Link className="underline underline-offset-2" to="/finance/expenses" search={{ expense: expense.id, mine: mineOnly, project: projectId }}>
                         {expense.expense_number}
                       </Link>
                     )}
@@ -615,6 +616,7 @@ function ExpenseSettlement({ expenseId, actorId }: { expenseId: string; actorId:
       toast.success("Expense settlement recorded");
       await Promise.all([
         settlement.refetch(),
+        qc.invalidateQueries({ queryKey: ["quick_expenses"] }),
         qc.invalidateQueries({ queryKey: departmentDashboardKey("finance") }),
         qc.invalidateQueries({ queryKey: ["finance-expense-period-totals"] }),
       ]);
