@@ -1,0 +1,48 @@
+/** @vitest-environment jsdom */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { DraftEnquiryEditor } from "./DraftEnquiryEditor";
+import type { SalesEnquiry } from "@/lib/sales";
+
+const revise = vi.hoisted(() => vi.fn());
+vi.mock("@tanstack/react-start", () => ({ useServerFn: () => revise }));
+vi.mock("@/lib/sales.functions", () => ({ reviseDraftEnquiry: {} }));
+afterEach(() => { cleanup(); revise.mockReset(); });
+const enquiry = { id: "00000000-0000-4000-8000-000000000001", updated_at: "2026-10-20T00:00:00Z",
+  requirement_summary: "Customer notes\n\nSelected Master Parameters (1):\nINT-0012: Original" } as SalesEnquiry;
+function open(onSaved = vi.fn()) {
+  render(<QueryClientProvider client={new QueryClient()}><DraftEnquiryEditor enquiry={enquiry}
+    policy={{ revision: 0, groups: [1, 2, 3, 4, 5, 6, 7] }} onClose={vi.fn()} onSaved={onSaved} /></QueryClientProvider>);
+  return onSaved;
+}
+it("saves changes to the same draft revision", async () => {
+  revise.mockResolvedValue({ activityConfirmed: true });
+  const saved = open();
+  fireEvent.change(screen.getByRole("textbox", { name: "Requirement summary" }), {
+    target: { value: enquiry.requirement_summary.replace("Original", "Reviewed") },
+  });
+  fireEvent.click(screen.getByText("Save changes"));
+  await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+  expect(revise).toHaveBeenCalledWith({ data: { enquiryId: enquiry.id, updatedAt: enquiry.updated_at,
+    requirementSummary: enquiry.requirement_summary.replace("Original", "Reviewed") } });
+});
+it("retains the draft and requires reconciliation after an unconfirmed save", async () => {
+  revise.mockRejectedValue(new Error("Unavailable"));
+  open();
+  fireEvent.change(screen.getByRole("textbox", { name: "Requirement summary" }), { target: { value: "Updated notes" } });
+  fireEvent.click(screen.getByText("Save changes"));
+  await screen.findByText("Refresh and close");
+  expect((screen.getByRole("textbox", { name: "Requirement summary" }) as HTMLTextAreaElement).value).toBe("Updated notes");
+  expect(revise).toHaveBeenCalledTimes(1);
+});
+it("restores selected rows into the wizard", () => {
+  open();
+  fireEvent.click(screen.getByText("Guided Requirement Wizard"));
+  const frame = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+  const post = vi.spyOn(frame.contentWindow!, "postMessage");
+  fireEvent.load(frame);
+  expect(post).toHaveBeenCalledWith(expect.objectContaining({
+    rows: [{ id: "INT-0012", value: "Original", included: true }],
+  }), window.location.origin);
+});

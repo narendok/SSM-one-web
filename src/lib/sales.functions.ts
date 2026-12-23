@@ -165,3 +165,34 @@ export const linkEnquiryCustomer = createServerFn({ method: "POST" })
       return { activityConfirmed: false };
     }
   });
+
+
+// A draft enquiry may be revised before a proposal is linked. Existing proposal
+// specifications remain independent and must never be rewritten through this action.
+export const reviseDraftEnquiry = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(input => z.object({
+    enquiryId: z.string().uuid(),
+    updatedAt: z.string().datetime({ offset: true }),
+    requirementSummary: z.string().trim().min(3).max(4000),
+  }).strict().parse(input))
+  .handler(async ({ data, context }) => {
+    const sb = context.supabase;
+    await requireSales(sb, context.userId);
+    const proposals = await sb.from("sales_opportunities").select("id").eq("enquiry_id", data.enquiryId).limit(1);
+    if (proposals.error || !proposals.data || proposals.data.length)
+      throw new Error("This enquiry has a proposal or its links could not be checked.");
+    const result = await sb.from("sales_enquiries")
+      .update({ requirement_summary: data.requirementSummary })
+      .eq("id", data.enquiryId).eq("updated_at", data.updatedAt).eq("status", "draft")
+      .select("id,requirement_summary").maybeSingle();
+    if (result.error || result.data?.id !== data.enquiryId ||
+        result.data.requirement_summary !== data.requirementSummary)
+      throw new Error("The draft changed or the update could not be confirmed. Refresh before retrying.");
+    try {
+      await logSalesActivity(sb, context.userId, "sales_enquiry", data.enquiryId, "requirements_revised", "Draft enquiry requirements revised");
+      return { activityConfirmed: true };
+    } catch {
+      return { activityConfirmed: false };
+    }
+  });
