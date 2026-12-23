@@ -7,8 +7,8 @@ export function FinanceMatchPreview() {
   const [precision, setPrecision] = useState("2");
   const [result, setResult] = useState<string | null>(null);
   const valid = price.trim() !== "" && tax.trim() !== "" &&
-    Number.isFinite(Number(price)) && Number(price) >= 0 &&
-    Number.isFinite(Number(tax)) && Number(tax) >= 0 &&
+    /^\d+(\.\d+)?$/.test(price.trim()) && Number.isFinite(Number(price)) &&
+    /^\d+(\.\d+)?$/.test(tax.trim()) && Number.isFinite(Number(tax)) &&
     /^[0-8]$/.test(precision);
   return <section className="space-y-3 rounded-lg border p-4">
     <h2 className="font-semibold">Invoice tolerance preview</h2>
