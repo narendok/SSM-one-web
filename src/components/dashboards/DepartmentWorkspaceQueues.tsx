@@ -18,6 +18,8 @@ type QueueItem = {
   detail: string;
   status: string;
   to: string;
+  requestId?: string;
+  projectId?: string;
 };
 
 function useDepartmentQueues(department: DashboardDepartment) {
@@ -33,7 +35,7 @@ function useDepartmentQueues(department: DashboardDepartment) {
       const { data, error } = await sb
         .from("purchase_requests")
         .select("id,request_number,status,urgency,required_date,updated_at")
-        .in("status", ["DRAFT", "SUBMITTED", "UNDER_REVIEW", "PENDING_APPROVAL"])
+        .in("status", ["SUBMITTED", "UNDER_REVIEW", "PENDING_APPROVAL"])
         .order("updated_at", { ascending: false })
         .limit(6);
       if (error) throw error;
@@ -67,13 +69,15 @@ function useDepartmentQueues(department: DashboardDepartment) {
       detail: request.required_date ? `Required ${request.required_date}` : "Purchase review required",
       status: request.status,
       to: "/procurement/requests",
+      requestId: request.id,
     })),
     ...(gates.data ?? []).map((gate: any) => ({
       id: `gate-${gate.id}`,
       label: `${gate.gate_code} · ${gate.title}`,
       detail: gate.target_date ? `Target ${gate.target_date}` : "Development-gate review required",
       status: gate.status,
-      to: `/projects/${gate.project_id}`,
+      to: "/projects/$projectId",
+      projectId: gate.project_id,
     })),
   ], [gates.data, purchaseRequests.data]);
 
@@ -155,13 +159,13 @@ export function DepartmentWorkspaceQueues({ department }: { department: Dashboar
 
       {approvalQuery.isEnabled && <Card className="xl:col-span-2">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2"><ClipboardCheck className="size-5 text-primary" /> Approval queue</CardTitle>
-          <CardDescription>Review each item in its established controlled workflow.</CardDescription>
+          <CardTitle className="flex items-center gap-2"><ClipboardCheck className="size-5 text-primary" /> Review and gate work</CardTitle>
+          <CardDescription>Open the relevant request or project delivery tab to review its recorded state.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {approvalQuery.isError && <QueueError cached={Boolean(approvalQuery.data)} retry={() => void approvalQuery.refetch()} />}
-          {approvalQuery.isLoading ? <Loading /> : approvalQuery.isError && !approvalQuery.data ? null : approvals.length === 0 ? <Empty label="No pending approvals or gates are visible to you." /> : approvals.slice(0, 4).map((item) => (
-            <Link key={item.id} to={item.to} className="block border-b pb-3 last:border-0 last:pb-0 hover:text-primary">
+          {approvalQuery.isLoading ? <Loading /> : approvalQuery.isError && !approvalQuery.data ? null : approvals.length === 0 ? <Empty label="No pending requests or open gates are visible to you." /> : approvals.slice(0, 4).map((item) => (
+            <Link key={item.id} to={item.to} params={item.projectId ? { projectId: item.projectId } : undefined} search={item.requestId ? { request: item.requestId } : item.projectId ? { tab: "delivery" } : undefined} className="block border-b pb-3 last:border-0 last:pb-0 hover:text-primary">
               <p className="text-sm font-medium">{item.label}</p>
               <p className="mt-1 text-xs text-muted-foreground">{item.detail} · {item.status.replaceAll("_", " ")}</p>
             </Link>

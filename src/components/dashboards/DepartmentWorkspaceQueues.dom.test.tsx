@@ -6,8 +6,8 @@ import { DepartmentWorkspaceQueues } from "./DepartmentWorkspaceQueues";
 
 const { tasks } = vi.hoisted(() => ({ tasks: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children, to }: { children: import("react").ReactNode; to: string }) =>
-    <a href={to}>{children}</a>,
+  Link: ({ children, to, search, params }: { children: import("react").ReactNode; to: string; search?: { request?: string; tab?: string }; params?: { projectId?: string } }) =>
+    <a href={to} data-request={search?.request} data-tab={search?.tab} data-project={params?.projectId}>{children}</a>,
 }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "lead" } }) }));
 vi.mock("@/lib/tasks", async (original) => ({ ...await original<typeof import("@/lib/tasks")>(), fetchTasks: tasks }));
@@ -25,7 +25,8 @@ it("keeps approvals visible when department tasks cannot be loaded", async () =>
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><DepartmentWorkspaceQueues department="procurement" /></QueryClientProvider>);
   expect((await screen.findByRole("alert")).textContent).toContain("This queue could not be loaded");
-  expect(await screen.findByRole("link", { name: /PR-01/ })).toBeTruthy();
+  const request = await screen.findByRole("link", { name: /PR-01/ });
+  expect(request.getAttribute("data-request")).toBe("purchase-1");
   expect(screen.queryByText("No past-due tasks are visible.")).toBeNull();
   expect(screen.getByText("Past-due tasks are unavailable.")).toBeTruthy();
 });
