@@ -1,3 +1,4 @@
+import { SupplierMetrics } from "./SupplierMetrics";
 import { readMilestones } from "./readMilestones";
 import { PaymentSummary, paymentBucket, usePaymentDay } from "./PaymentSummary";
 import { MilestoneEvidence } from "./MilestoneEvidence";
@@ -201,6 +202,7 @@ function OperationalRegister({
       {payments && !isError && !isLoading && <PaymentSummary rows={data} today={today} selected={schedule} choose={setSchedule} />}
       {isSupplier && !isError && !isLoading && (
         <div className="space-y-2">
+          {!receiptId && import.meta.env.VITE_SUPPLIER_RESPONSE_ENABLED === "true" && <SupplierMetrics actorId={actorId} />}
           <Label htmlFor="supplier-followup">Supplier follow-up</Label>
           <select id="supplier-followup" className="block rounded-md border bg-background p-2 text-sm"
             value={followUp} onChange={event => setFollowUp(event.target.value)}>

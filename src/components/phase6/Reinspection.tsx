@@ -12,6 +12,8 @@ const db = supabase as unknown as {
   from(table: "supplier_reinspections"): { select(fields: string): { eq(field: string, id: string): {
     order(key: string, options: { ascending: boolean }): Result<Report[]>
   } } };
+  rpc(name: "can_verify_supplier_action", args: {p_ncr:string; p_pass:string}): Result<boolean>;
+  rpc(name: "verify_supplier_action", args: {p_ncr:string; p_pass:string; p_revision:string}): Result<string>;
   rpc(name: "record_supplier_reinspection", args: Input): Result<string>;
 };
 
@@ -36,6 +38,26 @@ export function Reinspection({ row, actorId }: { row: Record<string, unknown>; a
     },
     onSettled: async () => { await client.invalidateQueries({ queryKey: key }); },
   });
+  const passed = history.data?.[0];
+  const eligible = useQuery({
+    queryKey: ["verify-supplier", ...key, passed?.id], retry: false,
+    enabled: passed?.outcome === "PASS" && !row.verified_at && !row.verified_by && ["OPEN","PENDING"].includes(String(row.status)),
+    queryFn: async () => {
+      const result = await db.rpc("can_verify_supplier_action",{p_ncr:String(row.id),p_pass:passed!.id});
+      if (result.error) throw new Error("Verification access unavailable");
+      return result.data === true;
+    },
+  });
+  const verify = useMutation({
+    retry: false,
+    mutationFn: async (pass: string) => {
+      const result = await db.rpc("verify_supplier_action",{p_ncr:String(row.id),p_revision:String(row.updated_at),p_pass:pass});
+      if (result.error || result.data !== row.id) throw new Error("Verification was not confirmed. Refresh the NCR and check QA authority.");
+    },
+    onSettled: async () => {
+      await Promise.all(["supplier_ncrs","supplier-metrics"].map(name => client.invalidateQueries({queryKey:[name,actorId]})));
+    },
+  });
   if (history.isError) return <p role="alert">QA history unavailable. <button onClick={() => void history.refetch()}>Retry</button></p>;
   if (!history.data) return <p>Checking re-inspections…</p>;
   const latest = history.data[0];
@@ -47,6 +69,14 @@ export function Reinspection({ row, actorId }: { row: Record<string, unknown>; a
       <p className="whitespace-pre-wrap">{report.findings}</p>
     </div>)}
     {open && <p>Approval and stock release are separate decisions.</p>}
+    {open && latest?.outcome === "PASS" && <div>
+      {eligible.isError ? <p role="alert">Could not check verification access.</p>
+        : eligible.data ? <Button size="sm" disabled={history.isFetching || verify.isPending || verify.isSuccess}
+          onClick={() => verify.mutate(latest.id)}>Verify corrective action</Button>
+        : <p>Independent QA lead review required.</p>}
+      {verify.isError && <p role="alert">{verify.error.message}</p>}
+      {verify.isSuccess && <p>Refresh the NCR to confirm verification.</p>}
+    </div>}
     {save.isError && <p role="alert">{save.error.message}</p>}
     {save.data && !history.data.some(report => report.id === save.data)
       ? <p role="alert">Report not confirmed. <button onClick={() => void history.refetch()}>Refresh reports</button></p>

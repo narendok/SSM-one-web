@@ -42,3 +42,18 @@ it("blocks writes when evidence cannot be loaded",async()=>{
   await screen.findByRole("alert");
   expect(screen.queryByText("Record re-inspection")).toBeNull();
 });
+it("only submits verification after QA authority is confirmed",async()=>{
+  read.mockResolvedValue({data:[{...failed,id:"2",outcome:"PASS"}]});
+  rpc.mockResolvedValueOnce({data:true}).mockResolvedValueOnce({data:"n"});
+  show();
+  fireEvent.click(await screen.findByText("Verify corrective action"));
+  await screen.findByText(/Refresh the NCR to confirm/);
+  expect(rpc).toHaveBeenLastCalledWith("verify_supplier_action",{p_ncr:"n",p_pass:"2",p_revision:"r"});
+});
+it("keeps a passing report read-only for an ineligible reviewer",async()=>{
+  read.mockResolvedValue({data:[{...failed,id:"2",outcome:"PASS"}]});
+  rpc.mockResolvedValue({data:false});
+  show();
+  await screen.findByText("Independent QA lead review required.");
+  expect(screen.queryByText("Verify corrective action")).toBeNull();
+});

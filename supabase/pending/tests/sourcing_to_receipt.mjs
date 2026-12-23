@@ -17,6 +17,9 @@ try {
  await db.exec(checks);
  await db.exec(read("iqc_decisions"));
  await db.exec(read("supplier_reinspection"));
- console.log("PASS: supplier response, QA re-inspection, PR, RFQ, quote, Vault, lead reviews, draft, release, dispatch, delivery, inventory and IQC hold, release and supplier NCR");
+ await db.exec("alter table vendors add column name text; alter table goods_receipt_notes add column created_at timestamptz default now(); alter table supplier_ncrs add column created_at timestamptz default now(),add column response_due_date date;");
+ await db.exec(read("../20261228_supplier_quality"));
+ await db.exec(read("supplier_metrics"));
+ console.log("PASS: QA verification, monthly metrics, supplier response, QA re-inspection, PR, RFQ, quote, Vault, lead reviews, draft, release, dispatch, delivery, inventory and IQC hold, release and supplier NCR");
 } catch(e){console.error(e.message,e.where,e.internalQuery);process.exitCode=1}
 finally{await db.close()}
