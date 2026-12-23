@@ -1,3 +1,4 @@
+import { HiringSummary } from "./HiringSummary";
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -113,6 +114,7 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
         <CardDescription>Review applications and move candidates through the human-reviewed hiring journey.</CardDescription>
       </CardHeader>
       <CardContent>
+        <HiringSummary applications={scopedApplications} />
         {openings.size > 0 && (
           <label className="mb-4 grid max-w-sm gap-1 text-sm">
             Filter by opening
