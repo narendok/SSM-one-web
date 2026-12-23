@@ -43,6 +43,15 @@ export function ClientBaselineReviews({ actorId }: { actorId: string }) {
 
   return (
     <section className="space-y-3" aria-label="Baseline review requests">
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={result.isFetching}
+        onClick={() => void result.refetch()}
+      >
+        {result.isFetching ? "Refreshing…" : "Refresh replies"}
+      </Button>
       {result.data.map((review) => (
         <ClientBaselineReview
           key={JSON.stringify([
@@ -152,7 +161,7 @@ function ClientBaselineReview({
         source={review.review_scope}
         issued
         rowAction={
-          signedAt
+          signedAt && !review.discussions?.length
             ? undefined
             : (index) => (
                 <div className="mt-2 space-y-1">
@@ -164,7 +173,8 @@ function ClientBaselineReview({
                         className="break-words whitespace-pre-wrap text-sm font-normal"
                       >
                         {item.resolvedAt ? "Resolved" : "Open question"} · {item.note}
-                        {!item.resolvedAt && (
+                        {item.reply && <p>Sales · {item.reply}</p>}
+                        {!signedAt && !item.resolvedAt && (
                           <Button
                             type="button"
                             variant="outline"
@@ -177,54 +187,55 @@ function ClientBaselineReview({
                         )}
                       </div>
                     ))}
-                  {!review.discussions?.some(
-                    (item) => !item.resolvedAt && item.parameter === rows[index].id,
-                  ) && (
-                    <>
-                      {questions[index] !== undefined && (
-                        <textarea
-                          disabled={change.isPending}
-                          className="w-full rounded border bg-background p-2 text-sm font-normal"
-                          aria-label={"Question for " + rows[index].id}
-                          placeholder="What needs to change?"
-                          value={questions[index]}
-                          maxLength={1000}
-                          onChange={(event) => updateQuestion(index, event.target.value)}
-                        />
-                      )}
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={mutation.isPending || change.isPending}
-                        aria-label={
-                          (questions[index] === undefined ? "Discuss " : "Clear question for ") +
-                          rows[index].id
-                        }
-                        onClick={() =>
-                          updateQuestion(index, questions[index] === undefined ? "" : undefined)
-                        }
-                      >
-                        {questions[index] === undefined ? "Discuss" : "Clear question"}
-                      </Button>
-                      {review.discussions && questions[index] !== undefined && (
+                  {!signedAt &&
+                    !review.discussions?.some(
+                      (item) => !item.resolvedAt && item.parameter === rows[index].id,
+                    ) && (
+                      <>
+                        {questions[index] !== undefined && (
+                          <textarea
+                            disabled={change.isPending}
+                            className="w-full rounded border bg-background p-2 text-sm font-normal"
+                            aria-label={"Question for " + rows[index].id}
+                            placeholder="What needs to change?"
+                            value={questions[index]}
+                            maxLength={1000}
+                            onChange={(event) => updateQuestion(index, event.target.value)}
+                          />
+                        )}
                         <Button
                           type="button"
                           size="sm"
-                          disabled={!questions[index].trim() || change.isPending}
+                          variant="outline"
+                          disabled={mutation.isPending || change.isPending}
+                          aria-label={
+                            (questions[index] === undefined ? "Discuss " : "Clear question for ") +
+                            rows[index].id
+                          }
                           onClick={() =>
-                            change.mutate({
-                              index,
-                              key: crypto.randomUUID(),
-                              note: questions[index].trim(),
-                            })
+                            updateQuestion(index, questions[index] === undefined ? "" : undefined)
                           }
                         >
-                          Send to Sales
+                          {questions[index] === undefined ? "Discuss" : "Clear question"}
                         </Button>
-                      )}
-                    </>
-                  )}{" "}
+                        {review.discussions && questions[index] !== undefined && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={!questions[index].trim() || change.isPending}
+                            onClick={() =>
+                              change.mutate({
+                                index,
+                                key: crypto.randomUUID(),
+                                note: questions[index].trim(),
+                              })
+                            }
+                          >
+                            Send to Sales
+                          </Button>
+                        )}
+                      </>
+                    )}{" "}
                 </div>
               )
         }

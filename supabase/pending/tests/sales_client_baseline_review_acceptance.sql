@@ -90,7 +90,20 @@ BEGIN
     PERFORM public.discuss_sales_baseline(v_review.id,v_review.specification_version_id,v_review.id,'INT-0047',NULL);
     RAISE EXCEPTION 'Sales resolved client question' USING ERRCODE = '22023';
   EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'Review unavailable' THEN RAISE; END IF; END;
+  PERFORM public.reply_sales_baseline(v_review.id,v_review.specification_version_id,v_review.id,'24 V nominal');
+  PERFORM public.reply_sales_baseline(v_review.id,v_review.specification_version_id,v_review.id,'24 V nominal');
+  BEGIN
+    PERFORM public.reply_sales_baseline(v_review.id,v_review.specification_version_id,v_review.id,'Overwrite');
+    RAISE EXCEPTION 'Reply overwritten' USING ERRCODE = '22023';
+  EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'Question already answered' THEN RAISE; END IF; END;
   PERFORM set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
+  IF NOT EXISTS (SELECT FROM public.read_sales_client_baseline_reviews()
+    WHERE discussions->0->>'reply'='24 V nominal' AND discussions->0->>'resolvedAt' IS NULL)
+    THEN RAISE EXCEPTION 'Missing reply or auto-resolution'; END IF;
+  BEGIN
+    PERFORM public.reply_sales_baseline(v_review.id,v_review.specification_version_id,v_review.id,'Client reply');
+    RAISE EXCEPTION 'Client impersonated Sales' USING ERRCODE = '22023';
+  EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'Sales management permission is required' THEN RAISE; END IF; END;
   PERFORM public.discuss_sales_baseline(v_review.id,v_review.specification_version_id,v_review.id,'INT-0047',NULL);
   IF (SELECT discussions->0->>'resolvedAt' FROM public.read_sales_client_baseline_reviews()) IS NULL
     THEN RAISE EXCEPTION 'Resolution lost'; END IF;

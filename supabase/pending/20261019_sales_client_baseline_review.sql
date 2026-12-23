@@ -184,6 +184,51 @@ $$;
 REVOKE ALL ON FUNCTION public.discuss_sales_baseline(uuid,uuid,uuid,text,text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.discuss_sales_baseline(uuid,uuid,uuid,text,text) TO authenticated;
 
+-- Keep staff identity internal. The client sees only the reply and time on their own question.
+CREATE TABLE public.sales_baseline_reply_authors (
+  review_id uuid NOT NULL REFERENCES public.sales_client_baseline_reviews(id),
+  question_id uuid NOT NULL,
+  actor_id uuid NOT NULL,
+  PRIMARY KEY (review_id, question_id)
+);
+ALTER TABLE public.sales_baseline_reply_authors ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.sales_baseline_reply_authors FROM PUBLIC, anon, authenticated;
+
+CREATE FUNCTION public.reply_sales_baseline(p_review uuid, p_expected_version uuid, p_question uuid, p_reply text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  r public.sales_client_baseline_reviews%ROWTYPE;
+  q jsonb;
+BEGIN
+  IF auth.uid() IS NULL OR public.has_permission(auth.uid(), 'sales.manage') IS NOT TRUE THEN
+    RAISE EXCEPTION 'Sales management permission is required';
+  END IF;
+  SELECT * INTO r FROM public.sales_client_baseline_reviews
+    WHERE id = p_review AND specification_version_id = p_expected_version
+      AND recipient_user_id <> auth.uid() FOR UPDATE;
+  IF NOT FOUND OR r.signed_at IS NOT NULL OR
+    public.lock_sales_baseline_client_access(r.contact_id,r.recipient_user_id,r.opportunity_id,r.customer_id) IS NOT TRUE THEN
+    RAISE EXCEPTION 'Review unavailable';
+  END IF;
+  SELECT item INTO q FROM jsonb_array_elements(r.discussions) item WHERE item->>'id' = p_question::text;
+  IF q IS NULL OR q->>'resolvedAt' IS NOT NULL OR p_reply IS NULL OR
+    length(trim(p_reply)) NOT BETWEEN 1 AND 1000 OR p_reply !~ '[^[:space:]]' THEN
+    RAISE EXCEPTION 'Open question and reply required';
+  END IF;
+  IF q->>'reply' IS NOT NULL THEN
+    IF q->>'reply' = trim(p_reply) THEN RETURN r.discussions; END IF;
+    RAISE EXCEPTION 'Question already answered';
+  END IF;
+  INSERT INTO public.sales_baseline_reply_authors VALUES (r.id,p_question,auth.uid());
+  SELECT jsonb_agg(CASE WHEN item = q THEN item || jsonb_build_object('reply',trim(p_reply),'repliedAt',clock_timestamp())
+    ELSE item END ORDER BY pos) INTO r.discussions FROM jsonb_array_elements(r.discussions) WITH ORDINALITY a(item,pos);
+  UPDATE public.sales_client_baseline_reviews SET discussions = r.discussions WHERE id = r.id;
+  RETURN r.discussions;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.reply_sales_baseline(uuid,uuid,uuid,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.reply_sales_baseline(uuid,uuid,uuid,text) TO authenticated;
+
 CREATE FUNCTION public.sign_sales_client_baseline_review(p_review uuid, p_expected_version uuid)
 RETURNS timestamptz LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE

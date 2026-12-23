@@ -19,8 +19,26 @@ const reviewScope = z.object({
   guidedParameters: z.array(revisionParameter),
 });
 const discussions = z.array(z.object({
+  reply: z.string().optional(), repliedAt: timestamp.optional(),
   id: uuid, parameter: z.string(), note: z.string(), askedAt: timestamp, resolvedAt: timestamp.nullable(),
 }));
+
+export const replySalesBaseline = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((value) => versionInput.extend({
+    reviewId: uuid, questionId: uuid, reply: z.string().trim().min(1).max(1000),
+  }).parse(value))
+  .handler(async ({ data, context }) => {
+    const result = await (context.supabase as any).rpc("reply_sales_baseline", {
+      p_review: data.reviewId, p_expected_version: data.versionId,
+      p_question: data.questionId, p_reply: data.reply,
+    });
+    if (result.error) throw new Error("Reply unconfirmed. Refresh sign-off before retrying.");
+    const saved = discussions.parse(result.data);
+    if (!saved.some(item => item.id === data.questionId && item.reply === data.reply))
+      throw new Error("Refresh to verify the saved reply.");
+    return saved;
+  });
 
 export const discussSalesBaseline = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

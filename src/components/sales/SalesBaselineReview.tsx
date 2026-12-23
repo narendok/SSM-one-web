@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
+  replySalesBaseline,
   issueSalesBaselineReview,
   readSalesBaselineReview,
 } from "@/lib/sales-client-baseline.functions";
@@ -66,10 +67,25 @@ export function SalesBaselineReview({
             {review.contact_name} · {review.signed_at ? "Signed" : "Awaiting sign-off"}
             {review.signed_at && <> · {new Date(review.signed_at).toLocaleString()}</>}
             {review.discussions?.map((item) => (
-              <p key={item.id} className="break-words whitespace-pre-wrap border-l-2 pl-2">
+              <div key={item.id} className="break-words whitespace-pre-wrap border-l-2 pl-2">
                 {item.parameter} · {item.resolvedAt ? "Resolved by client" : "Open question"} ·{" "}
                 {item.note}
-              </p>
+                {item.reply ? (
+                  <p>Sales · {item.reply}</p>
+                ) : (
+                  !item.resolvedAt &&
+                  !review.signed_at && (
+                    <SalesQuestionReply
+                      key={JSON.stringify([actorId, versionId, review.id, item.id])}
+                      actorId={actorId}
+                      versionId={versionId}
+                      reviewId={review.id}
+                      questionId={item.id}
+                      label={review.contact_name + " · " + item.parameter}
+                    />
+                  )
+                )}
+              </div>
             ))}
           </div>
         ))}
@@ -111,5 +127,68 @@ export function SalesBaselineReview({
         </p>
       )}
     </section>
+  );
+}
+
+function SalesQuestionReply({
+  actorId,
+  versionId,
+  reviewId,
+  questionId,
+  label,
+}: {
+  actorId: string;
+  versionId: string;
+  reviewId: string;
+  questionId: string;
+  label: string;
+}) {
+  const [reply, setReply] = useState("");
+  const send = useServerFn(replySalesBaseline);
+  const client = useQueryClient();
+  const key = ["sales-client-baseline", actorId, versionId] as const;
+  const action = useMutation({
+    mutationFn: () => send({ data: { versionId, reviewId, questionId, reply: reply.trim() } }),
+    onSuccess: async (discussions) => {
+      await client.cancelQueries({ queryKey: key, exact: true });
+      client.setQueryData<Awaited<ReturnType<typeof readSalesBaselineReview>>>(
+        key,
+        (current) =>
+          current && {
+            ...current,
+            reviews: current.reviews.map((review) =>
+              review.id === reviewId ? { ...review, discussions } : review,
+            ),
+          },
+      );
+      await client.invalidateQueries({ queryKey: key, exact: true });
+    },
+  });
+  return (
+    <div className="space-y-2 py-2">
+      <label className="block">
+        Reply to {label}
+        <textarea
+          className="block w-full rounded border bg-background p-2"
+          maxLength={1000}
+          disabled={action.isPending || action.isSuccess}
+          value={reply}
+          onChange={(e) => setReply(e.target.value)}
+        />
+      </label>
+      <p className="text-xs text-muted-foreground">
+        Visible to this client. Sent replies cannot be edited. Only the client can resolve the
+        question.
+      </p>
+      <Button
+        type="button"
+        size="sm"
+        disabled={!reply.trim() || action.isPending || action.isSuccess}
+        onClick={() => action.mutate()}
+      >
+        {action.isPending ? "Sending…" : "Send reply"}
+      </Button>
+      {action.isError && <p role="alert">{action.error.message}</p>}
+    </div>
   );
 }

@@ -9,6 +9,9 @@ const { read, sign, discuss } = vi.hoisted(() => ({ discuss: vi.fn(), read: vi.f
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/sales-client-baseline.functions", () => ({
   discussSalesBaseline: discuss,
+  issueSalesBaselineReview: vi.fn(),
+  replySalesBaseline: vi.fn(),
+  readSalesBaselineReview: vi.fn(),
   readClientBaselineReviews: read,
   signClientBaselineReview: sign,
 }));
@@ -154,4 +157,35 @@ it("sends and resolves the exact issued row before allowing revision consent", a
   expect(discuss).toHaveBeenLastCalledWith({data:{reviewId:"review",versionId:"version",key:"key",parameter:item.parameter,note:null}});
   expect(screen.getByRole<HTMLInputElement>("checkbox").disabled).toBe(false);
   expect(sign).not.toHaveBeenCalled();
+});
+
+it("shows a Sales answer only on the addressed question and preserves client resolution authority", async () => {
+  const { SalesBaselineReview } = await import("./SalesBaselineReview");
+  const api = await import("@/lib/sales-client-baseline.functions");
+  const user = userEvent.setup();
+  const client = new QueryClient();
+  const item = { id:"q1", parameter:"INT-0047", note:"Confirm voltage", resolvedAt:null };
+  const answered = {...item,reply:"24 V nominal"};
+  const status = (question: typeof item) => ({ recipients:[], reviews:[
+    {id:"r1",contact_name:"Customer A",discussions:[question]},
+    {id:"r2",contact_name:"Customer B",discussions:[{...item,id:"q2"}]},
+  ] });
+  (api.readSalesBaselineReview as any).mockResolvedValueOnce(status(item)).mockResolvedValue(status(answered));
+  (api.replySalesBaseline as any).mockResolvedValue([answered]);
+  const view = render(<QueryClientProvider client={client}><SalesBaselineReview actorId="sales" versionId="v1" /></QueryClientProvider>);
+  const field = await screen.findByLabelText("Reply to Customer A · INT-0047");
+  await user.type(field, "24 V nominal");
+  await user.click(screen.getAllByText("Send reply")[0]);
+  expect(api.replySalesBaseline).toHaveBeenCalledWith({data:{reviewId:"r1",questionId:"q1",versionId:"v1",reply:"24 V nominal"}});
+  expect(await screen.findByText("Sales · 24 V nominal")).toBeTruthy();
+  expect(screen.getByLabelText("Reply to Customer B · INT-0047")).toBeTruthy();
+  view.unmount();
+  const review = {id:"r1",specification_version_id:"v1",specification_reference:"Spec 1",signed_at:null,
+    review_scope:{guidedParameters:[{id:item.parameter,value:"24 V"}]}, discussions:[item]};
+  read.mockResolvedValueOnce([review]).mockResolvedValue([{...review,discussions:[answered]}]);
+  render(<QueryClientProvider client={client}><ClientBaselineReviews actorId="client" /></QueryClientProvider>);
+  await user.click(await screen.findByText("Refresh replies"));
+  expect(await screen.findByText("Sales · 24 V nominal")).toBeTruthy();
+  expect(screen.getByText("Mark resolved")).toBeTruthy();
+  expect(screen.getByRole<HTMLInputElement>("checkbox").disabled).toBe(true);
 });
