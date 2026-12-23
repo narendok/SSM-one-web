@@ -1,4 +1,4 @@
-import { QuoteOriginal } from "@/components/procurement/QuoteOriginal";
+import { QuoteOriginal, DownloadQuoteOriginal } from "@/components/procurement/QuoteOriginal";
 import { canQuote, quotationInput } from "@/lib/quotation-input";
 import { PermissionGate } from "@/components/PermissionGate";
 import { useAuth } from "@/hooks/useAuth";
@@ -311,7 +311,9 @@ function Register({ actorId, request }: { actorId: string; request?: string }) {
                       {quote.quotation_number}
                       <div className="text-xs text-muted-foreground">
                         {quote.source_file_path ? (
-                          "Original linked"
+                          <PermissionGate permission="documents.view" fallback="Original linked">
+                            <DownloadQuoteOriginal quote={quote} actorId={actorId} />
+                          </PermissionGate>
                         ) : quote.rfq_id && quote.status === "NEEDS_REVIEW" ? (
                           <PermissionGate
                             permission="procurement.edit"

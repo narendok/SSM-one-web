@@ -116,3 +116,33 @@ export function QuoteOriginal({ quote }: { quote: Offer }) {
     </Dialog>
   );
 }
+
+import { downloadOriginal } from "@/lib/quote-original-download";
+export function DownloadQuoteOriginal({ quote, actorId }: { quote: Offer; actorId: string }) {
+  const download = useMutation({
+    mutationFn: () => downloadOriginal(quote.id, quote.source_file_path ?? "", actorId),
+    onSuccess: ({ file, filename, revision }) => {
+      const url = URL.createObjectURL(file);
+      try {
+        const anchor = document.createElement("a");
+        anchor.download = filename;
+        anchor.href = url;
+        anchor.click();
+        toast.success("Revision " + revision + " verified. Download requested.");
+      } finally {
+        window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      disabled={download.isPending}
+      onClick={() => download.mutate()}
+    >
+      {download.isPending ? "Verifying…" : "Download original"}
+    </Button>
+  );
+}

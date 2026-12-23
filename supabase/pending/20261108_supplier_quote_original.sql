@@ -15,6 +15,30 @@ create table public.supplier_quote_originals (
 );
 alter table public.supplier_quote_originals enable row level security;
 revoke all on public.supplier_quote_originals from public,anon,authenticated;
+-- Read only the pinned identity. The user must also have access to the underlying
+-- quote, project, node, revision and object through their own existing policies.
+grant select (quotation_id,node_id,revision,checksum,storage_path) on public.supplier_quote_originals to authenticated;
+create policy read_visible_supplier_original on public.supplier_quote_originals
+for select to authenticated using (
+ public.has_permission(auth.uid(),'procurement.view') and public.has_permission(auth.uid(),'documents.view')
+ and public.can_purchase(auth.uid())
+ and exists (
+  select 1 from public.quotations q join public.rfqs r on r.id=q.rfq_id
+  join public.drive_nodes n on n.id=supplier_quote_originals.node_id
+  where q.id=supplier_quote_originals.quotation_id
+  and q.rfq_id=supplier_quote_originals.rfq_id and q.vendor_id=supplier_quote_originals.vendor_id
+  and q.source_file_path=supplier_quote_originals.storage_path
+  and n.node_type='FILE' and not n.is_trashed and n.storage_bucket='project-drive'
+  and n.project_id is not distinct from r.project_id
+  and ((n.current_version=supplier_quote_originals.revision
+        and n.storage_path=supplier_quote_originals.storage_path
+        and n.sha256_checksum=supplier_quote_originals.checksum)
+    or (n.current_version>supplier_quote_originals.revision and exists (
+       select 1 from public.drive_node_revisions h where h.node_id=n.id
+       and h.version=supplier_quote_originals.revision and h.storage_path=supplier_quote_originals.storage_path
+       and h.sha256_checksum=supplier_quote_originals.checksum)))
+ )
+);
 create function public.bind_supplier_quote_original(
  p_actor uuid,p_quote uuid,p_rfq uuid,p_vendor uuid,p_node uuid,p_revision integer,p_checksum text
 ) returns uuid language plpgsql security definer set search_path='' as $$
