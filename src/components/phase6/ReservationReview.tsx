@@ -1,3 +1,4 @@
+import { SettlementReview } from "./SettlementReview";
 import { ExceptionRequest } from "./ExceptionRequest";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -43,6 +44,10 @@ export function ReservationReview({actor, order, item, reservation}: {
       review.data.document_revision && review.data.policy_revision &&
       ["PRICE_REVIEW","TAX_REVIEW","PRICE_AND_TAX_REVIEW"].includes(review.data.review_result) &&
       <ExceptionRequest actor={actor} reservation={reservation} document={review.data.document_revision}
+        policy={review.data.policy_revision} result={review.data.review_result} />}
+    {import.meta.env.VITE_AP_MATRIX_ENABLED === "true" && review.isSuccess && !review.isFetching &&
+      review.data.document_revision && review.data.policy_revision &&
+      <SettlementReview key={reservation} actor={actor} reservation={reservation} document={review.data.document_revision}
         policy={review.data.policy_revision} result={review.data.review_result} />}
     <Button variant="link" type="button" disabled={review.isFetching} onClick={()=>void review.refetch()}>Recheck line</Button>
   </div>;
