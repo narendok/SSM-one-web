@@ -388,6 +388,17 @@ function ExpenseDialog({
   onOpenChange: (value: boolean) => void;
   onCreated: (id: string) => void;
 }) {
+  const [projectId, setProjectId] = useState("");
+  const projects = useQuery({
+    queryKey: ["expense-project-options"],
+    enabled: open,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("projects").select("id,code,name")
+        .eq("status", "active").order("code");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
   const [category, setCategory] = useState("");
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
@@ -397,11 +408,12 @@ function ExpenseDialog({
   );
   const mutation = useMutation({
     mutationFn: () =>
-      createExpense({ data: { category, description, amount: Number(amount), is_rd: isResearch } }),
+      createExpense({ data: { category, description, amount: Number(amount), is_rd: isResearch, project_id: projectId || null } }),
     onSuccess: (expense) => {
       toast.success(`Expense ${expense.expense_number} submitted`);
       onCreated(expense.id);
       onOpenChange(false);
+      setProjectId("");
       setCategory("");
       setDescription("");
       setAmount("");
@@ -416,6 +428,15 @@ function ExpenseDialog({
           <DialogTitle>New expense request</DialogTitle>
         </DialogHeader>
         <div className="grid gap-4 py-2">
+          <div className="grid gap-2">
+            <Label htmlFor="expense-project">Project (optional)</Label>
+            <select id="expense-project" className="rounded border bg-background p-2" value={projectId}
+              disabled={projects.isPending || projects.isError} onChange={event => setProjectId(event.target.value)}>
+              <option value="">No project</option>
+              {projects.data?.map(project => <option key={project.id} value={project.id}>{project.code} · {project.name}</option>)}
+            </select>
+            {projects.isError && <p role="alert">Projects unavailable. <Button variant="link" onClick={() => void projects.refetch()}>Retry</Button></p>}
+          </div>
           <div className="grid gap-2">
             <Label htmlFor="expense-category">Category</Label>
             <Input
