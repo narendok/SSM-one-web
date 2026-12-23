@@ -21,8 +21,9 @@ import {
 } from "@/lib/tasks";
 
 export function TaskDrawer({
-  task, onOpenChange, onEdit,
+  actorId, task, onOpenChange, onEdit,
 }: {
+  actorId: string;
   task: ProjectTask | null;
   onOpenChange: (v: boolean) => void;
   onEdit: (t: ProjectTask) => void;
@@ -32,12 +33,12 @@ export function TaskDrawer({
   const [comment, setComment] = useState("");
 
   const { data: checklist = [] } = useQuery({
-    queryKey: ["task_checklist", task?.id],
+    queryKey: ["task_checklist", task?.id, actorId],
     queryFn: () => fetchChecklist(task!.id),
     enabled: !!task,
   });
   const { data: activity = [] } = useQuery({
-    queryKey: ["task_activity", task?.id],
+    queryKey: ["task_activity", task?.id, actorId],
     queryFn: () => fetchActivity(task!.id),
     enabled: !!task,
   });
@@ -51,8 +52,8 @@ export function TaskDrawer({
 
   function refresh(taskChanged = false) {
     if (taskChanged) void refreshTaskViews(qc);
-    qc.invalidateQueries({ queryKey: ["task_checklist", task!.id] });
-    qc.invalidateQueries({ queryKey: ["task_activity", task!.id] });
+    qc.invalidateQueries({ queryKey: ["task_checklist", task!.id, actorId] });
+    qc.invalidateQueries({ queryKey: ["task_activity", task!.id, actorId] });
   }
 
   async function changeStatus(next: TaskStatus) {

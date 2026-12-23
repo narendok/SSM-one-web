@@ -21,9 +21,10 @@ import {
 
 const NONE = "__none";
 
-export function TaskDialog({
+export function TaskDialog({ actorId,
   open, onOpenChange, task, projectId, defaultDepartmentId,
 }: {
+  actorId: string;
   open: boolean;
   onOpenChange: (v: boolean) => void;
   task?: ProjectTask | null;
@@ -39,14 +40,14 @@ export function TaskDialog({
     logged_hours: "", ppap_element: "", purchase_request_id: NONE, qms_capa_id: NONE, customer_complaint_id: NONE,
   });
 
-  const { data: projects = [] } = useQuery({ queryKey: ["projects"], queryFn: fetchProjects });
-  const { data: departments = [] } = useQuery({ queryKey: ["canonical_departments"], queryFn: fetchCanonicalDepartments });
+  const { data: projects = [] } = useQuery({ queryKey: ["projects", "task-form", actorId], enabled: open, queryFn: fetchProjects });
+  const { data: departments = [] } = useQuery({ queryKey: ["canonical_departments", "task-form", actorId], enabled: open, queryFn: fetchCanonicalDepartments });
   const { data: members = [], isError: memberReadFailed, refetch: retryMembers } = useQuery({
-    queryKey: ["rd_members"], queryFn: fetchTaskMembers,
+    queryKey: ["rd_members", "task-form", actorId], enabled: open, queryFn: fetchTaskMembers,
   });
-  const { data: purchaseRequests = [] } = useQuery({ queryKey: ["purchase_requests", "task-link"], queryFn: async () => { const { data, error } = await supabase.from("purchase_requests").select("id,request_number,status").order("created_at", { ascending: false }).limit(100); if (error) throw error; return data ?? []; } });
-  const { data: capas = [] } = useQuery({ queryKey: ["qms_capas", "task-link"], queryFn: async () => { const { data, error } = await supabase.from("qms_capas").select("id,capa_code,title,status").order("created_at", { ascending: false }).limit(100); if (error) throw error; return data ?? []; } });
-  const { data: complaints = [] } = useQuery({ queryKey: ["customer_complaints", "task-link"], queryFn: async () => { const { data, error } = await supabase.from("customer_complaints").select("id,complaint_code,title,status").order("created_at", { ascending: false }).limit(100); if (error) throw error; return data ?? []; } });
+  const { data: purchaseRequests = [] } = useQuery({ queryKey: ["purchase_requests", "task-link", "task-form", actorId], enabled: open, queryFn: async () => { const { data, error } = await supabase.from("purchase_requests").select("id,request_number,status").order("created_at", { ascending: false }).limit(100); if (error) throw error; return data ?? []; } });
+  const { data: capas = [] } = useQuery({ queryKey: ["qms_capas", "task-link", "task-form", actorId], enabled: open, queryFn: async () => { const { data, error } = await supabase.from("qms_capas").select("id,capa_code,title,status").order("created_at", { ascending: false }).limit(100); if (error) throw error; return data ?? []; } });
+  const { data: complaints = [] } = useQuery({ queryKey: ["customer_complaints", "task-link", "task-form", actorId], enabled: open, queryFn: async () => { const { data, error } = await supabase.from("customer_complaints").select("id,complaint_code,title,status").order("created_at", { ascending: false }).limit(100); if (error) throw error; return data ?? []; } });
 
   useEffect(() => {
     if (!open) return;

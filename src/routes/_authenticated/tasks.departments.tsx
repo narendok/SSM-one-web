@@ -1,3 +1,4 @@
+import { useAuth } from "@/hooks/useAuth";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Users } from "lucide-react";
@@ -16,16 +17,18 @@ export const Route = createFileRoute("/_authenticated/tasks/departments")({
 
 /** Read-only projection. Backend RLS controls visible records; this page grants no membership. */
 export function DepartmentsPage() {
-  const departments = useQuery({ queryKey: ["canonical_departments"], queryFn: fetchCanonicalDepartments });
-  const tasks = useQuery({ queryKey: ["project_tasks", "all"], queryFn: () => fetchTasks() });
+  const { user } = useAuth();
+  const departments = useQuery({ queryKey: ["canonical_departments", user?.id], enabled: Boolean(user), queryFn: fetchCanonicalDepartments });
+  const tasks = useQuery({ queryKey: ["project_tasks", "all", "all-departments", user?.id], enabled: Boolean(user), queryFn: () => fetchTasks() });
   const members = useQuery({
-    queryKey: ["rd_members_all"],
+    queryKey: ["rd_members_all", user?.id], enabled: Boolean(user),
     queryFn: async () => {
       const { data, error } = await supabase.from("rd_members").select("*").order("name");
       if (error) throw error;
       return (data ?? []) as (RDMember & { department_id: string | null })[];
     },
   });
+  if (!user) return null;
   return <div className="space-y-5">
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div><h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Users className="h-6 w-6" /> Departments</h1><p className="text-sm text-muted-foreground mt-0.5">Workload and responsible people by department.</p></div>

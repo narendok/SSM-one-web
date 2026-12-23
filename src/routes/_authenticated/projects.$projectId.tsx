@@ -109,7 +109,8 @@ function ProjectDetailPage() {
     isLoading: areTasksLoading,
     isError: hasTaskError,
   } = useQuery({
-    queryKey: ["project_tasks", projectId, "all-departments"],
+    queryKey: ["project_tasks", projectId, "all-departments", user?.id],
+    enabled: Boolean(user),
     queryFn: () => fetchTasks(projectId),
   });
 

@@ -90,7 +90,7 @@ function SalesDashboardPage() {
   const { loading: authLoading, user } = useAuth();
   const sales = useQuery(salesOverviewQueryOptions(user?.id ?? null));
   const proposalSource = sales.data?.enquiries.find((item) => item.id === proposalSourceId);
-  const salesTasks = useQuery({ queryKey: ["project_tasks", "sales-overview"], queryFn: () => fetchTasks(), enabled: Boolean(user?.id), retry: false });
+  const salesTasks = useQuery({ queryKey: ["project_tasks", "sales-overview", user?.id], queryFn: () => fetchTasks(), enabled: Boolean(user?.id), retry: false });
   const directDocumentDetail = documentDetail;
   return (
     <PermissionGate permission="sales.view" fallback={<AccessDenied />}>

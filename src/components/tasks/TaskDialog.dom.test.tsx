@@ -10,7 +10,7 @@ vi.mock('@/lib/projects',()=>({fetchProjects:async()=>[]}));
 vi.mock('@/lib/tasks',()=>({TASK_PRIORITIES:[{value:'medium',label:'Medium'}],TASK_STATUSES:[{value:'in_review',label:'In review'},{value:'todo',label:'To do'}],fetchCanonicalDepartments:async()=>[{id:'dept-1',name:'Hardware & R&D',code:'RND'}],fetchTaskMembers:mocks.members,updateTask:mocks.update,createTask:mocks.create}));
 import {TaskDialog} from './TaskDialog';
 const task:any={id:'task-1',title:'Existing review',description:'Keep context',project_id:'project-1',department:'hardware',department_id:'dept-1',status:'in_review',priority:'medium',assignee_id:'member-1',due_date:'2026-10-20'};
-function show(selectedTask = task){const close=vi.fn();const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}});render(<QueryClientProvider client={client}><TaskDialog open onOpenChange={close} task={selectedTask} projectId="project-1"/></QueryClientProvider>);return close;}
+function show(selectedTask = task){const close=vi.fn();const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}});render(<QueryClientProvider client={client}><TaskDialog actorId="editor" open onOpenChange={close} task={selectedTask} projectId="project-1"/></QueryClientProvider>);return close;}
 beforeEach(()=>{vi.clearAllMocks();mocks.update.mockResolvedValue({id:'task-1'});mocks.members.mockResolvedValue([{id:'member-1',name:'Example member'}]);});
 afterEach(cleanup);
 describe('shared task form integration',()=>{

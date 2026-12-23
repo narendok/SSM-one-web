@@ -1,3 +1,4 @@
+import { useAuth } from "@/hooks/useAuth";
 import { useEffect, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -19,6 +20,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
 
 export function AppSidebar() {
   const { state } = useSidebar();
+  const { user } = useAuth();
   const collapsed = state === "collapsed";
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -58,7 +60,8 @@ export function AppSidebar() {
   });
 
   const { data: openTaskCount = 0, isError: taskCountFailed } = useQuery({
-    queryKey: ["open_task_count"],
+    queryKey: ["open_task_count", user?.id],
+    enabled: Boolean(user),
     queryFn: fetchOpenTaskCount,
     refetchInterval: 60_000,
   });

@@ -1,3 +1,4 @@
+import { useAuth } from "@/hooks/useAuth";
 import { refreshTaskViews } from "@/lib/refresh-task-views";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
@@ -43,7 +44,19 @@ function useTaskDay() {
   return today;
 }
 
-export function TaskBoard({ projectId, compact = false, assigneeId, taskId, onTaskChange, departmentId, signedInEmail, readOnly = false, initialView = "table" }: { signedInEmail?: string; readOnly?: boolean; departmentId?: string; initialView?: "board" | "table"; projectId?: string; compact?: boolean; assigneeId?: string; taskId?: string; onTaskChange?: (taskId: string | undefined) => void }) {
+type TaskBoardProps = { signedInEmail?: string; readOnly?: boolean; departmentId?: string; initialView?: "board" | "table"; projectId?: string; compact?: boolean; assigneeId?: string; taskId?: string; onTaskChange?: (taskId: string | undefined) => void };
+
+export function TaskBoard(props: TaskBoardProps) {
+  const { user, loading } = useAuth();
+  if (!user) return loading ? <p role="status">Loading task workspace…</p> : null;
+  return <ScopedTaskBoard key={JSON.stringify([user.id, props.projectId, props.departmentId, props.readOnly])}
+    {...props} actorId={user.id} />;
+}
+
+function ScopedTaskBoard({
+  actorId, projectId, compact = false, assigneeId, taskId, onTaskChange, departmentId,
+  signedInEmail, readOnly = false, initialView = "table",
+}: TaskBoardProps & { actorId: string }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const routeSearch = useRouterState({ select: (state) => state.location.search }) as { assignee?: string; task?: string };
@@ -59,7 +72,7 @@ export function TaskBoard({ projectId, compact = false, assigneeId, taskId, onTa
   const [dragId, setDragId] = useState<string | null>(null);
 
   const { data, error, isError, isLoading, refetch } = useQuery({
-    queryKey: ["project_tasks", projectId ?? "all", departmentId ?? "all-departments"],
+    queryKey: ["project_tasks", projectId ?? "all", departmentId ?? "all-departments", actorId],
     queryFn: () => departmentId ? fetchTasks(projectId, departmentId) : fetchTasks(projectId),
   });
   // Presentation scope only; backend RLS remains authoritative.
@@ -348,8 +361,9 @@ export function TaskBoard({ projectId, compact = false, assigneeId, taskId, onTa
       )}
 
       {!readOnly && <>
-      <TaskDialog open={creating} onOpenChange={setCreating} projectId={projectId} defaultDepartmentId={departmentId} />
+      <TaskDialog actorId={actorId} open={creating} onOpenChange={setCreating} projectId={projectId} defaultDepartmentId={departmentId} />
       <TaskDialog
+        actorId={actorId}
         open={!!editing}
         onOpenChange={(v) => { if (!v) setEditing(null); }}
         task={editing}
@@ -357,6 +371,8 @@ export function TaskBoard({ projectId, compact = false, assigneeId, taskId, onTa
         projectId={projectId}
       />
       <TaskDrawer
+        key={openTask?.id}
+        actorId={actorId}
         task={openTask}
         onOpenChange={(v) => { if (!v) setSelectedTask(undefined); }}
         onEdit={(t) => { setSelectedTask(undefined); setEditing(t); }}

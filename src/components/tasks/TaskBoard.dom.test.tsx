@@ -2,11 +2,19 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TaskBoard } from "./TaskBoard";
 
+const identity = vi.hoisted(() => ({id:"task-user", listeners:new Set<() => void>()}));
+vi.mock("@/hooks/useAuth", async () => {
+  const {useSyncExternalStore} = await import("react");
+  return {useAuth: () => ({user:{id:useSyncExternalStore(listener => {
+    identity.listeners.add(listener);
+    return () => { identity.listeners.delete(listener); };
+  }, () => identity.id)},loading:false})};
+});
 const fetchTasks = vi.fn();
 
 vi.mock("@/lib/tasks", async () => {
@@ -211,4 +219,23 @@ it("excludes completed tasks from open project dates and assignment queues", asy
   expect(await screen.findByText("No due dates are recorded for visible open tasks.")).toBeTruthy();
   expect(screen.getByText("0 unassigned")).toBeTruthy();
   expect(screen.getByText("Done: 1")).toBeTruthy();
+});
+
+it("isolates task rows and search state across account changes in the same session", async () => {
+  const user = userEvent.setup();
+  let resolveNext!: (rows:typeof tasks) => void;
+  const pending = new Promise<typeof tasks>(resolve => { resolveNext = resolve; });
+  renderBoard("/tasks", false, () => fetchTasks.mockResolvedValueOnce(tasks).mockReturnValue(pending));
+  await screen.findByText("Project route task");
+  const search = screen.getByPlaceholderText(/Search tasks/);
+  await user.type(search,"Project route task");
+  await act(async () => {
+    identity.id = "next-account";
+    identity.listeners.forEach(listener => listener());
+  });
+  expect(screen.queryByText("Project route task")).toBeNull();
+  expect(screen.getByPlaceholderText(/Search tasks/)).toHaveProperty("value","");
+  await act(async () => resolveNext([{...tasks[0],title:"Second account work"}]));
+  expect(await screen.findByText("Second account work")).toBeTruthy();
+  identity.id = "task-user";
 });

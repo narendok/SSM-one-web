@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DepartmentsPage } from "@/routes/_authenticated/tasks.departments";
+vi.mock("@/hooks/useAuth",()=>({useAuth:()=>({user:{id:"lead"}})}));
 const mocks=vi.hoisted(()=>({departments:vi.fn(),tasks:vi.fn(),members:vi.fn()}));
 vi.mock("@tanstack/react-router",()=>({createFileRoute:()=>()=>({}),Link:({children}:any)=><a>{children}</a>}));
 vi.mock("@/lib/tasks",async()=>({...await vi.importActual<typeof import("@/lib/tasks")>("@/lib/tasks"),fetchCanonicalDepartments:mocks.departments,fetchTasks:mocks.tasks}));
