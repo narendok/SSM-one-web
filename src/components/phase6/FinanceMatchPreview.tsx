@@ -24,11 +24,11 @@ export function FinanceMatchPreview() {
   const [invoice, setInvoice] = useState("");
   const [poTax, setPoTax] = useState("");
   const [invoiceTax, setInvoiceTax] = useState("");
-  const valid = price.trim() !== "" && tax.trim() !== "" &&
+  const valid = price.length <= 40 && tax.length <= 40 && price.trim() !== "" && tax.trim() !== "" &&
     /^\d+(\.\d+)?$/.test(price.trim()) && Number.isFinite(Number(price)) &&
     /^\d+(\.\d+)?$/.test(tax.trim()) && Number.isFinite(Number(tax)) &&
     /^[0-8]$/.test(precision);
-  const comparable = [po, invoice, poTax, invoiceTax].every(v => /^\d+(\.\d+)?$/.test(v) && Number.isFinite(Number(v)));
+  const comparable = [po, invoice, poTax, invoiceTax].every(v => v.length <= 40 && /^\d+(\.\d+)?$/.test(v) && Number.isFinite(Number(v)));
   const needsReview = valid && comparable && compareAmounts(po, invoice, price, poTax, invoiceTax, tax, Number(precision));
   return <section className="space-y-3 rounded-lg border p-4">
     <h2 className="font-semibold">Invoice tolerance preview</h2>
@@ -49,6 +49,7 @@ export function FinanceMatchPreview() {
             onChange={event => {field.set(event.target.value); setResult(null);}} />
         </label>)}
     </div>
+    {(!valid || !comparable) && <p className="text-sm text-muted-foreground">Enter nonnegative decimal amounts (up to 40 characters each) and a precision from 0 to 8.</p>}
     <Button disabled={!valid || !comparable} onClick={() => setResult(
       "Price allowance " + Number(price).toFixed(Number(precision)) +
       " · Tax allowance " + Number(tax).toFixed(Number(precision)) +
