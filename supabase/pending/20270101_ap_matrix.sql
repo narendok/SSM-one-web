@@ -27,7 +27,7 @@ create view public.ap_matrix_source with (security_invoker=true) as
  x.requester,x.id exception_id,v.review_result,
  jsonb_build_object('milestone',m.id,'amount',m.amount,'currency',m.currency,'requester',m.requested_by,
  'order',r.po_id,'vendor',r.vendor_id,'reserved_by',r.actor,'reservation',r.id,
- 'invoice',s.invoice_ref,'line',s.line_ref,'document',s.document_revision,'policy',s.policy_revision,
+ 'reservation',r.id,'invoice',s.invoice_ref,'line',s.line_ref,'document',s.document_revision,'policy',s.policy_revision,
  'units',s.units,'unit_price',s.unit_price,'po_price',r.po_price,'tax',s.tax,'approved_tax',s.approved_tax,
  'tax_revision',s.tax_source_revision,'verified_by',s.verified_by,'verified_at',extract(epoch from s.verified_at),
  'price_allowance',p.price_allowance,'tax_allowance',p.tax_allowance,'precision',p.decimal_places,
