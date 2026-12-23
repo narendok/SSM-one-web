@@ -7,6 +7,7 @@ export function CustomerBaselineDrafts({
   reference,
   source,
   issued = false,
+  rowAction,
 }: {
   reference: string;
   source: {
@@ -23,6 +24,7 @@ export function CustomerBaselineDrafts({
     ]: string | null;
   } & Pick<MasterSpecificationDraft, "guidedParameters"> & Partial<Pick<MasterSpecificationDraft, "volumes" | "schedule">>;
   issued?: boolean;
+  rowAction?: (index: number) => React.ReactNode;
 }) {
   const [draft, setDraft] = useState<"PRS" | "DVP">("PRS");
   const rows = source.guidedParameters ?? [];
@@ -118,6 +120,7 @@ export function CustomerBaselineDrafts({
                 <tr key={`${row.id}:${index}`} className="border-t">
                   <th scope="row" className="p-2 font-medium">
                     <RevisionParameterLabel row={row} />
+                    {rowAction?.(index)}
                   </th>
                   <td className="whitespace-pre-wrap break-words p-2">{row.value}</td>
                   {draft === "DVP" && <td className="p-2 text-muted-foreground">To be planned</td>}

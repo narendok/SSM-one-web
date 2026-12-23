@@ -103,3 +103,32 @@ it("recovers the issued review after a failed read without submitting a signatur
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Sign this revision" }).disabled).toBe(true);
   expect(sign).not.toHaveBeenCalled();
 });
+
+it("keeps row questions across PRS and DVP, resets consent and copies only the flagged scope", async () => {
+  const user = userEvent.setup();
+  const client = new QueryClient();
+  read.mockResolvedValue([{
+    id: "r1", specification_version_id: "v2", specification_reference: "MASTER-012 · revision 2",
+    review_scope: { guidedParameters: [
+      { id:"INT-0047", question:"Voltage?", value:"24 V", unit:"V" },
+      { id:"INT-0012", question:"Region?", value:"India" },
+    ] }, signed_at: null,
+  }]);
+  render(<QueryClientProvider client={client}><ClientBaselineReviews actorId="client-one" /></QueryClientProvider>);
+  const consent = await screen.findByRole<HTMLInputElement>("checkbox");
+  await user.click(consent);
+  await user.click(screen.getByRole("button", {name:"Discuss INT-0047"}));
+  await user.type(screen.getByLabelText("Question for INT-0047"), "Can we use 12 V?");
+  await user.click(screen.getByRole("button", {name:"DVP preview"}));
+  expect(consent.disabled).toBe(true);
+  expect(consent.checked).toBe(false);
+  const submit = screen.getByRole<HTMLButtonElement>("button", {name:"Sign this revision"});
+  await user.click(submit);
+  expect(sign).not.toHaveBeenCalled();
+  await user.click(screen.getByText("Copy questions"));
+  expect(await navigator.clipboard.readText()).toBe("MASTER-012 · revision 2\nINT-0047 · Voltage? · 24 V · Unit: V · Can we use 12 V?");
+  await user.click(screen.getByRole("button", {name:"Clear question for INT-0047"}));
+  expect(consent.disabled).toBe(false);
+  expect(submit.disabled).toBe(true);
+  expect(screen.queryByLabelText("Discussion summary")).toBeNull();
+});
