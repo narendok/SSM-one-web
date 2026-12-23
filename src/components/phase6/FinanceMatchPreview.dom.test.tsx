@@ -24,3 +24,18 @@ it("previews decimal allowances and clears stale results", () => {
   fireEvent.change(price, { target: { value: "0x10" } });
   expect(preview.disabled).toBe(true);
 });
+
+it.each([
+  ["10.00", "10.10", "1.00", "1.10", "Within proposed allowances"],
+  ["10.00", "10.11", "1.00", "1.10", "Review required"],
+  ["10.00", "10.10", "1.00", "1.11", "Review required"],
+])("compares boundary amounts %s %s %s %s", (po, invoice, approvedTax, invoiceTax, expected) => {
+  render(<FinanceMatchPreview />);
+  for (const [label, value] of [
+    ["Unit price allowance","0.10"], ["Tax allowance","0.10"],
+    ["PO unit price",po], ["Invoice unit price",invoice],
+    ["Approved tax",approvedTax], ["Invoice tax",invoiceTax],
+  ]) fireEvent.change(screen.getByLabelText(label), {target:{value}});
+  fireEvent.click(screen.getByRole("button", {name:"Compare amounts"}));
+  expect(screen.getByRole("status").textContent).toContain(expected);
+});
