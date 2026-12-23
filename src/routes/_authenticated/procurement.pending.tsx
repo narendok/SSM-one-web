@@ -1,3 +1,5 @@
+import {useAuth} from "@/hooks/useAuth";
+import {PermissionGate} from "@/components/PermissionGate";
 import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -12,13 +14,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import {
   fetchGrns,
   fetchPurchaseOrders,
+  purchaseDay,
   formatMoney,
   pendingLines,
   rejectedLines,
 } from "@/lib/procurement";
 
 export const Route = createFileRoute("/_authenticated/procurement/pending")({
-  component: PendingDeliveriesPage,
+  component: () => <PermissionGate permission="procurement.view"><PendingDeliveriesPage /></PermissionGate>,
   head: () => ({
     meta: [
       { title: "Pending deliveries | PartsBench" },
@@ -31,14 +34,17 @@ export const Route = createFileRoute("/_authenticated/procurement/pending")({
   }),
 });
 
-function PendingDeliveriesPage() {
-  const ordersQuery = useQuery({ queryKey: ["purchase_orders"], queryFn: fetchPurchaseOrders });
-  const grnsQuery = useQuery({ queryKey: ["grns"], queryFn: () => fetchGrns() });
+function PendingDeliveriesPage(){const {user}=useAuth();return user?<Register key={user.id} actor={user.id}/>:null}
+function Register({actor}:{actor:string}){
+ const {data:today=purchaseDay()}=useQuery({queryKey:["purchase-calendar"],queryFn:async()=>purchaseDay(),refetchInterval:60000});
+  const ordersQuery = useQuery({ queryKey: ["purchase_orders", actor], queryFn: fetchPurchaseOrders,refetchInterval:300000 });
+  const grnsQuery = useQuery({ queryKey: ["grns", "pending",actor], queryFn: () => fetchGrns() });
 
   const [search, setSearch] = useState("");
   const [vendor, setVendor] = useState("all");
 
-  const lines = useMemo(() => pendingLines(ordersQuery.data ?? []), [ordersQuery.data]);
+  const [windowFilter,setWindowFilter]=useState("all");
+ const lines=useMemo(()=>pendingLines(ordersQuery.isSuccess?ordersQuery.data:[],today),[ordersQuery.data,ordersQuery.isSuccess,today]);
   const rejections = useMemo(() => rejectedLines(grnsQuery.data ?? []), [grnsQuery.data]);
 
   const vendors = useMemo(() => {
@@ -50,6 +56,9 @@ function PendingDeliveriesPage() {
   const filtered = useMemo(
     () =>
       lines.filter((l) => {
+        if(windowFilter==="late"&&!l.overdue)return false;
+        if(windowFilter==="due"&&(l.days===null||l.days<0||l.days>2))return false;
+        if(windowFilter==="missing"&&l.days!==null)return false;
         if (vendor !== "all" && l.po.vendor_id !== vendor) return false;
         if (!search.trim()) return true;
         const q = search.toLowerCase();
@@ -60,7 +69,7 @@ function PendingDeliveriesPage() {
           (l.po.vendor?.name ?? "").toLowerCase().includes(q)
         );
       }),
-    [lines, vendor, search],
+    [lines, vendor, search,windowFilter],
   );
 
   const overdueCount = filtered.filter((l) => l.overdue).length;
@@ -142,7 +151,11 @@ function PendingDeliveriesPage() {
         <TabsContent value="pending" className="space-y-3">
           <div className="flex flex-wrap gap-2">
             <Input className="max-w-xs" placeholder="Search part, PO or vendor" value={search} onChange={(e) => setSearch(e.target.value)} />
-            <Select value={vendor} onValueChange={setVendor}>
+            <Select value={windowFilter} onValueChange={setWindowFilter}>
+ <SelectTrigger aria-label="Delivery window" className="w-52"><SelectValue/></SelectTrigger>
+ <SelectContent><SelectItem value="all">All delivery dates</SelectItem><SelectItem value="due">Today + next 2 days</SelectItem>
+ <SelectItem value="late">Overdue</SelectItem><SelectItem value="missing">Missing date</SelectItem></SelectContent></Select>
+ <Select value={vendor} onValueChange={setVendor}>
               <SelectTrigger className="w-56"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All vendors</SelectItem>
@@ -174,7 +187,7 @@ function PendingDeliveriesPage() {
                       <div className="font-medium">{l.item.mpn}</div>
                       <div className="text-xs text-muted-foreground">{l.item.description ?? l.item.component?.name ?? ""}</div>
                     </TableCell>
-                    <TableCell>{l.po.po_number}</TableCell>
+                    <TableCell><Link to="/procurement/orders" search={{order:l.po.id}} className="text-primary underline">{l.po.po_number}</Link></TableCell>
                     <TableCell>{l.po.vendor?.name ?? "—"}</TableCell>
                     <TableCell className="text-right">{l.item.quantity_ordered}</TableCell>
                     <TableCell className="text-right">
@@ -184,7 +197,7 @@ function PendingDeliveriesPage() {
                     <TableCell className="text-right font-medium">{l.pending}</TableCell>
                     <TableCell>
                       {l.po.expected_delivery_date ?? "—"}
-                      {l.overdue && <Badge variant="destructive" className="ml-2">Overdue</Badge>}
+                      {l.days===null?<Badge variant="outline">Date needed</Badge>:l.days<=2?<Badge className="ml-2" variant={l.overdue?"destructive":"secondary"}>{l.overdue?(-l.days)+"d overdue":l.days===0?"Due today":"Due in "+l.days+"d"}</Badge>:null}
                     </TableCell>
                   </TableRow>
                 ))}

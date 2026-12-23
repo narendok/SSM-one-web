@@ -1,3 +1,5 @@
+import {DeliveryOwner} from "@/components/procurement/DeliveryOwner";
+import {useAuth} from "@/hooks/useAuth";
 import { z } from "zod";
 import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -16,6 +18,7 @@ import { CreateGRNDialog } from "@/components/procurement/CreateGRNDialog";
 import { fetchGrns } from "@/lib/procurement";
 import {
   fetchPurchaseOrders,
+  purchaseDay,
   formatMoney,
   isOverdue,
   PO_STATUSES,
@@ -42,7 +45,9 @@ export const Route = createFileRoute("/_authenticated/procurement/orders")({
   }),
 });
 
-function OrdersPage() {
+function OrdersPage(){const {user}=useAuth();return user?<Register key={user.id} actor={user.id}/>:null}
+function Register({actor}:{actor:string}){
+ const {data:today=purchaseDay()}=useQuery({queryKey:["purchase-calendar"],queryFn:async()=>purchaseDay(),refetchInterval:60000});
   const { order } = Route.useSearch();
   const navigate = Route.useNavigate();
   const [q, setQ] = useState("");
@@ -55,13 +60,13 @@ function OrdersPage() {
   const [pendingOnly, setPendingOnly] = useState(false);
   const [savedReceipt, setSavedReceipt] = useState<{ id: string; number: string } | null>(null);
   const { data: savedOrderReceipts = [] } = useQuery({
-    queryKey: ["grns", "purchase-order-history", order ?? null],
+    queryKey: ["grns", "purchase-order-history", order ?? null,actor],
     queryFn: () => (order ? fetchGrns(undefined, order) : Promise.resolve([])),
     enabled: Boolean(order),
   });
   const [grnFor, setGrnFor] = useState<string | null>(null);
 
-  const { data: orders = [], isLoading, isError, refetch } = useQuery({ queryKey: ["purchase_orders"], queryFn: fetchPurchaseOrders });
+  const { data: orders = [], isLoading, isError, refetch } = useQuery({ queryKey: ["purchase_orders", actor], queryFn: fetchPurchaseOrders,refetchInterval:300000 });
 
   const stats = useMemo(() => {
     const open = orders.filter((o) => o.status === "DRAFT" || o.status === "SENT" || o.status === "PARTIALLY_RECEIVED");
@@ -74,7 +79,7 @@ function OrdersPage() {
       .map(([currency, amount]) => formatMoney(amount, currency)).join(" · ");
     const overdue = orders.filter(isOverdue);
     return { open: open.length, pendingInward: pendingInward.length, value, overdue: overdue.length };
-  }, [orders]);
+  }, [orders,today]);
 
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -173,7 +178,7 @@ function OrdersPage() {
                 <TableCell className="text-right">{o.items?.length ?? 0}</TableCell>
                 <TableCell className="text-right">{poPendingQty(o) || "—"}</TableCell>
                 <TableCell className="text-right">{formatMoney(o.total_amount, o.currency)}</TableCell>
-                <TableCell className={isOverdue(o) ? "text-destructive font-medium" : ""}>{o.expected_delivery_date ?? "—"}</TableCell>
+                <TableCell className={isOverdue(o) ? "text-destructive font-medium" : ""}>{o.expected_delivery_date ?? "—"}{["SENT","DRAFT","PARTIALLY_RECEIVED"].includes(o.status)&&<PermissionGate permission="procurement.edit"><DeliveryOwner id={o.id} actor={actor} number={o.po_number}/></PermissionGate>}</TableCell>
                 <TableCell className="text-muted-foreground">{new Date(o.created_at).toLocaleDateString("en-IN")}</TableCell>
               </TableRow>
             ))}

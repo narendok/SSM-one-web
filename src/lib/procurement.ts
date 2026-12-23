@@ -1,3 +1,4 @@
+import {readInventoryPages} from "./assignment-pages";
 import { supabase } from "@/integrations/supabase/client";
 
 export type PoStatus = "DRAFT" | "SENT" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED";
@@ -138,13 +139,17 @@ export async function upsertVendor(v: Partial<Vendor> & { name: string }): Promi
 }
 
 export async function fetchPurchaseOrders(): Promise<PurchaseOrder[]> {
-  const { data, error } = await sb
-    .from("purchase_orders")
-    .select("*, vendor:vendors(*), items:purchase_order_items(*, component:components(id,name,part_number,manufacturer))")
-    .order("created_at", { ascending: false })
-    .order("created_at", { referencedTable: "purchase_order_items", ascending: true });
-  if (error) throw error;
-  return ((data ?? []) as PurchaseOrder[]).map((po) => ({
+  const rows = await readInventoryPages<PurchaseOrder>(async (from,to) => {
+    const {data,count,error} = await sb.from("purchase_orders")
+      .select("*, vendor:vendors(*), items:purchase_order_items(*, component:components(id,name,part_number,manufacturer)),item_count:purchase_order_items(count)", {count:"exact"})
+      .order("created_at",{ascending:false}).order("id")
+      .order("created_at",{referencedTable:"purchase_order_items",ascending:true}).range(from,to);
+    if(error) throw error;
+    if(data?.some((po:PurchaseOrder & {item_count:{count:number}[]})=>po.items?.length!==po.item_count?.[0]?.count))
+      throw new Error("Incomplete purchase order items. Refresh and retry.");
+    return {data,count};
+  });
+  return rows.map((po) => ({
     ...po,
     items: [...(po.items ?? [])].sort((a, b) => a.mpn.localeCompare(b.mpn)),
   }));
@@ -259,12 +264,16 @@ export async function fetchSearchableParts(): Promise<SearchablePart[]> {
   })) as SearchablePart[];
 }
 
+const purchaseCalendar=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Kolkata"});
+export function purchaseDay(){return purchaseCalendar.format(new Date())}
+export function deliveryDays(po:PurchaseOrder,today=purchaseDay()):number|null{
+  if(!po.expected_delivery_date || !["SENT","PARTIALLY_RECEIVED"].includes(po.status))return null;
+  if(po.items && poPendingQty(po)<=0)return null;
+  const days=(Date.parse(po.expected_delivery_date)-Date.parse(today))/86400000;
+  return Number.isInteger(days)?days:null;
+}
 export function isOverdue(po: PurchaseOrder): boolean {
-  if (!po.expected_delivery_date) return false;
-  if (po.status !== "SENT" && po.status !== "PARTIALLY_RECEIVED") return false;
-  const today = new Date();
-  const localDate = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"), String(today.getDate()).padStart(2, "0")].join("-");
-  return po.expected_delivery_date < localDate;
+  return (deliveryDays(po)??0)<0;
 }
 
 /** Units still owed by the vendor on a line (short-closed lines owe nothing). */
@@ -342,16 +351,18 @@ export interface PendingLine {
   item: PurchaseOrderItem;
   pending: number;
   overdue: boolean;
+  days: number|null;
 }
 
-export function pendingLines(orders: PurchaseOrder[]): PendingLine[] {
+export function pendingLines(orders: PurchaseOrder[], today=purchaseDay()): PendingLine[] {
   const out: PendingLine[] = [];
   for (const po of orders) {
-    if (po.status === "CANCELLED" || po.status === "DRAFT") continue;
+    if (po.status !== "SENT" && po.status !== "PARTIALLY_RECEIVED") continue;
+    const days=deliveryDays(po,today);
     for (const item of po.items ?? []) {
       const pending = pendingQty(item);
       if (pending <= 0) continue;
-      out.push({ po, item, pending, overdue: isOverdue(po) });
+      out.push({ po, item, pending, days, overdue: days!==null && days<0 });
     }
   }
   return out.sort((a, b) => {
