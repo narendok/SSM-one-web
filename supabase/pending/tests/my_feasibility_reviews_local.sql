@@ -20,8 +20,33 @@ BEGIN
   BEGIN
     UPDATE public.customer_requirement_revisions SET requirement_data=jsonb_set(requirement_data,'{source,customer_id}','"other"')
       WHERE id='00000000-0000-4000-8000-000000000081';
-    IF EXISTS (SELECT FROM public.list_my_sales_feasibility_reviews() WHERE requirement_summary IS NOT NULL OR workstreams IS NOT NULL)
+    IF EXISTS (SELECT FROM public.list_my_sales_feasibility_reviews() WHERE source_current OR findings IS NOT NULL OR requirement_summary IS NOT NULL OR workstreams IS NOT NULL)
       THEN RAISE EXCEPTION 'scope mismatch exposed'; END IF;
+    BEGIN
+      PERFORM public.record_requirement_feasibility_response(target_review,'feasible','Ready',NULL,NULL,request_id);
+      RAISE EXCEPTION 'Mismatched scope accepted';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'Feasibility source changed. Request a current assignment from Sales.' THEN RAISE; END IF;
+    END;
+    BEGIN
+      INSERT INTO public.sales_feasibility_condition_resolutions(review_id,reviewer_id,source_revision_id,master_version_id,resolution)
+        SELECT id, reviewer_user_id, source_revision_id, master_specification_version_id, 'Reviewed evidence'
+        FROM public.requirement_feasibility_reviews WHERE id=target_review;
+      RAISE EXCEPTION 'Mismatched resolution accepted';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'Feasibility source changed. Request a current assignment from Sales.' THEN RAISE; END IF;
+    END;
+    RAISE EXCEPTION 'restore fixture';
+  EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'restore fixture' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM public.record_requirement_feasibility_response(target_review,'feasible_with_conditions','Ready','Verify fit',NULL,request_id);
+    INSERT INTO public.sales_feasibility_condition_resolutions(review_id,reviewer_id,source_revision_id,master_version_id,assumptions,resolution)
+      SELECT id,reviewer_user_id,source_revision_id,master_specification_version_id,assumptions,'Fit verified on prototype'
+      FROM public.requirement_feasibility_reviews WHERE id=target_review;
+    IF NOT EXISTS (SELECT FROM public.list_my_sales_feasibility_reviews()
+      WHERE review_id=target_review AND resolution='Fit verified on prototype' AND source_current)
+      THEN RAISE EXCEPTION 'Current resolution missing'; END IF;
     RAISE EXCEPTION 'restore fixture';
   EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'restore fixture' THEN RAISE; END IF;
   END;
