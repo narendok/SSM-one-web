@@ -1,3 +1,4 @@
+import { FeasibilitySchedulePreview } from "./FeasibilitySchedulePreview";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, ClipboardList, RefreshCw, Settings2 } from "lucide-react";
@@ -103,6 +104,7 @@ export function LifecycleResponsibilityPlan({ compact = false }: { compact?: boo
         })}
       </div>
     </section> : null}
+    <FeasibilitySchedulePreview />
     <div className="mt-4 flex items-start gap-2 border-t pt-4 text-xs text-muted-foreground"><AlertCircle className="mt-0.5 size-3.5 shrink-0" /><p>{settingsStatus.message} {lifecycleResponsibilityOverrideContract.title} stay inactive; changes above are local to this screen and do not change template stages, project assignments, history, tasks, handoffs, or notifications.</p></div>
   </Card>;
 }
