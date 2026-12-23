@@ -1,3 +1,4 @@
+import { ExpenseReviewQueue } from "@/components/dashboards/ExpenseReviewQueue";
 import { ExpenseYearDashboard } from "./ExpenseYearDashboard";
 import { FinanceSchedule } from "./FinanceSchedule";
 import { IncomingReviewCard } from "./IncomingReviewCard";
@@ -80,6 +81,7 @@ export function CommandCenter() {
         {personal.assigned[0]?.assignee_id && <Button asChild variant="outline"><Link to="/tasks" search={{assignee:personal.assigned[0].assignee_id,task:undefined}}>Open my tasks</Link></Button>}
       </>}
     </section>}
+      {user?.id && <ExpenseReviewQueue actorId={user.id} compact />}
     {selectedDepartment && workspace && <>
       <section className="border-y py-5"><div className="mb-3 flex items-center justify-between gap-4"><div><h2 className="text-lg font-semibold">{workspace.label} work</h2><p className="mt-1 text-sm text-muted-foreground">Only the areas relevant to this workspace are shown here. Access remains enforced separately.</p></div><Button asChild variant="outline" size="sm"><Link to="/dashboards" search={{ department: workspace.id }}>Open lead workspace</Link></Button></div><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{workspace.items.map((item) => <Button key={item.to + item.label} asChild variant="outline" className="h-auto justify-start gap-3 px-3 py-3 text-left"><Link to={item.to}><item.icon className="size-4 shrink-0 text-primary" /><span className="min-w-0"><span className="block text-sm font-medium">{item.label}</span></span></Link></Button>)}</div></section>
       {workspaceKind === "finance" && user?.id && <><FinanceSchedule actor={user.id} /><ExpenseYearDashboard actorId={user.id} /></>}

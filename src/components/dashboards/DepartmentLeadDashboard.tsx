@@ -1,3 +1,4 @@
+import { ExpenseReviewQueue } from "@/components/dashboards/ExpenseReviewQueue";
 import { ExpenseYearDashboard } from "./ExpenseYearDashboard";
 import { FinanceSchedule } from "./FinanceSchedule";
 import { IncomingReviewCard } from "./IncomingReviewCard";
@@ -65,6 +66,7 @@ export function DepartmentLeadDashboard() {
         </div>
       )}
 
+      {user?.id && <ExpenseReviewQueue actorId={user.id} compact />}
       {dashboard.isLoading && (
         <div className="flex min-h-56 items-center justify-center text-sm text-muted-foreground">
           <Loader2 className="mr-2 size-4 animate-spin" /> Loading department workspace…
