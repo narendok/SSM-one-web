@@ -3277,11 +3277,12 @@
       // Populate stage 1 live values (Multi-Market Dynamic Sync)
       const activeList = wizardState.targetCountries || [wizardState.targetCountry || 'india'];
       let cName = "";
-      if (activeList.includes('global')) {
+      if (!activeList.length) cName = "No market selected";
+      else if (activeList.includes('global')) {
         cName = "🌐 Global Multi-Region (Universal CE + FCC + E-Mark)";
       } else if (activeList.length === 1) {
         const m = (typeof MARKET_REGISTRY !== 'undefined' && MARKET_REGISTRY[activeList[0]]) || { flag: '🇮🇳', name: 'India', shortStd: 'AIS-140' };
-        cName = `${m.flag} ${m.name} (${m.shortStd} Mandate)`;
+        cName = `${m.flag} ${m.name} (${m.shortStd} · check applicability)`;
       } else {
         const flags = activeList.map(c => (typeof MARKET_REGISTRY !== 'undefined' && MARKET_REGISTRY[c]?.flag) || '').join(' ');
         const stds = activeList.map(c => (typeof MARKET_REGISTRY !== 'undefined' && (MARKET_REGISTRY[c]?.shortStd || MARKET_REGISTRY[c]?.name)) || c).join(' + ');
@@ -3392,7 +3393,7 @@
       document.getElementById('btn-prev').disabled = (position === 1);
       const nextBtn = document.getElementById('btn-next');
       if (position === activeSteps.length) {
-        nextBtn.innerHTML = '✓ Finish & Review DVP';
+        nextBtn.textContent = previewQuery.has('bridge') || previewQuery.has('portal') ? 'Review selected parameters' : '✓ Finish & Review DVP';
         nextBtn.className = "px-4 py-1.5 rounded-lg bg-emerald-600 text-white font-bold text-xs hover:opacity-95";
       } else {
         nextBtn.innerHTML = '<span>Next Step</span> <span>→</span>';
@@ -3431,7 +3432,12 @@
     function nextStep() {
       const next = activeSteps[activeSteps.indexOf(currentStep) + 1];
       if (next !== undefined) jumpToStep(next);
-      else toggleSpecSheet();
+      else if (previewQuery.has('bridge') || previewQuery.has('portal')) {
+        const section = document.getElementById('guided-parameter-selection');
+        section.tabIndex = -1;
+        section.focus({ preventScroll: true });
+        section.scrollIntoView({ block: 'start' });
+      } else toggleSpecSheet();
     }
 
     function prevStep() {
@@ -5382,38 +5388,12 @@
     }
 
     function toggleCountry(country) {
-      if (!Array.isArray(wizardState.targetCountries)) {
-        wizardState.targetCountries = wizardState.targetCountry ? [wizardState.targetCountry] : ['india'];
-      }
-
-      if (country === 'global') {
-        if (wizardState.targetCountries.includes('global')) {
-          if (wizardState.targetCountries.length > 1) {
-            wizardState.targetCountries = wizardState.targetCountries.filter(c => c !== 'global');
-          } else {
-            wizardState.targetCountries = ['india'];
-          }
-        } else {
-          wizardState.targetCountries = ['global'];
-        }
-      } else {
-        if (wizardState.targetCountries.includes('global') && wizardState.targetCountries.length === 1) {
-          wizardState.targetCountries = [];
-        } else if (wizardState.targetCountries.includes('global')) {
-          wizardState.targetCountries = wizardState.targetCountries.filter(c => c !== 'global');
-        }
-
-        const idx = wizardState.targetCountries.indexOf(country);
-        if (idx > -1) {
-          if (wizardState.targetCountries.length > 1) {
-            wizardState.targetCountries.splice(idx, 1);
-          }
-        } else {
-          wizardState.targetCountries.push(country);
-        }
-      }
-
-      wizardState.targetCountry = wizardState.targetCountries[0] || 'india';
+      const current = wizardState.targetCountries ?? [];
+      const regional = current.filter(code => code !== 'global');
+      wizardState.targetCountries = country === 'global'
+        ? (current.includes('global') ? [] : ['global'])
+        : regional.includes(country) ? regional.filter(code => code !== country) : [...regional, country];
+      wizardState.targetCountry = wizardState.targetCountries[0] || '';
       updateCountryUI();
     }
 
@@ -5450,11 +5430,12 @@
       const badge = document.getElementById('country-badge');
 
       let badgeText = "";
-      if (activeList.includes('global')) {
+      if (!activeList.length) badgeText = "No market selected";
+      else if (activeList.includes('global')) {
         badgeText = "🌐 Global Multi-Region (Universal CE + FCC + E-Mark)";
       } else if (activeList.length === 1) {
         const m = MARKET_REGISTRY[activeList[0]] || MARKET_REGISTRY.india;
-        badgeText = `${m.flag} ${m.name} (${m.shortStd} Mandate)`;
+        badgeText = `${m.flag} ${m.name} (${m.shortStd} · check applicability)`;
       } else {
         const flags = activeList.map(c => MARKET_REGISTRY[c]?.flag || '').join(' ');
         const names = activeList.map(c => MARKET_REGISTRY[c]?.name || c).join(' + ');
@@ -8414,7 +8395,8 @@
       if (changed('installLoc')) put('INT-0009', String(wizardState.installLoc || ''));
       if (changed('targetCountries') || changed('targetCountry')) {
         const countries = Array.isArray(wizardState.targetCountries) ? wizardState.targetCountries : [wizardState.targetCountry];
-        put('INT-0012', countries.filter(Boolean).join(', '));
+        const names = countries.filter(Boolean).map(code => MARKET_REGISTRY[code]?.name || code);
+        if (names.length) put('INT-0012', names.join(', '));
       }
       if (changed('powerQuality')) put('INT-0046', `Vehicle supply profile selected: ${wizardState.powerQuality || 'not specified'}; confirm nominal and operating limits.`);
       if (changed('has4G') || changed('has2G')) {

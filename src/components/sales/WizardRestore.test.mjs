@@ -96,6 +96,21 @@ it("maps graphical choices after capture without accepting preset CAN", async ()
     expect(origin).toBe(w.location.origin);
     expect(draft.bridgeId).toBe("sales");
     expect(Object.keys(draft.wizardConfiguration.masterRequirements).sort()).toEqual(["INT-0007", "INT-0012", "INT-0046", "INT-0427"]);
+    expect(draft.wizardConfiguration.masterRequirements["INT-0012"]).toBe("India");
+    await click("s1-ccard-india");
+    expect(selected("INT-0012")).toBeFalsy();
+    await click("s1-ccard-global");
+    expect(selected("INT-0012")).toBe(true);
+    await click("s1-ccard-global");
+    expect(selected("INT-0012")).toBeFalsy();
+    expect(selected("INT-0007")).toBe(true);
+    const review = w.document.getElementById("guided-parameter-selection");
+    review.scrollIntoView = vi.fn();
+    await click("pill-7");
+    expect(w.document.getElementById("btn-next").textContent).toBe("Review selected parameters");
+    await click("btn-next");
+    expect(w.document.activeElement).toBe(review);
+    expect(review.scrollIntoView).toHaveBeenCalledOnce();
     await click("io_can_fd");
     expect(selected("INT-0460")).toBe(true);
   } finally { w.close(); }
