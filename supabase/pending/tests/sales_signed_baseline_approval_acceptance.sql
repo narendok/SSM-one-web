@@ -174,6 +174,32 @@ SELECT public.resolve_sales_feasibility_conditions(current_setting('test.conditi
 SELECT public.resolve_sales_feasibility_conditions(current_setting('test.condition_review')::uuid,
   '00000000-0000-4000-8000-000000000081', '00000000-0000-4000-8000-000000000071', 'Bench and thermal evidence verified.');
 SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000050';
+-- Another recipient has already signed. An open clarification must still stop the lock.
+SELECT set_config('test.second_review',public.issue_sales_client_baseline_review('00000000-0000-4000-8000-000000000071','00000000-0000-4000-8000-000000000041')::text,false);
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000002';
+SELECT public.discuss_sales_baseline(current_setting('test.second_review')::uuid,
+  '00000000-0000-4000-8000-000000000071',current_setting('test.second_review')::uuid,'INT-0047','Check voltage');
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000050';
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT FROM public.list_sales_signed_baseline_requirements(
+      '00000000-0000-4000-8000-000000000020','00000000-0000-4000-8000-000000000071')
+    WHERE 'Resolve all open client questions on this revision before baseline lock' = ANY(blockers)
+  ) THEN RAISE EXCEPTION 'Open clarification absent from readiness'; END IF;
+  BEGIN
+    PERFORM public.lock_sales_signed_baseline('00000000-0000-4000-8000-000000000080',1,
+      '00000000-0000-4000-8000-000000000071','00000000-0000-4000-8000-000000000090');
+    RAISE EXCEPTION 'Lock ignored second recipient' USING ERRCODE='22023';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'Resolve all open client questions on this revision before baseline lock' THEN RAISE; END IF;
+  END;
+END;
+$$;
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000002';
+SELECT public.discuss_sales_baseline(current_setting('test.second_review')::uuid,
+  '00000000-0000-4000-8000-000000000071',current_setting('test.second_review')::uuid,'INT-0047',NULL);
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000050';
 SELECT public.lock_sales_signed_baseline(
   '00000000-0000-4000-8000-000000000080', 1,
   '00000000-0000-4000-8000-000000000071', '00000000-0000-4000-8000-000000000090') AS baseline_id \gset

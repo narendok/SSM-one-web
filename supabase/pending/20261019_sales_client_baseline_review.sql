@@ -69,7 +69,7 @@ BEGIN
     ON opportunity.id = specification.opportunity_id AND opportunity.customer_id = specification.customer_id
   WHERE version.id = p_version AND version.version_number = specification.current_version
     AND specification.status NOT IN ('archived', 'superseded')
-  FOR SHARE OF specification, opportunity;
+  FOR SHARE OF specification, opportunity, version;
   IF NOT FOUND THEN RAISE EXCEPTION 'The current specification revision is unavailable'; END IF;
 
   SELECT user_id INTO v_user FROM public.external_contacts WHERE id = p_contact;

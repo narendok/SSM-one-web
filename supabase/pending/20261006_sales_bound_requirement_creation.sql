@@ -849,6 +849,16 @@ BEGIN
   FOR UPDATE;
   SELECT version.* INTO v_master_version FROM public.master_specification_versions version JOIN public.master_specifications specification ON specification.id = version.specification_id WHERE version.id = v_master_version_id AND version.version_number = v_source_version_number AND specification.opportunity_id = v_requirement.opportunity_id AND specification.customer_id = v_requirement.customer_id AND specification.current_version = version.version_number AND specification.status NOT IN ('archived', 'superseded') FOR SHARE OF specification;
   IF NOT FOUND THEN RAISE EXCEPTION 'The pinned Master Specification must still be current before baseline approval'; END IF;
+  -- Serialize review issuance and question changes against this decision.
+  PERFORM 1 FROM public.master_specification_versions WHERE id = v_master_version.id FOR UPDATE;
+  PERFORM 1 FROM public.sales_client_baseline_reviews r
+    WHERE r.specification_version_id = v_master_version.id AND r.opportunity_id = v_requirement.opportunity_id
+      AND r.customer_id = v_requirement.customer_id ORDER BY r.id FOR UPDATE;
+  IF EXISTS (
+    SELECT FROM public.sales_client_baseline_reviews r CROSS JOIN LATERAL jsonb_array_elements(r.discussions) q
+    WHERE r.specification_version_id = v_master_version.id AND r.opportunity_id = v_requirement.opportunity_id
+      AND r.customer_id = v_requirement.customer_id AND q->>'resolvedAt' IS NULL
+  ) THEN RAISE EXCEPTION 'Resolve all open client questions on this revision before baseline lock'; END IF;
   -- Sign-off is captured on the issued version. A new draft requires its own
   -- client decision. Historical sign-offs remain available for existing baselines.
   SELECT jsonb_build_object(
@@ -1191,6 +1201,11 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
           AND signoff.opportunity_id = requirement.opportunity_id
           AND signoff.customer_id = requirement.customer_id AND signoff.signed_at IS NOT NULL
       ) THEN 'Client sign-off is pending for this revision.' END,
+      CASE WHEN EXISTS (
+        SELECT FROM public.sales_client_baseline_reviews r CROSS JOIN LATERAL jsonb_array_elements(r.discussions) q
+        WHERE r.specification_version_id = p_version AND r.opportunity_id = requirement.opportunity_id
+          AND r.customer_id = requirement.customer_id AND q->>'resolvedAt' IS NULL
+      ) THEN 'Resolve all open client questions on this revision before baseline lock' END,
       CASE WHEN jsonb_typeof(scope.workstreams) IS DISTINCT FROM 'array'
         OR scope.workstreams = '[]'::jsonb
         OR scope.workstreams IS DISTINCT FROM version.specification_data->'workstreams'
