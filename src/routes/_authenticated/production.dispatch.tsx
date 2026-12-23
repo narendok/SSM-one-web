@@ -1,3 +1,4 @@
+import { completeDispatchUnits } from "@/lib/dispatch-units";
 import { readInventoryPages } from "@/lib/assignment-pages";
 import { dispatchReadback, type DispatchReceipt } from "@/lib/dispatch-readback";
 import { useAuth } from "@/hooks/useAuth";
@@ -92,7 +93,7 @@ function DispatchPage() {
         let query = sb
           .from("production_dispatches")
           .select(
-            "*, customer:customers(id,legal_name,display_name,customer_code), units:production_dispatch_units(production_unit_id,production_unit:production_units(serial_number))",
+            "*, customer:customers(id,legal_name,display_name,customer_code), unit_count:production_dispatch_units(count),units:production_dispatch_units(production_unit_id,unit:production_units(serial_number))",
             { count: "exact" },
           )
           .order("created_at", { ascending: false })
@@ -100,7 +101,7 @@ function DispatchPage() {
         if (shipment) query = query.eq("id", shipment);
         const { data, count, error } = await query.range(start, end);
         if (error) throw error;
-        return { data, count };
+        return { data: data && await completeDispatchUnits(data, false), count };
       });
     },
   });
@@ -115,7 +116,7 @@ function DispatchPage() {
         item.customer?.legal_name,
         item.customer?.customer_code,
         item.customer?.display_name,
-        ...(item.units ?? []).map((line) => line.production_unit?.serial_number),
+        ...(item.units ?? []).map((line) => line.unit?.serial_number),
       ].some((value) => value?.toLowerCase().includes(term)),
   );
   const savedDispatch = dispatches.find((item) => item.id === savedDispatchId);
@@ -256,7 +257,7 @@ function DispatchPage() {
                       <div className="flex max-h-40 flex-col items-start gap-1 overflow-auto">
                         {item.units?.length
                           ? item.units.map((line) => {
-                              const serial = line.production_unit?.serial_number;
+                              const serial = line.unit?.serial_number;
                               const label =
                                 serial && term && serial.toLowerCase().includes(term) ? (
                                   <mark>{serial}</mark>

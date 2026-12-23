@@ -16,7 +16,7 @@ afterEach(() => { cleanup(); read.mockReset(); });
 it("shows dispatched build snapshots and links to the matching complaint queue", async () => {
   read.mockResolvedValue({ count: 1, error: null, data: [{ id: "dispatch-1", dispatch_number: "D-1",
     customer_id: "customer", customer: { legal_name: "Acme", customer_code: "C1" }, dispatched_at: "2026-10-01",
-    units: [{ production_unit_id: "u1", unit: { serial_number: "SN1" }, shipped_hw_revision: "B", shipped_fw_revision: "2" }] }] });
+    unit_count: [{count:1}], units: [{ production_unit_id: "u1", unit: { serial_number: "SN1" }, shipped_hw_revision: "B", shipped_fw_revision: "2" }] }] });
   render(<QueryClientProvider client={new QueryClient()}><DispatchHandoffs /></QueryClientProvider>);
   expect(await screen.findByText(/D-1/)).toBeTruthy();
   expect(screen.getByText(/SN1 · HW B · FW 2/)).toBeTruthy();
@@ -29,7 +29,7 @@ it("shows dispatched build snapshots and links to the matching complaint queue",
 it("shows basic handoffs when snapshot columns are unavailable", async () => {
   read.mockResolvedValueOnce({ data: null, count: null, error: { code: "42703" } })
     .mockResolvedValueOnce({ count: 1, error: null, data: [{ id: "d2", dispatch_number: "D-2",
-      customer_id: null, customer: null, units: [{ production_unit_id: "u2", unit: { serial_number: "SN2" } }] }] });
+      customer_id: null, customer: null, unit_count: [{count:1}], units: [{ production_unit_id: "u2", unit: { serial_number: "SN2" } }] }] });
   render(<QueryClientProvider client={new QueryClient()}><DispatchHandoffs /></QueryClientProvider>);
   expect(await screen.findByText(/D-2/)).toBeTruthy();
   expect(screen.getByText(/SN2 · HW not recorded · FW not recorded/)).toBeTruthy();
@@ -38,8 +38,8 @@ it("shows basic handoffs when snapshot columns are unavailable", async () => {
 
 it("filters handoffs by shipped serial and restores the list when cleared", async () => {
   read.mockResolvedValue({ count: 2, error: null, data: [
-    { id: "d1", dispatch_number: "D-1", customer: null, units: [{ production_unit_id: "u1", unit: { serial_number: "SN-100" } }] },
-    { id: "d2", dispatch_number: "D-2", customer: null, units: [{ production_unit_id: "u2", unit: { serial_number: "SN-200" } }] },
+    { id: "d1", dispatch_number: "D-1", customer: null, unit_count: [{count:1}], units: [{ production_unit_id: "u1", unit: { serial_number: "SN-100" } }] },
+    { id: "d2", dispatch_number: "D-2", customer: null, unit_count: [{count:1}], units: [{ production_unit_id: "u2", unit: { serial_number: "SN-200" } }] },
   ] });
   render(<QueryClientProvider client={new QueryClient()}><DispatchHandoffs /></QueryClientProvider>);
   await screen.findByText(/D-1/);

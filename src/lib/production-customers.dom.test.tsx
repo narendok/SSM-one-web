@@ -70,10 +70,11 @@ vi.mock("@/integrations/supabase/client", () => ({
                 status: "DISPATCHED",
                 customer_id: null,
                 tracking_reference: null,
+                unit_count: [{count:1}],
                 units: [
                   {
                     production_unit_id: state.unitId,
-                    production_unit: { serial_number: "SN-123" },
+                    unit: { serial_number: "SN-123" },
                   },
                 ],
               },

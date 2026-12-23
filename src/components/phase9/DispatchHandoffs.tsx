@@ -1,3 +1,4 @@
+import { completeDispatchUnits, dispatchUnitColumns } from "@/lib/dispatch-units";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { useQuery } from "@tanstack/react-query";
@@ -14,6 +15,7 @@ type Handoff = {
   id: string; dispatch_number: string; customer_id: string | null;
   dispatched_at: string | null; carrier_name: string | null; tracking_reference: string | null;
   customer: { id: string; legal_name: string; display_name: string | null; customer_code: string } | null;
+  unit_count: {count:number}[];
   units: Array<{ production_unit_id: string; unit: { serial_number: string } | null;
     shipped_hw_revision?: string | null; shipped_fw_revision?: string | null; shipped_eol_id?: string | null }>;
 };
@@ -27,13 +29,12 @@ export function DispatchHandoffs() {
     retry: false,
     queryFn: async () => {
       const read = (snapshot: boolean) => readInventoryPages(async (start, end) => {
-        const columns = "id,dispatch_number,customer_id,dispatched_at,carrier_name,tracking_reference,customer:customers(id,legal_name,display_name,customer_code),units:production_dispatch_units(production_unit_id,unit:production_units(serial_number)" +
-          (snapshot ? ",shipped_hw_revision,shipped_fw_revision,shipped_eol_id" : "") + ")";
+        const columns = "id,dispatch_number,customer_id,dispatched_at,carrier_name,tracking_reference,customer:customers(id,legal_name,display_name,customer_code),unit_count:production_dispatch_units(count),units:production_dispatch_units(" + dispatchUnitColumns(snapshot) + ")";
         const { data, count, error } = await supabase.from("production_dispatches")
           .select(columns, { count: "exact" }).eq("status", "DISPATCHED")
           .order("dispatched_at", { ascending: false }).order("id").range(start, end);
         if (error) throw error;
-        return { data: data as unknown as Handoff[] | null, count };
+        return { data: data && await completeDispatchUnits(data as unknown as Handoff[], snapshot), count };
       });
       try { return await read(true); }
       catch (error) {
