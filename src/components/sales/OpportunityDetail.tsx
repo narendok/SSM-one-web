@@ -1,3 +1,5 @@
+import { Link } from "@tanstack/react-router";
+import { opportunityProject } from "@/lib/opportunity-project";
 import { salesSpecificationLink } from "@/lib/sales-specification-link";
 import type { salesHandoverInputSchema } from "@/lib/sales-handover-contract";
 import { readSalesRegister } from "@/lib/sales-register";
@@ -56,6 +58,8 @@ import { Textarea } from "@/components/ui/textarea";
 
 type Props = {
   actorId?: string;
+  handovers?: import("@/lib/sales").SalesHandover[];
+  clientProjects?: import("@/lib/projects").Project[] | null;
   baselines?: import("@/lib/sales").RequirementBaseline[];
   opportunity: SalesOpportunity | null;
   initialView?: "overview" | "feasibility" | "handover";
@@ -624,6 +628,8 @@ function FeasibilityHandoverDialog({
 export function OpportunityDetail({
   actorId,
   baselines = [],
+  handovers = [],
+  clientProjects = null,
   initialView = "overview",
   opportunity,
   specification: candidate,
@@ -682,6 +688,7 @@ export function OpportunityDetail({
     version.data.version_number === specification.current_version
       ? draftFromSpecificationData(version.data.specification_data)
       : null;
+  const kickoff = opportunityProject(opportunity, requirements, baselines, handovers, clientProjects);
   const linkedRequirements = requirements.filter((item) => item.opportunity_id === opportunity?.id &&
     item.customer_id === opportunity?.customer?.id);
   const revisionOf = (row: FeasibilityReview) => reviewRevision(row,
@@ -750,13 +757,28 @@ export function OpportunityDetail({
                       Open shared analysis
                     </Button>
                   </div>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    This is a proposed opportunity, not a project. A project can only be created
-                    through the approved baseline and required-review path; a feasibility verdict
-                    alone does not convert it.
-                  </p>
+                  {kickoff === "unverified" ? (
+                    <p role="status" className="mt-2 text-sm">
+                      Project records found. The handover or project access could not be verified.
+                    </p>
+                  ) : kickoff ? (
+                    <div className="mt-2 space-y-2 text-sm">
+                      <p>Project started · {kickoff.project.name}</p>
+                      <p>Started from {kickoff.baseline.baseline_number} · {kickoff.requirement.requirement_number} · revision {kickoff.baseline.revision_number}</p>
+                      <Button asChild variant="outline" size="sm">
+                        <Link to="/projects/$projectId" params={{ projectId: kickoff.project.id }} search={{ tab: undefined }}>
+                          Open project
+                        </Link>
+                      </Button>
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      A project can only be created through the approved baseline and required-review path.
+                      A feasibility verdict alone does not start a project.
+                    </p>
+                  )}
                 </section>
-                {actorId && !conflict && !specificationRefresh && baselines.map((baseline) => {
+                {actorId && !kickoff && !conflict && !specificationRefresh && baselines.map((baseline) => {
                   if (baseline.status !== "active") return null;
                   const requirement = linkedRequirements.find(row => row.id === baseline.requirement_id &&
                     row.current_revision === baseline.revision_number);

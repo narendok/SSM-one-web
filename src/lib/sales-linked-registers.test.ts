@@ -80,6 +80,7 @@ describe("Sales overview linked records", () => {
       [sales.masterSpecifications, "master_specifications"],
       [sales.commercialRecords, "sales_commercial_records"],
       [sales.baselines, "requirement_baselines"],
+      [sales.handoverProjects ?? [], "projects"],
       [sales.handovers, "sales_project_handovers"],
     ] as const) {
       expect(rows.some(row => row.id === table + "1")).toBe(true);

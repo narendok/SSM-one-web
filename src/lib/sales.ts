@@ -79,7 +79,7 @@ async function fetchReviewRegister() {
     return result;
   });
 }
-export async function fetchSalesOverview(): Promise<{ customers: SalesCustomer[]; contacts: SalesContact[]; enquiries: SalesEnquiry[]; opportunities: SalesOpportunity[]; clientProjects: Project[] | null; masterSpecifications: MasterSpecificationSummary[]; requirements: CustomerRequirement[]; enquiryReviews?: FeasibilityReview[]; feasibilityReviews: FeasibilityReview[]; feasibilityProvenance: FeasibilityProvenanceState; commercialRecords: CommercialRecord[]; baselines: RequirementBaseline[]; portalAccess: PortalAccess[]; handovers: SalesHandover[]; departments: Array<{ id: string; name: string; code: string | null }>; employees: Array<{ user_id: string; display_name: string | null; official_email: string | null }>; supportTickets: CustomerSupportTicket[] | null }> {
+export async function fetchSalesOverview(): Promise<{ customers: SalesCustomer[]; contacts: SalesContact[]; enquiries: SalesEnquiry[]; opportunities: SalesOpportunity[]; clientProjects: Project[] | null; handoverProjects?: Project[] | null; masterSpecifications: MasterSpecificationSummary[]; requirements: CustomerRequirement[]; enquiryReviews?: FeasibilityReview[]; feasibilityReviews: FeasibilityReview[]; feasibilityProvenance: FeasibilityProvenanceState; commercialRecords: CommercialRecord[]; baselines: RequirementBaseline[]; portalAccess: PortalAccess[]; handovers: SalesHandover[]; departments: Array<{ id: string; name: string; code: string | null }>; employees: Array<{ user_id: string; display_name: string | null; official_email: string | null }>; supportTickets: CustomerSupportTicket[] | null }> {
   const demo = getStoredTestSession();
   if (demo) {
     const feasibility = withUnavailableFeasibilityProvenance(
@@ -109,7 +109,10 @@ export async function fetchSalesOverview(): Promise<{ customers: SalesCustomer[]
     ),
     fetchEnquiries(),
     fetchOpportunities(),
-    sb.from("projects").select("*").eq("status", "active").eq("drive_project_class", "CLIENT").is("archived_at", null).order("name"),
+    readSalesRegister<Project>((start, end) =>
+      sb.from("projects").select("*", { count: "exact" }).eq("status", "active").eq("drive_project_class", "CLIENT")
+        .is("archived_at", null).order("name").order("id").range(start, end),
+    ).catch(() => null),
     readSalesRegister((start, end) =>
       sb.from("master_specifications").select("id,opportunity_id,customer_id,specification_number,title,status,current_version", { count: "exact" }).order("updated_at", { ascending: false })
         .order("id").range(start, end),
@@ -150,7 +153,8 @@ export async function fetchSalesOverview(): Promise<{ customers: SalesCustomer[]
     contacts: mergeById<SalesContact>((contacts.data ?? []) as SalesContact[], SAMPLE_CONTACTS),
     enquiries: mergeById<SalesEnquiry>((enquiries.data ?? []) as SalesEnquiry[], SAMPLE_ENQUIRIES),
     opportunities: mergeById<SalesOpportunity>((opportunities.data ?? []) as SalesOpportunity[], SAMPLE_OPPORTUNITIES),
-    clientProjects: mergeById<Project>((clientProjects.data ?? []) as Project[], SAMPLE_LIFECYCLE_PROJECTS),
+    handoverProjects: clientProjects?.data ?? null,
+    clientProjects: clientProjects ? mergeById<Project>(clientProjects.data, SAMPLE_LIFECYCLE_PROJECTS) : null,
     masterSpecifications: (masterSpecifications.data ?? []) as MasterSpecificationSummary[],
     requirements: mergeById<CustomerRequirement>((requirements.data ?? []) as CustomerRequirement[], SAMPLE_REQUIREMENTS),
     enquiryReviews: feasibility.reviews.map((row, index) => ({

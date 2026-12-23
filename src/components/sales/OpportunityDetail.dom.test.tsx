@@ -578,3 +578,43 @@ it("checks every active baseline for the matching customer and current requireme
     [{data:{baselineId:"first"}}], [{data:{baselineId:"second"}}],
   ]);
 });
+
+vi.mock("@tanstack/react-router", async (load) => ({
+  ...await load<typeof import("@tanstack/react-router")>(),
+  Link: ({params, children}: {params: {projectId: string}; children: React.ReactNode}) =>
+    <a href={"/projects/" + params.projectId}>{children}</a>,
+}));
+
+it("retains the verified project link after kickoff and hides it for mismatched or inaccessible records", async () => {
+  const client = new QueryClient();
+  const requirement = { id:"req", customer_id:"customer-id", opportunity_id:opportunity.id,
+    requirement_number:"REQ-12", current_revision:5, title:"Product", status:"submitted",
+    updated_at:"2026-10-11", customer_reference:null };
+  const project = { id:"project", name:"Device", requirement_baseline_id:"bl", customer_id:"customer-id",
+    opportunity_id:opportunity.id } as import("@/lib/projects").Project;
+  const workspace = (projects: typeof project[] | null, started = true) => (
+    <QueryClientProvider client={client}>
+      <OpportunityDetail actorId="sales-user" opportunity={opportunity} specification={null}
+        requirements={[requirement]} baselines={[{id:"bl", baseline_number:"BL-1", requirement_id:"req",
+          revision_number:started ? 4 : 5, approved_at:"2026-10-10", status:started ? "project_initiated" : "active"}]}
+        handovers={started ? [{id:"ho", baseline_id:"bl", project_id:"project", status:"completed",
+          initiated_at:"2026-10-11", handover_notes:null}] : []}
+        clientProjects={projects} reviews={[]} employees={[]} departments={[]}
+        feasibilityProvenance={{available:false,error:null}} onViewSpecification={() => undefined}
+        onOpenChange={() => undefined} />
+    </QueryClientProvider>
+  );
+  const view = render(workspace([], false));
+  expect(await screen.findByText("Approved baseline BL-1")).toBeTruthy();
+  view.rerender(workspace([project]));
+  expect(screen.getByText("Started from BL-1 · REQ-12 · revision 4")).toBeTruthy();
+  expect(screen.getByRole("link", {name:"Open project"}).getAttribute("href")).toBe("/projects/project");
+  expect(screen.queryByText("Start project")).toBeNull();
+  for (const rows of [null, [{...project, customer_id:"another"}], [{...project,id:"other"}],
+    [{...project,requirement_baseline_id:"wrong"}], [project, project]]) {
+    view.rerender(workspace(rows));
+    expect(screen.queryByText("Open project")).toBeNull();
+    expect(screen.queryByText(/Device/)).toBeNull();
+    expect(screen.getByText(/project access could not be verified/)).toBeTruthy();
+  }
+});

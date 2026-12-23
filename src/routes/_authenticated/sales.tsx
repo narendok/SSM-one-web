@@ -585,6 +585,8 @@ export function LinkedOpportunity({
   return (
       <OpportunityDetail
         actorId={user?.id}
+        handovers={sales.data?.handovers}
+        clientProjects={sales.data?.handoverProjects}
         baselines={sales.data?.baselines}
         initialView={opportunityView}
         opportunity={opportunityDetail}
