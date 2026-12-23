@@ -37,7 +37,7 @@ grant execute on function public.verify_supplier_action(uuid,timestamptz,uuid) t
 -- Company-wide operational summary limited to assigned leads. No vendor grades or inferred defect measurements.
 create function public.supplier_month_metrics(p_month date)
 returns table(vendor_id uuid,vendor_name text,receipts bigint,dated bigint,on_time bigint,
- lots bigint,accepted bigint,rejected bigint,claims bigint,responded bigint,within_sla bigint,overdue bigint,verified bigint)
+ lots bigint,accepted bigint,rejected bigint,measured bigint,inspected bigint,defective bigint,claims bigint,responded bigint,within_sla bigint,overdue bigint,verified bigint)
 language plpgsql stable security definer set search_path=pg_catalog as $$
 declare actor uuid:=auth.uid(); start_at timestamptz:=p_month::timestamp at time zone 'UTC';
  end_at timestamptz:=(p_month+interval '1 month') at time zone 'UTC';
@@ -56,8 +56,12 @@ begin
    select supplier,count(*) total,count(due) known,count(*) filter(where arrived<=due) timely from grns group by supplier
  ), inspections as (
    select g.supplier,count(*) total,count(*) filter(where q.status='ACCEPTED') passed,
-     count(*) filter(where q.status='REJECTED') failed
-   from grns g join public.incoming_inspections q on q.grn_id=g.id and q.vendor_id=g.supplier group by g.supplier
+     count(*) filter(where q.status='REJECTED') failed,
+     count(d.inspected) measured,sum(d.inspected) inspected,sum(d.defective) defective
+   from grns g join public.incoming_inspections q on q.grn_id=g.id and q.vendor_id=g.supplier
+   left join public.iqc_decisions d on d.inspection_id=q.id and d.decided_at=q.disposition_at and d.reviewer=q.disposition_by
+     and d.outcome=q.status and d.outcome in ('ACCEPTED','REJECTED')
+   group by g.supplier
  ), cases as (
    select n.vendor_id supplier,n.verified_by,n.verified_at,e.recorded_at,
      coalesce((n.response_due_date+1)::timestamp at time zone 'UTC',n.created_at+interval '168 hours') deadline
@@ -72,7 +76,8 @@ begin
      count(*) filter(where verified_by is not null and verified_at is not null) checked from cases group by supplier
  )
  select v.id,v.name::text,coalesce(d.total,0),coalesce(d.known,0),coalesce(d.timely,0),coalesce(i.total,0),
-   coalesce(i.passed,0),coalesce(i.failed,0),coalesce(a.total,0),coalesce(a.responses,0),coalesce(a.timely,0),
+   coalesce(i.passed,0),coalesce(i.failed,0),
+   coalesce(i.measured,0),coalesce(i.inspected,0),coalesce(i.defective,0),coalesce(a.total,0),coalesce(a.responses,0),coalesce(a.timely,0),
    coalesce(a.late,0),coalesce(a.checked,0)
  from public.vendors v left join deliveries d on d.supplier=v.id left join inspections i on i.supplier=v.id
  left join actions a on a.supplier=v.id where d.total is not null or a.total is not null order by v.name,v.id;

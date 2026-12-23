@@ -5,7 +5,7 @@ declare
   a uuid:='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
   q incoming_inspections%rowtype;
 begin
-  if has_function_privilege('authenticated','record_iqc_disposition(uuid,uuid,timestamptz,text,text)','execute')
+  if has_function_privilege('authenticated','record_iqc_disposition(uuid,uuid,timestamptz,text,text,integer,integer)','execute')
     then raise exception 'client can impersonate QA'; end if;
   select i.* into strict q from incoming_inspections i join inventory_lots l using(grn_item_id) where l.lot_number='L1';
   begin perform record_iqc_disposition('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',q.id,q.updated_at,'ACCEPTED',null);
@@ -19,7 +19,13 @@ begin
     perform record_iqc_disposition(a,q.id,q.updated_at,'REJECTED','Broken seal');
     raise exception 'missing NCR trigger accepted';
   exception when raise_exception then if sqlerrm<>'Supplier NCR automation unavailable' then raise;end if;end;
-  perform record_iqc_disposition(a,q.id,q.updated_at,'HOLD','Verify');
+  begin perform record_iqc_disposition(a,q.id,q.updated_at,'ACCEPTED',null,2,0);
+    raise exception 'oversized sample';exception when raise_exception then if sqlerrm<>'Sample exceeds receipt quantity' then raise;end if;end;
+  begin perform record_iqc_disposition(a,q.id,q.updated_at,'ACCEPTED',null,1,null);
+    raise exception 'incomplete sample';exception when check_violation then null;end;
+  begin perform record_iqc_disposition(a,q.id,q.updated_at,'ACCEPTED',null,1,2);
+    raise exception 'invalid defects';exception when check_violation then null;end;
+  perform record_iqc_disposition(a,q.id,q.updated_at,'HOLD','Verify',1,1);
   if exists(select from inventory_lots where quality_status<>'QUALITY_HOLD') then raise exception 'early release';end if;
   begin perform record_iqc_disposition(a,q.id,q.updated_at,'ACCEPTED',null);
     raise exception 'stale acceptance'; exception when sqlstate 'P0004' then null; end;
@@ -27,7 +33,8 @@ end $$;
 set local role service_role;
 select record_iqc_disposition('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',id,updated_at,
   case when status='HOLD' then 'ACCEPTED' else 'REJECTED' end,
-  case when status='HOLD' then 'Passed' else 'Broken seal' end)
+  case when status='HOLD' then 'Passed' else 'Broken seal' end,
+  case when status='HOLD' then 1 else 2 end,case when status='HOLD' then 0 else 1 end)
 from incoming_inspections;
 commit;
 do $$

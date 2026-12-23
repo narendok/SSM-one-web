@@ -3,12 +3,16 @@ begin;
 create table public.iqc_decisions (
   inspection_id uuid references public.incoming_inspections(id),
   decided_at timestamptz not null, reviewer uuid not null, outcome text not null,
-  findings text, primary key(inspection_id,decided_at)
+  findings text, inspected integer, defective integer,
+  check ((inspected is null and defective is null) or
+    (inspected is not null and defective is not null and inspected>0 and defective between 0 and inspected)),
+  primary key(inspection_id,decided_at)
 );
 alter table public.iqc_decisions enable row level security;
 revoke all on public.iqc_decisions from public,anon,authenticated,service_role;
 
-create function public.record_iqc_disposition(p_actor uuid,p_id uuid,p_expected timestamptz,p_status text,p_findings text)
+create function public.record_iqc_disposition(p_actor uuid,p_id uuid,p_expected timestamptz,p_status text,p_findings text,
+  p_inspected integer default null,p_defective integer default null)
 returns void language plpgsql security definer set search_path=pg_catalog as $$
 declare
   q public.incoming_inspections%rowtype;
@@ -31,6 +35,7 @@ begin
     join public.purchase_order_items l on l.id=g.po_item_id and l.po_id=p.id and l.component_id=g.component_id
     where g.id=q.grn_item_id and g.quality_status='QUALITY_HOLD' and g.quantity_received>0
     for update of g for share of r,p,l;
+  if p_inspected>i.quantity_received then raise exception 'Sample exceeds receipt quantity';end if;
   select * into strict lot from public.inventory_lots where grn_item_id=i.id for update;
   if lot.quality_status is distinct from 'QUALITY_HOLD' or lot.component_id is distinct from i.component_id
     or lot.location_id is null or lot.location_id is distinct from i.location_id or lot.lot_number is distinct from i.lot_number
@@ -45,12 +50,12 @@ begin
   ) then raise exception 'Supplier NCR automation unavailable'; end if;
   decision_time:=clock_timestamp();
   bucket:=case p_status when 'ACCEPTED' then 'AVAILABLE' when 'REJECTED' then 'REJECTED' else 'QUALITY_HOLD' end;
-  insert into public.iqc_decisions values(q.id,decision_time,p_actor,p_status,note);
+  insert into public.iqc_decisions values(q.id,decision_time,p_actor,p_status,note,p_inspected,p_defective);
   update public.inventory_lots set quality_status=bucket where grn_item_id=i.id;
   update public.goods_receipt_items set quality_status=bucket where id=i.id;
   update public.incoming_inspections set status=p_status,findings=note,disposition_by=p_actor,
     disposition_at=decision_time,updated_at=decision_time where id=q.id;
 end $$;
-revoke all on function public.record_iqc_disposition(uuid,uuid,timestamptz,text,text) from public,anon,authenticated;
-grant execute on function public.record_iqc_disposition(uuid,uuid,timestamptz,text,text) to service_role;
+revoke all on function public.record_iqc_disposition(uuid,uuid,timestamptz,text,text,integer,integer) from public,anon,authenticated;
+grant execute on function public.record_iqc_disposition(uuid,uuid,timestamptz,text,text,integer,integer) to service_role;
 commit;

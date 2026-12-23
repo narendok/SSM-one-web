@@ -1,3 +1,4 @@
+import { IqcSample, type IqcCounts } from "@/components/phase6/IqcSample";
 import { iqcCutoff, iqcQueue, iqcReviewHours } from "@/components/phase6/iqcQueue";
 import { useAuth } from "@/hooks/useAuth";
 import { InspectionNcr } from "@/components/phase6/InspectionNcr";
@@ -57,7 +58,7 @@ function IncomingQualityPage({ actorId, grn, inspection }: { actorId: string; gr
   async function refreshDisposition() {
     try {
       await Promise.all(
-        ["incoming_inspections", "grns", "supplier_ncrs", "inventory_lots", "inventory_lots_summary", "assign_held_lots", "assignable_parts"]
+        ["supplier-metrics", "incoming_inspections", "grns", "supplier_ncrs", "inventory_lots", "inventory_lots_summary", "assign_held_lots", "assignable_parts"]
           .map((key) => qc.invalidateQueries({ queryKey: [key] }, { throwOnError: true })),
       );
     } catch {
@@ -68,7 +69,7 @@ function IncomingQualityPage({ actorId, grn, inspection }: { actorId: string; gr
   }
 
   const mutation = useMutation({
-    mutationFn: (input: { id: string; expected: string; status: "HOLD" | "ACCEPTED" | "REJECTED"; findings: string | null }) =>
+    mutationFn: (input: { id: string; expected: string; sample?: IqcCounts; status: "HOLD" | "ACCEPTED" | "REJECTED"; findings: string | null }) =>
       updateIncomingInspection({ data: input }),
     onSuccess: async (_, { id }) => {
       setFindings((previous) => ({ ...previous, [id]: "" }));
@@ -147,16 +148,18 @@ function IncomingQualityPage({ actorId, grn, inspection }: { actorId: string; gr
                         <Textarea id={`findings-${item.id}`} rows={2} maxLength={2000} value={note}
                           disabled={mutation.isPending}
                           onChange={(event) => setFindings((previous) => ({ ...previous, [item.id]: event.target.value }))} />
-                        <div className="flex flex-wrap gap-2">
+                        <IqcSample key={item.updated_at} received={item.grn_item?.quantity_received} disabled={mutation.isPending}>
+                          {(sample, invalid) => <div className="flex flex-wrap gap-2">
                           {([{ status: "HOLD", label: "Hold", variant: "outline" },
                             { status: "ACCEPTED", label: "Accept", variant: "default" },
                             { status: "REJECTED", label: "Reject", variant: "destructive" }] as const).map((decision) => (
-                            <Button key={decision.status} size="sm" variant={decision.variant} disabled={mutation.isPending || (decision.status === "REJECTED" && !note.trim())}
-                              onClick={() => mutation.mutate({ id: item.id, expected: item.updated_at, status: decision.status, findings: note.trim() || null })}>
+                            <Button key={decision.status} size="sm" variant={decision.variant} disabled={mutation.isPending || invalid || (decision.status === "REJECTED" && !note.trim())}
+                              onClick={() => mutation.mutate({ id: item.id, expected: item.updated_at, sample, status: decision.status, findings: note.trim() || null })}>
                               {decision.label}
                             </Button>
                           ))}
-                        </div>
+                          </div>}
+                        </IqcSample>
                       </div>
                     </PermissionGate> : "Reviewed"}
                   </TableCell>

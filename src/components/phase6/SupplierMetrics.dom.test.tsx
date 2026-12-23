@@ -12,9 +12,11 @@ function show() {
 }
 it("shows eligible denominators and changes reporting period",async()=>{
   rpc.mockResolvedValueOnce({data:[{vendor_id:"v",vendor_name:"Parts",receipts:4,dated:3,on_time:2,
-    lots:3,accepted:1,rejected:1,claims:1,responded:0,within_sla:0,overdue:1,verified:0}]}).mockResolvedValueOnce({data:[]});
+    measured:1,inspected:250,defective:1,lots:3,accepted:1,rejected:1,claims:1,responded:0,within_sla:0,overdue:1,verified:0}]}).mockResolvedValueOnce({data:[]});
   show();
   await screen.findByText("Parts");
+  expect(screen.getByText("4000.0")).toBeTruthy();
+  expect(screen.getByText("1 of 2 decided lots measured")).toBeTruthy();
   expect(screen.getByText("66.7% (2/3)")).toBeTruthy();
   expect(screen.getByText("50.0% (1/2)")).toBeTruthy();
   expect(screen.getByText("No eligible records")).toBeTruthy();

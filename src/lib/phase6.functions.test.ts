@@ -32,12 +32,12 @@ it.each([
   const rpc = vi.fn(async (name: string) => ({ data: name === "has_permission" ? true : null, error: null }));
   const handler = updateIncomingInspection as unknown as (input: unknown) => Promise<unknown>;
   const result = handler({
-    data: { id, expected: "2026-09-26T01:00:00Z", status: "ACCEPTED", findings: "Verified lot" },
+    data: { id, sample: { inspected: 3, defective: 0 }, expected: "2026-09-26T01:00:00Z", status: "ACCEPTED", findings: "Verified lot" },
     context: { userId: "reviewer", supabase: { rpc, from: () => ({ select: () => ({ eq }) }) } },
   });
   if (confirmed) await expect(result).resolves.toEqual(saved);
   else await expect(result).rejects.toThrow("could not be confirmed");
-  expect(write).toHaveBeenCalledWith("record_iqc_disposition", expect.objectContaining({p_actor:"reviewer",p_id:id,p_expected:"2026-09-26T01:00:00Z"}));
+  expect(write).toHaveBeenCalledWith("record_iqc_disposition", expect.objectContaining({p_actor:"reviewer",p_id:id,p_inspected:3,p_defective:0,p_expected:"2026-09-26T01:00:00Z"}));
   expect(eq).toHaveBeenCalledWith("id", id);
 });
 

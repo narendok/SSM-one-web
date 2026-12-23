@@ -55,6 +55,10 @@ export const updateIncomingInspection = createServerFn({ method: "POST" })
   .inputValidator((input) => z.object({
     id: z.string().uuid(),
     status: z.enum(["ACCEPTED", "HOLD", "REJECTED"]),
+    sample: z.object({
+      inspected: z.number().int().positive().max(2147483647),
+      defective: z.number().int().nonnegative(),
+    }).refine(value => value.defective <= value.inspected).optional(),
     expected: z.string().datetime({ offset: true }),
     findings: z.string().trim().max(2000).nullish(),
   }).parse(input))
@@ -68,6 +72,7 @@ export const updateIncomingInspection = createServerFn({ method: "POST" })
     if (accessError || visible?.id !== data.id) throw new Error("Inspection unavailable. Refresh the queue.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await (supabaseAdmin as any).rpc("record_iqc_disposition", {
+      p_inspected: data.sample?.inspected ?? null, p_defective: data.sample?.defective ?? null,
       p_actor: context.userId, p_id: data.id, p_expected: data.expected,
       p_status: data.status, p_findings: data.findings || null,
     });
