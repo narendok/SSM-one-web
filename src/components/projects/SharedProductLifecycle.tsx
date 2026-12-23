@@ -1,3 +1,4 @@
+import { lifecycleExample } from "@/lib/lifecycle-example";
 import { RecordedLifecycleStages } from "./RecordedLifecycleStages";
 import { ProjectApprovedBaseline } from "./ProjectApprovedBaseline";
 import { useState } from "react";
@@ -90,8 +91,8 @@ export function SharedProductLifecycle({
   onOpenFiles: () => void;
   onOpenTasks: () => void;
 }) {
-  const isDirectReuse = project.code === "PRJ-TLM-001";
-  const isBleModification = project.code === "PRJ-TLM-002";
+  const isDirectReuse = lifecycleExample(project) === "reuse";
+  const isBleModification = lifecycleExample(project) === "modification";
   const showExample = isDirectReuse || isBleModification;
 
   // Initial 9 stages definition customized for Telematics Journeys
@@ -384,7 +385,7 @@ export function SharedProductLifecycle({
 
   // Safe data snapshot queries with graceful fallbacks
   const { data: snapshot, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ["shared_product_lifecycle", project.id, project.requirement_baseline_id],
+    queryKey: ["shared_product_lifecycle", project.id, project.requirement_baseline_id, actorId],
     retry: false,
     queryFn: async () => {
       const [tasks, boms, inputs, research, changes, process] = await Promise.all([
@@ -393,7 +394,7 @@ export function SharedProductLifecycle({
           sb.from("project_design_inputs").select("id,status").eq("project_id", project.id),
           sb.from("project_research_records").select("id,decision_status").eq("project_id", project.id),
           sb.from("project_change_requests").select("id,status").eq("project_id", project.id),
-          sb.from("project_process_stage_records").select("id,status").eq("project_id", project.id),
+          sb.from("project_process_stage_records").select("id,status,linked_task_id").eq("project_id", project.id),
         ]);
         for (const result of [tasks, boms, inputs, research, changes, process]) {
           if (result && result.error) throw result.error;
@@ -416,7 +417,7 @@ export function SharedProductLifecycle({
     error: gateError,
     refetch: refetchGates,
   } = useQuery({
-    queryKey: ["shared_product_lifecycle_gates", project.id],
+    queryKey: ["shared_product_lifecycle_gates", project.id, actorId],
     retry: false,
     queryFn: async () => {
       const { data, error } = await sb.from("project_stage_gates").select("id,status").eq("project_id", project.id);
@@ -426,7 +427,7 @@ export function SharedProductLifecycle({
   });
 
   const stages = useQuery({
-    queryKey: ["company_process_stages", "shared_product_lifecycle"],
+    queryKey: ["company_process_stages", "shared_product_lifecycle", actorId],
     retry: false,
     queryFn: async () => {
       const { data, error } = await sb
@@ -440,13 +441,13 @@ export function SharedProductLifecycle({
   });
 
   const baseline = useQuery({
-    queryKey: ["shared_product_lifecycle_baseline", project.id, project.requirement_baseline_id],
+    queryKey: ["shared_product_lifecycle_baseline", project.id, project.requirement_baseline_id, actorId],
     enabled: Boolean(project.requirement_baseline_id),
     retry: false,
     queryFn: async () => {
       const { data, error } = await sb
         .from("requirement_baselines")
-        .select("baseline_number,revision_number,status,requirement:customer_requirements(requirement_number,current_revision)")
+        .select("baseline_number,revision_number,status,requirement:customer_requirements(requirement_number,current_revision,customer_id,opportunity_id)")
         .eq("id", project.requirement_baseline_id)
         .maybeSingle();
       if (error) throw error;
@@ -454,17 +455,28 @@ export function SharedProductLifecycle({
     },
   });
 
+  const source = baseline.isSuccess ? baseline.data : null;
+  const requirement = source?.requirement;
+  const sourceMatches = Boolean(requirement &&
+    (!project.customer_id || requirement.customer_id === project.customer_id) &&
+    (!project.opportunity_id || requirement.opportunity_id === project.opportunity_id));
+  const pinned = sourceMatches ? source : null;
   const stageReadiness = lifecycleStageReadiness(
     stages.data ?? [],
     project.project_stage,
     Boolean(project.requirement_baseline_id),
   );
-  const revisionRelation = baseline.data
-    ? requirementRevisionRelation(
-        baseline.data.revision_number,
-        baseline.data.requirement?.current_revision,
-      )
+  const revisionRelation = pinned
+    ? requirementRevisionRelation(pinned.revision_number, pinned.requirement.current_revision)
     : null;
+  const usableBaseline = revisionRelation?.state === "PINNED_CURRENT" &&
+    Number.isSafeInteger(pinned.revision_number) && pinned.revision_number > 0 &&
+    ["active", "project_initiated", "approved"].includes(String(pinned.status).toLowerCase());
+  const blockers = [...stageReadiness.blockers];
+  if (project.requirement_baseline_id && !usableBaseline) {
+    blockers.push(!pinned ? "Verify access and the project’s customer and opportunity links."
+      : "Review baseline status and revision before preparing current work.");
+  }
   const lifecycleContextLoading = stages.isLoading || baseline.isLoading;
   const lifecycleContextError = stages.error || baseline.error;
 
@@ -474,12 +486,14 @@ export function SharedProductLifecycle({
         projectId: project.id,
         departmentId: project.department_id,
         requirementBaselineId: project.requirement_baseline_id,
+        baselineNeedsReview: Boolean(project.requirement_baseline_id && !usableBaseline),
         projectDriveNodeId: project.project_drive_node_id,
         tasks: snapshot.tasks,
         processRecords: snapshot.process,
         designInputCount: snapshot.inputs.length,
         researchCount: snapshot.research.length,
-        linkedBomCount: snapshot.boms.length,
+        linkedBomCount: snapshot.boms.filter((bom: {source_drive_node_id?: string; source_drive_revision_id?: string}) =>
+          bom.source_drive_node_id && bom.source_drive_revision_id).length,
       })
     : null;
 
@@ -917,11 +931,11 @@ export function SharedProductLifecycle({
             </div>
             <div className="border-l-2 border-muted pl-3">
               <p className="text-xs text-muted-foreground">Pinned requirement revision</p>
-              {baseline.data ? (
+              {pinned ? (
                 <>
-                  <p className="mt-1 text-sm font-medium">{baseline.data.baseline_number} · revision {baseline.data.revision_number}</p>
+                  <p className="mt-1 text-sm font-medium">{pinned.baseline_number} · revision {pinned.revision_number}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {baseline.data.requirement ? `${baseline.data.requirement.requirement_number} · current requirement revision ${baseline.data.requirement.current_revision}` : "Requirement record is not accessible."} · recorded status: {baseline.data.status}
+                    {pinned.requirement ? `${pinned.requirement.requirement_number} · current requirement revision ${pinned.requirement.current_revision}` : "Requirement record is not accessible."} · recorded status: {pinned.status}
                   </p>
                   {revisionRelation && (
                     <p className={["NEWER_REQUIREMENT_REVISION", "REVISION_MISMATCH"].includes(revisionRelation.state) ? "mt-3 text-xs text-destructive" : "mt-3 text-xs text-muted-foreground"}>
@@ -938,11 +952,11 @@ export function SharedProductLifecycle({
               <ul className="mt-1 space-y-1 text-xs text-muted-foreground">
                 {stageReadiness.prerequisites.map((prerequisite) => <li key={prerequisite}>{prerequisite}</li>)}
               </ul>
-              {stageReadiness.blockers.length ? (
+              {blockers.length ? (
                 <div className="mt-3">
                   <p className="text-xs font-medium text-destructive">Blockers to resolve</p>
                   <ul className="mt-1 space-y-1 text-xs text-muted-foreground">
-                    {stageReadiness.blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}
+                    {blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}
                   </ul>
                 </div>
               ) : (
@@ -962,7 +976,7 @@ export function SharedProductLifecycle({
           </div>
           <Badge variant="secondary">DRAFT ONLY</Badge>
         </div>
-        {isLoading ? (
+        {isLoading || baseline.isLoading ? (
           <p className="mt-4 text-sm text-muted-foreground">Loading available governed records…</p>
         ) : isError ? (
           <div role="alert" className="mt-4 flex flex-wrap items-center gap-2 text-sm text-destructive">
@@ -975,8 +989,8 @@ export function SharedProductLifecycle({
               <p className="text-xs font-medium text-muted-foreground">Required source inputs</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {draftPlan.requiredInputs.map((input) => (
-                  <Badge key={input.name} variant={input.status === "MISSING" ? "secondary" : "outline"} title={input.provenance}>
-                    {input.name}{input.status === "MISSING" ? " · missing" : " · linked"}
+                  <Badge key={input.name} variant={input.status !== "LINKED" ? "secondary" : "outline"} title={input.provenance}>
+                    {input.name}{input.status === "REVIEW" ? " · review required" : input.status === "MISSING" ? " · missing" : " · linked"}
                   </Badge>
                 ))}
               </div>

@@ -120,6 +120,7 @@ describe("SharedProductLifecycle governed reads", () => {
 
     expect(await screen.findByText(/Requirement revision 2 is newer than this pinned baseline revision 1/)).toBeTruthy();
     expect(screen.getByText(/no acceptance is implied/)).toBeTruthy();
+    expect(await screen.findByText("Approved requirement baseline · review required")).toBeTruthy();
   });
 });
 it("keeps illustrative approvals on demo projects and shows governed context for real projects", async () => {
@@ -127,12 +128,29 @@ it("keeps illustrative approvals on demo projects and shows governed context for
   readGates.mockResolvedValue({ data: [], error: null });
   readStages.mockResolvedValue({ data: [], error: null });
 
-  const real = renderLifecycle();
+  const real = renderLifecycle(undefined, { ...project, code: "PRJ-TLM-001" });
   expect(await screen.findByRole("heading", { name: "Project lifecycle" })).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "Interactive 9-Stage Lifecycle Preview" })).toBeNull();
   expect(await screen.findByText("Stage planning context")).toBeTruthy();
   real.unmount();
 
-  renderLifecycle(undefined, { ...project, code: "PRJ-TLM-001" });
+  renderLifecycle(undefined, { ...project, id: "prj-tlm-001", code: "PRJ-TLM-001" });
   expect(await screen.findByRole("heading", { name: "Interactive 9-Stage Lifecycle Preview" })).toBeTruthy();
+});
+
+it.each([
+  ["customer", "project_initiated", "linked"],
+  ["other", "project_initiated", "review required"],
+  ["customer", "superseded", "review required"],
+] as const)("checks baseline customer %s and status %s for current drafts", async (customer, status, label) => {
+  readLifecycle.mockResolvedValue({data:[],error:null});
+  readGates.mockResolvedValue({data:[],error:null});
+  readStages.mockResolvedValue({data:[],error:null});
+  readBaseline.mockResolvedValue({data:{baseline_number:"BL-123",revision_number:2,status,
+    requirement:{requirement_number:"REQ-123",customer_id:customer,opportunity_id:"opp",current_revision:2}},error:null});
+  renderLifecycle(undefined, {...project, customer_id:"customer", opportunity_id:"opp",
+    requirement_baseline_id:"baseline"} as unknown as typeof project);
+  expect(await screen.findByText("Approved requirement baseline · " + label)).toBeTruthy();
+  if (label === "review required") expect(screen.getByText(/Verify the pinned revision before preparing feedback/)).toBeTruthy();
+  if (customer === "other") expect(screen.queryByText(/REQ-123/)).toBeNull();
 });

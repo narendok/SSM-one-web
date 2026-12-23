@@ -2,6 +2,7 @@ export type LifecycleDraftInput = {
   projectId: string;
   departmentId: string | null;
   requirementBaselineId: string | null;
+  baselineNeedsReview?: boolean;
   projectDriveNodeId: string | null;
   tasks: Array<{ id: string; status: string }>;
   processRecords: Array<{ id: string; status: string; linked_task_id?: string | null }>;
@@ -16,7 +17,7 @@ export type DraftLifecyclePlan = {
   requiredInputs: Array<{
     name: string;
     provenance: string;
-    status: "LINKED" | "MISSING";
+    status: "LINKED" | "MISSING" | "REVIEW";
   }>;
   missingInputs: string[];
   proposedActions: Array<{
@@ -52,7 +53,7 @@ export function createLifecycleDraftPlan(input: LifecycleDraftInput): DraftLifec
     {
       name: "Approved requirement baseline",
       provenance: "Sales & Engineering frozen requirement snapshot",
-      status: input.requirementBaselineId ? "LINKED" : "MISSING",
+      status: !input.requirementBaselineId ? "MISSING" : input.baselineNeedsReview ? "REVIEW" : "LINKED",
     },
     {
       name: "Project Drive root",
@@ -76,7 +77,9 @@ export function createLifecycleDraftPlan(input: LifecycleDraftInput): DraftLifec
       key: "CREATE_STAGE_PLAN",
       title: "Materialize versioned department stage plan",
       state: "DRAFT",
-      reason: missingInputs.length
+      reason: input.baselineNeedsReview
+        ? "Review the pinned requirement baseline before preparing the stage plan."
+        : missingInputs.length
         ? "Blocked until the missing governed inputs are supplied."
         : "Requires an approved template version and an authorized server action.",
     },
@@ -92,7 +95,9 @@ export function createLifecycleDraftPlan(input: LifecycleDraftInput): DraftLifec
       key: "REQUEST_FEEDBACK_REVISION",
       title: "Capture a revisioned client feedback draft",
       state: "DRAFT",
-      reason: input.requirementBaselineId
+      reason: input.baselineNeedsReview
+        ? "Verify the pinned revision before preparing feedback."
+        : input.requirementBaselineId
         ? "A baseline is linked; feedback still needs a governed author and revision flow."
         : "No approved baseline is linked to anchor the feedback revision.",
     },

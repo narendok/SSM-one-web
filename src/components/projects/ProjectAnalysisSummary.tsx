@@ -1,3 +1,4 @@
+import { lifecycleExample } from "@/lib/lifecycle-example";
 import { ProjectApprovedBaseline } from "./ProjectApprovedBaseline";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -110,8 +111,7 @@ export function ProjectAnalysisSummary({ project, actorId }: { project: Project;
   const [taskStatusFilter, setTaskStatusFilter] = useState("all");
   const [taskSearch, setTaskSearch] = useState("");
 
-  const example = (project.id === "prj-tlm-001" && project.code === "PRJ-TLM-001") ||
-    (project.id === "prj-tlm-002" && project.code === "PRJ-TLM-002");
+  const example = Boolean(lifecycleExample(project));
   const departments = useQuery({
     queryKey: ["canonical_departments"],
     queryFn: fetchCanonicalDepartments,
