@@ -124,9 +124,22 @@ export const reviewPhase6Record = createServerFn({ method: "POST" })
     }
   });
 
+// RLS reads above each write and after commit use the caller's authenticated client.
+async function saveSourcing(actor:string, request:string, kind:"RFQ"|"QUOTE", payload:object){
+  const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+  const rpc=supabaseAdmin.rpc.bind(supabaseAdmin) as unknown as (name:"save_supplier_sourcing", args:{
+    p_actor:string; p_request:string; p_kind:string; p_payload:object
+  })=>Promise<{data:string|null;error:{code:string;message?:string}|null}>;
+  const result=await rpc("save_supplier_sourcing",{p_actor:actor,p_request:request,p_kind:kind,p_payload:payload});
+  if(result.error?.code==="PGRST202")throw new Error("Supplier sourcing awaits backend activation.");
+  if(result.error?.message==="Check the previous save before editing")throw new Error("Check the previous save in the register before editing.");
+  return result;
+}
+
 export const createRfq = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({
+    requestKey:z.string().uuid(),
     purchaseRequestId: z.string().uuid().nullish(),
     responseDueDate: z.string().date().nullish(),
     terms: z.string().trim().nullish(),
@@ -146,7 +159,6 @@ export const createRfq = createServerFn({ method: "POST" })
       .select("id", { count: "exact", head: true }).in("id", data.vendorIds)
       .eq("is_active", true).eq("supplier_status", "APPROVED");
     if (vendorError || count !== data.vendorIds.length) throw new Error("Recheck approved suppliers before creating an RFQ.");
-    // PostgREST accepts SQL NULL for absent UUIDs and dates. Generated RPC args omit nullability.
     const args = {
       _purchase_request_id: data.purchaseRequestId ?? null,
       _project_id: projectId,
@@ -154,9 +166,7 @@ export const createRfq = createServerFn({ method: "POST" })
       _terms: data.terms ?? "",
       _vendor_ids: data.vendorIds,
     };
-    const { data: id, error } = await context.supabase.rpc("create_phase6_rfq", args as typeof args & {
-      _purchase_request_id: string; _project_id: string; _response_due_date: string;
-    });
+    const { data: id, error } = await saveSourcing(context.userId,data.requestKey,"RFQ",args);
     if (error?.code === "42501") throw new Error("RFQ creation is unavailable with current database permissions.");
     if (error || !id) throw new Error("Could not create the RFQ.");
     const { data: saved, error: readError } = await context.supabase.from("rfqs")
@@ -187,20 +197,19 @@ export const createQuotation = createServerFn({ method: "POST" })
       throw new Error("Check the RFQ and supplier invitation before saving.");
     }
     const args = {
-      _rfq_id: data.rfqId, _vendor_id: data.vendorId,
+      _rfq_id: data.rfqId, _vendor_id: data.vendorId, _currency:data.currency,
       _quoted_at: data.quotedAt ?? null, _valid_until: data.validUntil ?? null,
       _lead_time_days: data.leadTimeDays ?? null, _payment_terms: data.paymentTerms ?? "",
       _items: data.items,
     };
-    const { data: id, error } = await context.supabase.rpc("create_phase6_quotation",
-      args as typeof args & { _quoted_at: string; _valid_until: string; _lead_time_days: number });
+    const { data: id, error } = await saveSourcing(context.userId,data.requestKey,"QUOTE",args);
     if (error?.code === "42501") throw new Error("Quotation creation is unavailable with current database permissions.");
     if (error || !id) throw new Error("Could not record the supplier quotation.");
     const { data: saved, error: readError } = await context.supabase.from("quotations")
-      .select("rfq_id,vendor_id,created_by,quotation_items(quantity,unit_price,mpn,description)").eq("id", id).single();
+      .select("rfq_id,vendor_id,created_by,currency,quotation_items(quantity,unit_price,mpn,description)").eq("id", id).single();
     const prices = (rows: { quantity: number; unit_price: number; mpn?: string | null; description?: string | null }[]) =>
       rows.map(r => JSON.stringify([r.mpn ?? "", r.description ?? "", Number(r.quantity), Number(r.unit_price)])).sort();
-    if (readError || !saved || saved.rfq_id !== data.rfqId || saved.vendor_id !== data.vendorId ||
+    if (readError || !saved || saved.currency !== data.currency || saved.rfq_id !== data.rfqId || saved.vendor_id !== data.vendorId ||
         saved.created_by !== context.userId ||
         JSON.stringify(prices(saved.quotation_items ?? [])) !== JSON.stringify(prices(data.items))) {
       throw new Error("Quotation saved but the supplier or line details could not be confirmed. Check the register before retrying.");

@@ -3,6 +3,12 @@ const days = z.number().int().nonnegative().nullish();
 const optionalText = z.string().trim().nullish();
 export const quotationInput = z
   .object({
+    requestKey: z.string().uuid(),
+    currency: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z]{3}$/, "Enter the three-letter quote currency."),
     rfqId: z.string().uuid(),
     vendorId: z.string().uuid(),
     quotedAt: z.string().date().nullish(),

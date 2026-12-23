@@ -412,6 +412,7 @@ export function CreateRfqDialog({
   const [requestId, setRequestId] = useState(linked ?? "");
   const [dueDate, setDueDate] = useState("");
   const [terms, setTerms] = useState("");
+  const [requestKey] = useState(() => crypto.randomUUID());
   const [vendorIds, setVendorIds] = useState<string[]>([]);
   const approved = useQuery({
     queryKey: ["approved_purchase_requests", actorId, linked],
@@ -453,6 +454,7 @@ export function CreateRfqDialog({
     mutationFn: () =>
       createRfq({
         data: {
+          requestKey,
           purchaseRequestId: requestId || null,
           responseDueDate: dueDate || null,
           terms: terms || null,
@@ -582,6 +584,8 @@ export function CreateQuotationDialog({
   const [quotedAt, setQuotedAt] = useState("");
   const [validUntil, setValidUntil] = useState("");
   const [leadTimeDays, setLeadTimeDays] = useState("");
+  const [requestKey] = useState(() => crypto.randomUUID());
+  const [currency, setCurrency] = useState("INR");
   const [paymentTerms, setPaymentTerms] = useState("");
   const [lines, setLines] = useState<QuoteLine[]>([
     {
@@ -599,6 +603,8 @@ export function CreateQuotationDialog({
   );
   const selected = allowedVendors.some((v) => v.vendor_id === vendorId);
   const parsed = quotationInput.safeParse({
+    requestKey,
+    currency,
     rfqId: rfq?.id ?? null,
     vendorId,
     quotedAt: quotedAt || null,
@@ -657,6 +663,15 @@ export function CreateQuotationDialog({
             </Select>
           </div>
           <div className="grid gap-2">
+            <Label htmlFor="quote-currency">Currency</Label>
+            <Input
+              id="quote-currency"
+              maxLength={3}
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value.toUpperCase())}
+            />
+          </div>
+          <div className="grid gap-2">
             <Label>Quoted on</Label>
             <Input
               type="date"
@@ -682,8 +697,9 @@ export function CreateQuotationDialog({
             />
           </div>
           <div className="grid gap-2">
-            <Label>Payment terms</Label>
+            <Label htmlFor="quote-terms">Payment terms</Label>
             <Input
+              id="quote-terms"
               value={paymentTerms}
               onChange={(event) => setPaymentTerms(event.target.value)}
               placeholder="e.g. 30 days net"

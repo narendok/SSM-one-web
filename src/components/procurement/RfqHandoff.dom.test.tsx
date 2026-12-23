@@ -55,7 +55,13 @@ it("locks the source and requires an eligible vendor", async () => {
   fireEvent.click(button);
   await vi.waitFor(() =>
     expect(state.create).toHaveBeenCalledWith({
-      data: { vendorIds: ["v"], purchaseRequestId: "r", terms: null, responseDueDate: null },
+      data: {
+        requestKey: expect.any(String),
+        vendorIds: ["v"],
+        purchaseRequestId: "r",
+        terms: null,
+        responseDueDate: null,
+      },
     }),
   );
 });
@@ -96,8 +102,11 @@ it("blocks supplier selection without invitations and clears a previous RFQ's dr
   expect(
     (screen.getByRole("button", { name: "Save quotation" }) as HTMLButtonElement).disabled,
   ).toBe(true);
-  fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "first draft" } });
+  fireEvent.change(screen.getByLabelText("Currency"), { target: { value: "usd" } });
+  expect(screen.getByDisplayValue("USD")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Payment terms"), { target: { value: "first draft" } });
   expect(screen.getByDisplayValue("first draft")).toBeTruthy();
   rerender(dialog("B"));
+  expect(screen.getByDisplayValue("INR")).toBeTruthy();
   expect(screen.queryByDisplayValue("first draft")).toBeNull();
 });

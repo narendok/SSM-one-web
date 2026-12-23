@@ -12,8 +12,8 @@ vi.mock("@tanstack/react-start", () => ({
 }));
 vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth: {} }));
 
-const { insert } = vi.hoisted(() => ({ insert: vi.fn() }));
-vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from: () => ({ insert }) } }));
+const { insert, write } = vi.hoisted(() => ({ insert: vi.fn(), write:vi.fn() }));
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { rpc:write,from: () => ({ insert }) } }));
 
 import { createRfq, reviewPhase6Record, savePhase6Record, updateIncomingInspection } from "./phase6.functions";
 
@@ -161,6 +161,7 @@ it.each(["approved", "revoked", "inactive", "denied", "wrong supplier", "wrong p
       if (name === "has_permission") return { data: true };
       return scenario === "denied" ? { error: { code: "42501" } } : { data: "rfq" };
     });
+    write.mockReset().mockImplementation(rpc);
     const from = (table: string) => ({
       select() { return this; }, eq() { return this; }, in() { return this; },
       count: scenario === "inactive" ? 0 : 1,
@@ -174,7 +175,7 @@ it.each(["approved", "revoked", "inactive", "denied", "wrong supplier", "wrong p
     });
     const handler = createRfq as unknown as (input: unknown) => Promise<unknown>;
     const result = handler({
-      data: { purchaseRequestId: "pr", vendorIds: ["vendor"] },
+      data: { requestKey:"request", purchaseRequestId: "pr", vendorIds: ["vendor"] },
       context: { userId: "actor", supabase: { rpc, from } },
     });
     if (scenario === "approved") await expect(result).resolves.toBe("rfq");
@@ -183,16 +184,16 @@ it.each(["approved", "revoked", "inactive", "denied", "wrong supplier", "wrong p
       expect(rpc).toHaveBeenCalledTimes(2);
       return;
     } else await expect(result).rejects.toThrow(scenario === "denied" ? /permissions/ : /before retrying/);
-    expect(rpc).toHaveBeenCalledWith("create_phase6_rfq", {
+    expect(write).toHaveBeenCalledWith("save_supplier_sourcing",{p_actor:"actor",p_request:"request",p_kind:"RFQ",p_payload:{
       _purchase_request_id: "pr", _project_id: "project", _response_due_date: null,
-      _terms: "", _vendor_ids: ["vendor"],
+      _terms: "", _vendor_ids: ["vendor"]},
     });
   },
 );
 import { quotationInput } from "./quotation-input";
 import { createQuotation } from "./phase6.functions";
 
-const quotation = {
+const quotation = {currency:"USD",requestKey:"b3214567-1234-4567-8123-123456789abc",
   rfqId: "a3214567-1234-4567-8123-123456789abc",
   vendorId: "b3214567-1234-4567-8123-123456789abc",
   items: [{ description: "Motor", quantity: 2, unit_price: 12 }],
@@ -215,14 +216,15 @@ it.each(["valid", "closed", "uninvited", "inactive", "denied", "price", "supplie
         status: "SENT", rfqs: { status: scenario === "closed" ? "CLOSED" : "SENT" },
         vendors: { is_active: scenario !== "inactive", supplier_status: "APPROVED" },
       } } : { data: {
-        created_by: "actor", rfq_id: quotation.rfqId,
+        created_by: "actor",currency:"USD", rfq_id: quotation.rfqId,
         vendor_id: scenario === "supplier" ? "other" : quotation.vendorId,
         quotation_items: scenario === "price" ? [{ ...quotation.items[0], unit_price: 20 }] : quotation.items,
       } },
     });
+    write.mockReset().mockImplementation(rpc);
     const handler = createQuotation as unknown as (input: unknown) => Promise<unknown>;
     const result = handler({ data: quotation, context: { userId: "actor", supabase: { rpc, from } } });
-    if (scenario === "valid") await expect(result).resolves.toBe("qid");
+    if (scenario === "valid") {await expect(result).resolves.toBe("qid");expect(write).toHaveBeenCalledWith("save_supplier_sourcing",expect.objectContaining({p_actor:"actor",p_request:quotation.requestKey,p_kind:"QUOTE",p_payload:expect.objectContaining({_currency:"USD"})}));}
     else if (["closed", "uninvited", "inactive"].includes(scenario)) {
       await expect(result).rejects.toThrow(/invitation/);
       expect(rpc).toHaveBeenCalledTimes(2);
