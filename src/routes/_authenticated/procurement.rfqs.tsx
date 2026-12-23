@@ -1,3 +1,4 @@
+import { QuoteOriginal } from "@/components/procurement/QuoteOriginal";
 import { canQuote, quotationInput } from "@/lib/quotation-input";
 import { PermissionGate } from "@/components/PermissionGate";
 import { useAuth } from "@/hooks/useAuth";
@@ -306,7 +307,28 @@ function Register({ actorId, request }: { actorId: string; request?: string }) {
                 const done = ["CONFIRMED", "REJECTED", "EXPIRED"].includes(quote.status);
                 return (
                   <TableRow key={quote.id}>
-                    <TableCell className="font-medium">{quote.quotation_number}</TableCell>
+                    <TableCell className="font-medium">
+                      {quote.quotation_number}
+                      <div className="text-xs text-muted-foreground">
+                        {quote.source_file_path ? (
+                          "Original linked"
+                        ) : quote.rfq_id && quote.status === "NEEDS_REVIEW" ? (
+                          <PermissionGate
+                            permission="procurement.edit"
+                            fallback="No original linked"
+                          >
+                            <PermissionGate
+                              permission="documents.view"
+                              fallback="No original linked"
+                            >
+                              <QuoteOriginal quote={quote} />
+                            </PermissionGate>
+                          </PermissionGate>
+                        ) : (
+                          "No original linked"
+                        )}
+                      </div>
+                    </TableCell>
                     <TableCell>{quote.vendor?.name ?? "—"}</TableCell>
                     <TableCell>{quote.rfq?.rfq_number ?? "Direct"}</TableCell>
                     <TableCell>{value}</TableCell>
