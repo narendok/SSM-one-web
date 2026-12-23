@@ -1,6 +1,20 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
+function scaled(value: string, width: number): bigint {
+  const [whole, fraction = ""] = value.split(".");
+  return BigInt(whole + fraction.padEnd(width, "0"));
+}
+function compareAmounts(po:string, invoice:string, price:string, approvedTax:string, invoiceTax:string, tax:string, precision:number) {
+  const values = [po, invoice, price, approvedTax, invoiceTax, tax];
+  const width = Math.max(precision, ...values.map(v => (v.split(".")[1] || "").length));
+  const divisor = 10n ** BigInt(width - precision);
+  const rounded = (n: bigint) => (n + divisor / 2n) / divisor;
+  const [p,i,a,t,u,limit] = values.map(v => scaled(v,width));
+  const diff = rounded(u) - rounded(t);
+  return rounded(i) > rounded(p+a) || (diff < 0n ? -diff : diff) > limit;
+}
+
 export function FinanceMatchPreview() {
   const [price, setPrice] = useState("");
   const [tax, setTax] = useState("");
@@ -15,7 +29,7 @@ export function FinanceMatchPreview() {
     /^\d+(\.\d+)?$/.test(tax.trim()) && Number.isFinite(Number(tax)) &&
     /^[0-8]$/.test(precision);
   const comparable = [po, invoice, poTax, invoiceTax].every(v => /^\d+(\.\d+)?$/.test(v) && Number.isFinite(Number(v)));
-  const needsReview = Number(invoice) > Number(po) + Number(price) || Math.abs(Number(invoiceTax) - Number(poTax)) > Number(tax);
+  const needsReview = valid && comparable && compareAmounts(po, invoice, price, poTax, invoiceTax, tax, Number(precision));
   return <section className="space-y-3 rounded-lg border p-4">
     <h2 className="font-semibold">Invoice tolerance preview</h2>
     <p>Preview proposed currency allowances. Values entered here do not publish a policy.</p>
