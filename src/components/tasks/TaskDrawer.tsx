@@ -104,7 +104,7 @@ export function TaskDrawer({
               </Select>
               {lifecycleManaged && task.project_id && (
                 <Link className="text-xs text-primary underline" to="/projects/$projectId"
-                  params={{ projectId: task.project_id }} search={{ tab: "lifecycle" }}>
+                  params={{ projectId: task.project_id }} search={{ tab: "lifecycle" }} hash={`task-${task.id}`}>
                   Update status in Lifecycle
                 </Link>
               )}

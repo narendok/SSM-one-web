@@ -58,7 +58,7 @@ export function RecordedLifecycleStages({
       const { data, error } = await supabase
         .from("project_process_stage_records")
         .select(
-          "id,linked_task_id,status,updated_at,completed_at,lifecycle_template_version,predecessor_record_id,owner_employee_id,reviewer_employee_id,stage:company_process_stages(stage_code,title,sort_order,requires_gated_handover),owner:employees!project_process_stage_records_owner_employee_id_fkey(display_name),reviewer:employees!project_process_stage_records_reviewer_employee_id_fkey(display_name)",
+          "id,lifecycle_template_id,lifecycle_template_stage_id,linked_task_id,status,updated_at,completed_at,lifecycle_template_version,predecessor_record_id,owner_employee_id,reviewer_employee_id,stage:company_process_stages(stage_code,title,sort_order,requires_gated_handover),owner:employees!project_process_stage_records_owner_employee_id_fkey(display_name),reviewer:employees!project_process_stage_records_reviewer_employee_id_fkey(display_name)",
         )
         .eq("project_id", projectId);
       if (error) throw error;
@@ -70,11 +70,6 @@ export function RecordedLifecycleStages({
     },
   });
   const hash = useLocation({ select: (location) => location.hash });
-  useEffect(() => {
-    if (stages.isFetchedAfterMount && hash.startsWith("stage-")) {
-      document.getElementById(hash)?.scrollIntoView?.({ block: "start" });
-    }
-  }, [hash, stages.data, stages.isFetchedAfterMount]);
   const visibleIds = (stages.data ?? []).map((stage) => stage.id);
   const taskIds = [...new Set((stages.data ?? []).flatMap(stage =>
     stage.linked_task_id ? [stage.linked_task_id] : []))].sort();
@@ -87,7 +82,7 @@ export function RecordedLifecycleStages({
       const rows = [];
       for (let i = 0; i < taskIds.length; i += 50) {
         const { data, error } = await supabase.from("project_tasks")
-          .select("id,project_id,title,status,due_date")
+          .select("id,project_id,title,status,due_date,lifecycle_source_key")
           .eq("project_id", projectId)
           .in("id", taskIds.slice(i, i + 50));
         if (error) throw error;
@@ -98,6 +93,23 @@ export function RecordedLifecycleStages({
   });
   const visibleTasks = new Map((tasks.isSuccess && tasks.isFetchedAfterMount ? tasks.data : [])
     .map(task => [task.id, task]));
+  type Stage = NonNullable<typeof stages.data>[number];
+  const linkedTask = (stage: Stage) => {
+    const task = stage.linked_task_id ? visibleTasks.get(stage.linked_task_id) : undefined;
+    if (!task?.lifecycle_source_key) return task;
+    const { lifecycle_template_id: template, lifecycle_template_version: version, lifecycle_template_stage_id: step } = stage;
+    return template && version && step && task.lifecycle_source_key === `lifecycle:${template}:${version}:${step}`
+      ? task : undefined;
+  };
+  const byTask = hash.startsWith("task-");
+  const targets = (stages.data ?? []).filter(stage => byTask
+    ? linkedTask(stage)?.id === hash.slice(5)
+    : hash === `stage-${stage.id}`);
+  const targetId = stages.isSuccess && stages.isFetchedAfterMount && targets.length === 1
+    ? targets[0].id : null;
+  useEffect(() => {
+    if (targetId) document.getElementById(`stage-${targetId}`)?.scrollIntoView?.({ block: "start" });
+  }, [targetId, hash, projectId]);
   const dependencies = useQuery({
     queryKey: ["recorded-lifecycle-dependencies", actorId, projectId, visibleIds],
     enabled: stages.isFetchedAfterMount && !stages.isError && visibleIds.length > 0,
@@ -116,6 +128,10 @@ export function RecordedLifecycleStages({
   return (
     <Card className="space-y-3 p-5">
       <h3 className="text-sm font-semibold">Recorded lifecycle stages</h3>
+      {byTask && stages.isSuccess && stages.isFetchedAfterMount && !targetId &&
+        (!taskIds.length || (tasks.isSuccess && tasks.isFetchedAfterMount)) && (
+          <p role="status">A unique linked stage could not be verified for this task.</p>
+        )}
       {stages.isError ? (
         <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
           Lifecycle stages could not be loaded.
@@ -147,7 +163,7 @@ export function RecordedLifecycleStages({
           )}
           <ol className="divide-y">
             {stages.data.map((record) => {
-              const task = record.linked_task_id ? visibleTasks.get(record.linked_task_id) : undefined;
+              const task = linkedTask(record);
               const handover =
                 !handovers.isError &&
                 handovers.data?.find((row) => row.stage_record_id === record.id);
@@ -163,7 +179,8 @@ export function RecordedLifecycleStages({
                 <li
                   key={record.id}
                   id={`stage-${record.id}`}
-                  className="scroll-mt-24 space-y-2 py-3 text-sm"
+                  aria-current={targetId === record.id ? "location" : undefined}
+                  className="scroll-mt-24 space-y-2 py-3 text-sm aria-current:bg-primary/5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="font-medium">

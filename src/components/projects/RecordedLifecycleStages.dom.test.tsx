@@ -4,6 +4,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { RecordedLifecycleStages } from "./RecordedLifecycleStages";
 
+const route = vi.hoisted(() => ({hash:""}));
 const { stageRead, dependencyRead, taskRead } = vi.hoisted(() => ({
   taskRead: vi.fn(),
   stageRead: vi.fn(),
@@ -20,7 +21,7 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 vi.mock("@tanstack/react-router", () => ({
-  useLocation: () => "",
+  useLocation: () => route.hash,
   Link: ({ to, search, children }: { to:string; search:{task:string}; children:React.ReactNode }) =>
     <a href={to + "?task=" + search.task}>{children}</a>,
 }));
@@ -34,6 +35,7 @@ vi.mock("@/lib/project-stage-work.functions", () => ({
 vi.mock("@/components/PermissionGate", () => ({ PermissionGate: () => null }));
 afterEach(() => {
   cleanup();
+  route.hash = "";
   vi.resetAllMocks();
 });
 
@@ -116,4 +118,23 @@ it("retries failed task reads without reloading the stage", async () => {
   retry.click();
   expect(await screen.findByRole("link",{name:"Test board"})).toBeTruthy();
   expect(stageRead).toHaveBeenCalledTimes(1);
+});
+
+it.each(["match", "wrong revision", "ambiguous", "hidden"])("locates only the exact stage for a task link: %s", async (scenario) => {
+  route.hash = "task-t1";
+  const stage = {...design, linked_task_id:"t1", lifecycle_template_id:"tpl", lifecycle_template_stage_id:"step"};
+  stageRead.mockResolvedValue({data:scenario === "ambiguous" ? [stage,{...stage,id:"other"}] : [stage],error:null});
+  dependencyRead.mockResolvedValue({data:[],error:null});
+  taskRead.mockResolvedValue({data:scenario === "hidden" ? [] : [{
+    id:"t1", project_id:"project", title:"Check fit", status:"todo",
+    lifecycle_source_key: scenario === "wrong revision" ? "lifecycle:tpl:1:step" : "lifecycle:tpl:2:step",
+  }],error:null});
+  mount();
+  if (scenario === "match") {
+    expect((await screen.findByRole("link",{name:"Check fit"})).closest("li")?.getAttribute("aria-current")).toBe("location");
+  } else {
+    expect(await screen.findByText(/unique linked stage could not be verified/)).toBeTruthy();
+    expect(document.querySelector('[aria-current="location"]')).toBeNull();
+    if (scenario !== "ambiguous") expect(screen.queryByText("Check fit")).toBeNull();
+  }
 });
