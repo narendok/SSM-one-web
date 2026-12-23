@@ -16,7 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { CreatePODialog, type PoDraftLine } from "@/components/procurement/CreatePODialog";
 import { PODetailView } from "@/components/procurement/PODetailView";
 import { CreateGRNDialog } from "@/components/procurement/CreateGRNDialog";
-import { fetchGrns } from "@/lib/procurement";
+
 import {
   fetchPurchaseOrders,
   purchaseDay,
@@ -60,11 +60,6 @@ function Register({actor}:{actor:string}){
   const [detailId, setDetailId] = useState<string | null>(null);
   const [pendingOnly, setPendingOnly] = useState(false);
   const [savedReceipt, setSavedReceipt] = useState<{ id: string; number: string } | null>(null);
-  const { data: savedOrderReceipts = [] } = useQuery({
-    queryKey: ["grns", "purchase-order-history", order ?? null,actor],
-    queryFn: () => (order ? fetchGrns(undefined, order) : Promise.resolve([])),
-    enabled: Boolean(order),
-  });
   const [grnFor, setGrnFor] = useState<string | null>(null);
 
   const { data: orders = [], isLoading, isError, refetch } = useQuery({ queryKey: ["purchase_orders", actor], queryFn: fetchPurchaseOrders,refetchInterval:300000 });

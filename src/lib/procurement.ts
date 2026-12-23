@@ -138,35 +138,63 @@ export async function upsertVendor(v: Partial<Vendor> & { name: string }): Promi
   if (error) throw error;
 }
 
-export async function fetchPurchaseOrders(): Promise<PurchaseOrder[]> {
-  const rows = await readInventoryPages<PurchaseOrder>(async (from,to) => {
-    const {data,count,error} = await sb.from("purchase_orders")
-      .select("*, vendor:vendors(*), items:purchase_order_items(*, component:components(id,name,part_number,manufacturer)),item_count:purchase_order_items(count)", {count:"exact"})
-      .order("created_at",{ascending:false}).order("id")
-      .order("created_at",{referencedTable:"purchase_order_items",ascending:true}).range(from,to);
-    if(error) throw error;
-    if(data?.some((po:PurchaseOrder & {item_count:{count:number}[]})=>po.items?.length!==po.item_count?.[0]?.count))
-      throw new Error("Incomplete purchase order items. Refresh and retry.");
-    return {data,count};
+const poFields = "*, component:components(id,name,part_number,manufacturer)";
+const receiptFields = "id, quantity_received, quantity_rejected, rejection_reason, rejection_note, lot_number, component:components(name,part_number), location:locations(label,location_type)";
+
+type WithCount<T> = T & { item_count: { count: number }[] };
+
+// Embedded relations can reach the API row limit independently of the parent page.
+async function completeItems<T extends { id: string }>(
+  row: WithCount<{ id: string; items?: T[] }>,
+  kind: "po" | "grn",
+): Promise<T[]> {
+  const expected = row.item_count?.[0]?.count;
+  const incomplete = "Incomplete purchase or receipt lines. Refresh and retry.";
+  if (!Number.isSafeInteger(expected) || expected < 0 || !Array.isArray(row.items) ||
+      row.items.length > expected || new Set(row.items.map(i => i.id)).size !== row.items.length)
+    throw new Error(incomplete);
+  if (row.items.length === expected) return row.items;
+  const po = kind === "po";
+  const lines = await readInventoryPages<T>(async (from, to) => {
+    const { data, count, error } = await sb.from(po ? "purchase_order_items" : "goods_receipt_items")
+      .select(po ? poFields : receiptFields, { count: "exact" })
+      .eq(po ? "po_id" : "grn_id", row.id).order("id").range(from, to);
+    if (error) throw error;
+    if (count !== expected) throw new Error(incomplete);
+    return { data, count };
   });
-  return rows.map((po) => ({
-    ...po,
-    items: [...(po.items ?? [])].sort((a, b) => a.mpn.localeCompare(b.mpn)),
-  }));
+  const ids = new Set(lines.map(i => i.id));
+  if (row.items.some(i => !ids.has(i.id))) throw new Error(incomplete);
+  return lines;
+}
+
+export async function fetchPurchaseOrders(): Promise<PurchaseOrder[]> {
+  return readInventoryPages<PurchaseOrder>(async (from, to) => {
+    const { data, count, error } = await sb.from("purchase_orders")
+      .select(`*, vendor:vendors(*), items:purchase_order_items(${poFields}),item_count:purchase_order_items(count)`, { count: "exact" })
+      .order("created_at", { ascending: false }).order("id").range(from, to);
+    if (error) throw error;
+    for (const po of (data ?? []) as WithCount<PurchaseOrder>[]) {
+      po.items = (await completeItems(po, "po")).sort((a, b) => a.mpn.localeCompare(b.mpn));
+    }
+    return { data, count };
+  });
 }
 
 export async function fetchGrns(grnId?: string, orderId?: string): Promise<GoodsReceiptNote[]> {
-  let query = sb
-    .from("goods_receipt_notes")
-    .select(
-      "*, po:purchase_orders(po_number, vendor:vendors(name)), inspections:incoming_inspections!incoming_inspections_grn_id_fkey(status), items:goods_receipt_items(id, quantity_received, quantity_rejected, rejection_reason, rejection_note, lot_number, component:components(name,part_number), location:locations(label,location_type))",
-    )
-    .order("created_at", { ascending: false });
-  if (grnId) query = query.eq("id", grnId);
-  if (orderId) query = query.eq("po_id", orderId);
-  const { data, error } = await query;
-  if (error) throw error;
-  return (data ?? []) as GoodsReceiptNote[];
+  return readInventoryPages<GoodsReceiptNote>(async (from, to) => {
+    let query = sb.from("goods_receipt_notes")
+      .select(`*, po:purchase_orders(po_number, vendor:vendors(name)), inspections:incoming_inspections!incoming_inspections_grn_id_fkey(status), items:goods_receipt_items(${receiptFields}),item_count:goods_receipt_items(count)`, { count: "exact" })
+      .order("created_at", { ascending: false }).order("id");
+    if (grnId) query = query.eq("id", grnId);
+    if (orderId) query = query.eq("po_id", orderId);
+    const { data, count, error } = await query.range(from, to);
+    if (error) throw error;
+    for (const receipt of (data ?? []) as WithCount<GoodsReceiptNote>[]) {
+      receipt.items = await completeItems(receipt, "grn");
+    }
+    return { data, count };
+  });
 }
 
 export interface NewPoLine {

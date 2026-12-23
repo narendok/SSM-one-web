@@ -1,3 +1,4 @@
+import { useAuth } from "@/hooks/useAuth";
 import { useState } from "react";
 import { z } from "zod";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -35,14 +36,14 @@ export const Route = createFileRoute("/_authenticated/procurement/inward")({
 
 function InwardScope() {
   const { grn, order } = Route.useSearch();
-  return <InwardPage key={`${grn ?? "all"}:${order ?? "all"}`} grn={grn} order={order} />;
+  const { user } = useAuth(); if (!user) return null; return <InwardPage actor={user.id} key={`${user.id}:${grn ?? "all"}:${order ?? "all"}`} grn={grn} order={order} />;
 }
 
-function InwardPage({ grn, order }: { grn?: string; order?: string }) {
+function InwardPage({ actor, grn, order }: { actor: string; grn?: string; order?: string }) {
   const [open, setOpen] = useState(false);
   const [saved, setSaved] = useState<{ id: string; number: string } | null>(null);
   const { data: grns = [], isLoading, isError, refetch } = useQuery({
-    queryKey: ["grns", grn ?? null, order ?? null], queryFn: () => fetchGrns(grn, order),
+    queryKey: ["grns", grn ?? null, order ?? null, actor], queryFn: () => fetchGrns(grn, order),
   });
 
   return (
@@ -89,7 +90,7 @@ function InwardPage({ grn, order }: { grn?: string; order?: string }) {
             {!isLoading && !isError && grns.length === 0 && (
               <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">{grn ? "This goods receipt is unavailable." : order ? "No goods receipts for this purchase order yet." : "No goods receipts yet."}</TableCell></TableRow>
             )}
-            {grns.map((g) => (
+            {!isError && grns.map((g) => (
               <TableRow key={g.id}>
                 <TableCell className="font-medium">{g.grn_number}</TableCell>
                 <TableCell>
