@@ -8,7 +8,7 @@ it.each([true, false])("restores reviewed Sales values across selection changes 
   const virtualConsole = new VirtualConsole();
   virtualConsole.on("jsdomError", error => errors.push(error.message));
   const dom = new JSDOM(readFileSync("public/auto-guided-requirement-wizard.html", "utf8"), {
-    url: "https://example.test/auto-guided-requirement-wizard.html?bridge=demo",
+    url: "https://example.test/auto-guided-requirement-wizard.html?bridge=demo&waitForSelections=1",
     runScripts: "dangerously",
     pretendToBeVisual: true,
     virtualConsole,
@@ -24,6 +24,9 @@ it.each([true, false])("restores reviewed Sales values across selection changes 
   const w = dom.window;
   try {
     await new Promise(resolve => w.setTimeout(resolve, 10));
+    w.sendGuidedDraftToSsm();
+    expect(messages.mock.calls.some(([data]) => data.type === "SSM_GUIDED_REQUIREMENT_DRAFT")).toBe(false);
+    expect(w.document.getElementById("guided-draft-status").textContent).toMatch(/Wait for saved selections/);
     w.dispatchEvent(new w.MessageEvent("message", {
       source: w.parent, origin: w.location.origin,
       data: { type: "SSM_GUIDED_RESTORE_SELECTIONS", bridgeId: "demo",

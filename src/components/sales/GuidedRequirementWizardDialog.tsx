@@ -21,6 +21,7 @@ export function GuidedRequirementWizardDialog({
   onApplyDraft,
 }: GuidedRequirementWizardDialogProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const restoredFrame = useRef<Window | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [restore, setRestore] = useState<"waiting" | "timeout" | "ready">("waiting");
   const expectsRestore = Boolean(readSelections);
@@ -38,6 +39,7 @@ export function GuidedRequirementWizardDialog({
 
   const iframeSrc = useMemo(() => {
     const params = new URLSearchParams({ bridge: bridgeId });
+    if (expectsRestore) params.set("waitForSelections", "1");
     if (policy) params.set("intakeGroups", policy.groups.join(","));
     if (typeof document !== "undefined") {
       const sheet = document.querySelector('link[rel="stylesheet"]')?.getAttribute("href");
@@ -46,20 +48,28 @@ export function GuidedRequirementWizardDialog({
       }
     }
     return `/auto-guided-requirement-wizard.html?${params.toString()}`;
-  }, [bridgeId, policy]);
+  }, [bridgeId, policy, expectsRestore]);
 
   useEffect(() => {
     if (!open) return;
     setLastStatus(null);
     function handleMessage(event: MessageEvent) {
-      if (event.origin !== window.location.origin || event.source !== iframeRef.current?.contentWindow) return;
+      if (!iframeRef.current?.contentWindow || event.origin !== window.location.origin || event.source !== iframeRef.current?.contentWindow) return;
       if (event.data?.type === "SSM_GUIDED_SELECTIONS_RESTORED" && event.data.bridgeId === bridgeId) {
+        restoredFrame.current = iframeRef.current.contentWindow;
         setRestore("ready");
         return;
       }
       if (event.data?.type !== "SSM_GUIDED_REQUIREMENT_DRAFT") return;
       if (event.data?.bridgeId !== bridgeId) return;
 
+      if (expectsRestore && restoredFrame.current !== event.source) {
+        iframeRef.current.contentWindow.postMessage({
+          type: "SSM_GUIDED_REQUIREMENT_DRAFT_RECEIVED", bridgeId, error: true,
+          message: "Wait for saved selections to load before sending the draft.",
+        }, window.location.origin);
+        return;
+      }
       const rawConfig = event.data?.wizardConfiguration;
       if (!rawConfig || typeof rawConfig !== "object" || Array.isArray(rawConfig)) {
         iframeRef.current?.contentWindow?.postMessage(
@@ -104,7 +114,7 @@ export function GuidedRequirementWizardDialog({
 
     window.addEventListener("message", handleMessage);
     return () => window.removeEventListener("message", handleMessage);
-  }, [open, bridgeId, onClearSelections, onApplyDraft, onOpenChange]);
+  }, [open, bridgeId, expectsRestore, onClearSelections, onApplyDraft, onOpenChange]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -126,6 +136,7 @@ export function GuidedRequirementWizardDialog({
           </div>
         </DialogHeader>
         {lastStatus ? <p role="status" className="text-xs text-muted-foreground">{lastStatus}</p> : null}
+        {expectsRestore && restore === "waiting" && <p role="status">Loading saved selections…</p>}
         {expectsRestore && restore === "timeout" && (
           <div role="alert" className="flex items-center justify-between gap-2 text-sm">
             Wizard did not confirm loading your selections. Retry keeps the form draft but discards unsent wizard edits.
@@ -138,6 +149,7 @@ export function GuidedRequirementWizardDialog({
           src={iframeSrc}
           onLoad={(event) => {
             if (!readSelections) return;
+            restoredFrame.current = null;
             event.currentTarget.contentWindow?.postMessage({
               type: "SSM_GUIDED_RESTORE_SELECTIONS", bridgeId, rows: readSelections(),
             }, window.location.origin);

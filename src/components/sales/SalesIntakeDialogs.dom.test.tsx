@@ -178,6 +178,7 @@ it("saves linked enquiry parameters with proposal wizard overrides", async () =>
   fireEvent.click(screen.getByRole("button", { name: "Guided Requirement Wizard" }));
 
   const frame = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+  confirmRestore(frame);
   const bridgeId = new URL(frame.src).searchParams.get("bridge");
   const message = {
     origin: window.location.origin,
@@ -217,6 +218,7 @@ it("saves linked enquiry parameters with proposal wizard overrides", async () =>
   const reopened = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
   const send = vi.spyOn(reopened.contentWindow!, "postMessage");
   fireEvent.load(reopened);
+  confirmRestore(reopened);
   expect(send).toHaveBeenCalledWith({
     type: "SSM_GUIDED_RESTORE_SELECTIONS",
     bridgeId,
@@ -265,6 +267,7 @@ it("saves the guided New Enquiry as an enquiry only", async () => {
   });
   fireEvent.click(screen.getByRole("button", { name: "Guided Requirement Wizard" }));
   const frame = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+  confirmRestore(frame);
   const original = screen.getByPlaceholderText(/What is being requested/) as HTMLTextAreaElement;
   fireEvent(window, new MessageEvent("message", {
     origin: window.location.origin,
@@ -313,6 +316,7 @@ it("saves the guided New Enquiry as an enquiry only", async () => {
   const retry = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
   const post = vi.spyOn(retry.contentWindow!, "postMessage");
   fireEvent.load(retry);
+  confirmRestore(retry);
   expect(post).toHaveBeenCalledWith(expect.objectContaining({
     rows: [{ id: "INT-0012", value: "Reviewed region", included: true }],
   }), window.location.origin);
@@ -392,6 +396,7 @@ it("clears a mismatched enquiry and preserves manual proposal edits on customer 
   expect(screen.getByText("Selected wizard parameters (1)")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Guided Requirement Wizard" }));
   const frame = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+  confirmRestore(frame);
   fireEvent(window, new MessageEvent("message", {
     origin: window.location.origin, source: frame.contentWindow,
     data: {
@@ -421,7 +426,8 @@ it("retries a stalled restore with the current draft and requires confirmation f
   vi.useFakeTimers();
   try {
     const rows = [{ id: "INT-0012", value: "Reviewed region", included: true }];
-    render(<GuidedRequirementWizardDialog open readSelections={() => rows} onApplyDraft={vi.fn()} onOpenChange={vi.fn()} />);
+    const apply = vi.fn();
+    render(<GuidedRequirementWizardDialog open readSelections={() => rows} onApplyDraft={apply} onOpenChange={vi.fn()} />);
     const frame = () => screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
     const previous = frame().contentWindow;
     act(() => vi.advanceTimersByTime(12001));
@@ -436,6 +442,11 @@ it("retries a stalled restore with the current draft and requires confirmation f
       source, origin: window.location.origin, data: { type: "SSM_GUIDED_SELECTIONS_RESTORED", bridgeId },
     }));
     confirm(previous);
+    fireEvent(window, new MessageEvent("message", {source: current, origin: window.location.origin,
+      data: {type:"SSM_GUIDED_REQUIREMENT_DRAFT", bridgeId, wizardConfiguration:{masterRequirements:{"INT-0012":"Other"}}},
+    }));
+    expect(apply).not.toHaveBeenCalled();
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({error:true}), window.location.origin);
     act(() => vi.advanceTimersByTime(12001));
     expect(screen.getByText("Retry wizard")).toBeTruthy();
     confirm(current);
@@ -454,6 +465,7 @@ it("only removes the last enquiry parameter on an explicit matching removal and 
   fireEvent.change(summary, { target: { value: initial } });
   fireEvent.click(screen.getByRole("button", { name: "Guided Requirement Wizard" }));
   const frame = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+  confirmRestore(frame);
   const send = (removedSelectionIds?: string[]) => fireEvent(window, new MessageEvent("message", {
     origin: window.location.origin, source: frame.contentWindow,
     data: { bridgeId: new URL(frame.src).searchParams.get("bridge"), type: "SSM_GUIDED_REQUIREMENT_DRAFT",
@@ -499,6 +511,7 @@ it("carries Sales demo selections through customer linking and proposal review w
     </QueryClientProvider>);
     fireEvent.click(screen.getByRole("button", { name: "Guided Requirement Wizard" }));
     const frame = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+  confirmRestore(frame);
     expect(new URL(frame.src).searchParams.get("intakeGroups")).toBe("1,2,3,4,5,6,7");
     fireEvent(window, new MessageEvent("message", {
       origin: window.location.origin, source: frame.contentWindow,
@@ -730,6 +743,7 @@ it("reconciles explicit wizard removals without reintroducing linked enquiry ans
     return screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
   };
   const send = (frame: HTMLIFrameElement, ids: string[], values: Record<string, string>) => {
+    confirmRestore(frame);
     fireEvent(window, new MessageEvent("message", {
       origin: window.location.origin, source: frame.contentWindow,
       data: {
@@ -757,3 +771,10 @@ it("reconciles explicit wizard removals without reintroducing linked enquiry ans
   expect(screen.getByDisplayValue("12 V")).toBeTruthy();
   expect(createOpportunity).not.toHaveBeenCalled();
 });
+
+function confirmRestore(frame: HTMLIFrameElement) {
+  fireEvent(window, new MessageEvent("message", {
+    source: frame.contentWindow, origin: window.location.origin,
+    data: { type: "SSM_GUIDED_SELECTIONS_RESTORED", bridgeId: new URL(frame.src).searchParams.get("bridge") },
+  }));
+}

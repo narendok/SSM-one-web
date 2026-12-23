@@ -24,9 +24,17 @@ it("restores client selections within a scope and clears them on reassignment", 
   }
   load("First");
   render(<QueryClientProvider client={client}><ExternalPortalWorkspace /></QueryClientProvider>);
-  function open() {
+  function open(ready = true) {
     fireEvent.click(screen.getByRole("button", { name: "Guided Requirement Wizard" }));
-    return screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+    const frame = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+    if (ready) confirmRestore(frame);
+    return frame;
+  }
+  function confirmRestore(frame: HTMLIFrameElement) {
+    fireEvent(window, new MessageEvent("message", {
+      origin: window.location.origin, source: frame.contentWindow,
+      data: { type: "SSM_GUIDED_SELECTIONS_RESTORED", bridgeId: new URL(frame.src).searchParams.get("bridge") },
+    }));
   }
   function apply(frame: HTMLIFrameElement, region: string) {
     fireEvent(window, new MessageEvent("message", {
@@ -37,20 +45,25 @@ it("restores client selections within a scope and clears them on reassignment", 
       },
     }));
   }
-  const initial = open();
+  const initial = open(false);
+  expect(new URL(initial.src).searchParams.get("waitForSelections")).toBe("1");
+  apply(initial, "Premature");
+  expect((screen.getByPlaceholderText("Requirement detail") as HTMLTextAreaElement).value).toBe("");
+  confirmRestore(initial);
   expect(new URL(initial.src).searchParams.get("intakeGroups")).toBe("2,6");
   apply(initial, "North");
   load("First", 4);
   await screen.findByText(/This draft keeps its original groups/);
   const detail = screen.getByPlaceholderText("Requirement detail") as HTMLTextAreaElement;
   expect(detail.value).toContain("North");
-  const frame = open();
+  const frame = open(false);
   expect(new URL(frame.src).searchParams.get("intakeGroups")).toBe("2,6");
   const post = vi.spyOn(frame.contentWindow!, "postMessage");
   fireEvent.load(frame);
   expect(post).toHaveBeenCalledWith(expect.objectContaining({
     rows: [{ id: "INT-0012", value: "North", included: true }],
   }), window.location.origin);
+  confirmRestore(frame);
   apply(frame, "South");
   expect(detail.value).toContain("South");
   expect(screen.getByText("What is the target country/market?")).toBeTruthy();

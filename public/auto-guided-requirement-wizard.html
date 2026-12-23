@@ -2774,6 +2774,7 @@
     const manuallySelectedParameterIds = new Set();
     const savedParameterIds = new Set();
     let receivedProposalRows = false;
+    const waitForSelections = new URLSearchParams(window.location.search).get('waitForSelections') === '1';
     const reviewedAnswers = new Map();
     let wizardInputEventActive = false;
     const wizardArrayProxies = new WeakMap();
@@ -8463,7 +8464,7 @@
       const handoffButton = document.getElementById('btn-send-guided-draft');
       // Permit an empty final set when it means the user has unchecked every
       // parameter already saved from an earlier graphical shortlist.
-      if (handoffButton) handoffButton.disabled = !portalCanEdit || (count === 0 && savedParameterIds.size === 0);
+      if (handoffButton) handoffButton.disabled = !portalCanEdit || (waitForSelections && !receivedProposalRows) || (count === 0 && savedParameterIds.size === 0);
     }
     function syncGraphicParameterSuggestions() {
       if (!masterCatalogue.length) return;
@@ -8678,6 +8679,10 @@
     function sendGuidedDraftToSsm() {
       const bridgeId = new URLSearchParams(window.location.search).get('bridge');
       const status = document.getElementById('guided-draft-status');
+      if (waitForSelections && !receivedProposalRows) {
+        if (status) status.textContent = 'Wait for saved selections to load before sending the draft.';
+        return;
+      }
       if (window.parent === window || !bridgeId || !portalCanEdit) {
         if (status) status.textContent = 'Open this wizard from Project Inputs to send a draft.';
         return;

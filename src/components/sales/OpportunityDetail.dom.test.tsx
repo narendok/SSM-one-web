@@ -280,6 +280,10 @@ it.each([
     expect(screen.getByText("New value · 24 V nominal")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Add parameters from wizard" }));
     const frame = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+    fireEvent(window, new MessageEvent("message", {
+      source: frame.contentWindow, origin: window.location.origin,
+      data: { type: "SSM_GUIDED_SELECTIONS_RESTORED", bridgeId: new URL(frame.src).searchParams.get("bridge") },
+    }));
     expect(new URL(frame.src).searchParams.get("intakeGroups")).toBe("2,6");
     fireEvent(window, new MessageEvent("message", {
       source: frame.contentWindow, origin: window.location.origin,
