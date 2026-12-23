@@ -883,3 +883,30 @@ it.each(["customer_warranty_claims", "customer_returns"] as const)("withholds sh
   expect(screen.queryByText("DSP-44")).toBeNull();
   expect(screen.queryByText("Demo Fleet · C_01")).toBeNull();
 });
+
+it("scopes the complaint register and creation link to the dispatch across queue changes", async () => {
+  const clear = vi.fn();
+  const byStatus = vi.fn().mockReturnValue({ range: () => ({ data: [], count: 0, error: null }) });
+  mock.filter.mockReturnValue({
+    range: () => ({ data: [{ id: "ticket", complaint_code: "CMP-FLEET" }], count: 1, error: null }),
+    in: byStatus,
+  });
+  const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+  const view = (shipment: string) => <QueryClientProvider client={client}>
+    <Phase9ListPage config={{ ...config, table: "customer_complaints", columns: [{key: "complaint_code", label: "Code"}] }}
+      shipmentFilter={shipment} clearShipmentFilter={clear} />
+  </QueryClientProvider>;
+  const { rerender } = render(view("shipment-a"));
+  await screen.findByText("CMP-FLEET");
+  expect(mock.filter).toHaveBeenCalledWith("customer_complaints", "dispatch_id", "shipment-a");
+  expect(screen.getByRole("link", {name: /Register complaint for this dispatch/}).getAttribute("href"))
+    .toBe("/customer-service?dispatch=shipment-a");
+  fireEvent.click(screen.getByRole("button", {name:"All open"}));
+  await waitFor(() => expect(byStatus).toHaveBeenCalledWith("status", ["OPEN", "INVESTIGATING", "PENDING_CUSTOMER"]));
+  await waitFor(() => expect(screen.queryByText("CMP-FLEET")).toBeNull());
+  expect(await screen.findByText("No accessible complaints match this dispatch and queue.")).toBeTruthy();
+  rerender(view("shipment-b"));
+  await waitFor(() => expect(mock.filter).toHaveBeenCalledWith("customer_complaints", "dispatch_id", "shipment-b"));
+  fireEvent.click(screen.getByRole("button", {name:"Clear dispatch filter"}));
+  expect(clear).toHaveBeenCalledOnce();
+});

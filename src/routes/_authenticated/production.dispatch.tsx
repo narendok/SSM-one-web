@@ -223,6 +223,11 @@ function DispatchPage() {
                     {item.status === "DISPATCHED" &&
                       (item.id !== savedDispatchId || check === "confirmed") && (
                         <PermissionGate permission="customer_service.view">
+                          <Button asChild variant="link" size="sm">
+                            <Link to="/customer-service/complaints" search={{ queue: "all", shipment: item.id }}>
+                              View complaints
+                            </Link>
+                          </Button>
                           <PermissionGate permission="customer_service.edit">
                             <Button asChild variant="link" size="sm">
                               <Link to="/customer-service" search={{ dispatch: item.id }}>

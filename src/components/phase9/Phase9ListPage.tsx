@@ -107,12 +107,15 @@ function complaintShipment(complaint: {
 export function Phase9ListPage({
   config,
   complaintFilter, clearComplaintFilter,
+  shipmentFilter, clearShipmentFilter,
   queue: routeQueue,
   onQueueChange,
   dispatchHandoffId,
   onDispatchHandoffClosed,
 }: {
   config: Phase9Config;
+  shipmentFilter?: string;
+  clearShipmentFilter?: () => void;
   complaintFilter?: string;
   clearComplaintFilter?: () => void;
   queue?: ComplaintQueue;
@@ -142,7 +145,7 @@ export function Phase9ListPage({
     isError,
     refetch,
   } = useQuery({
-    queryKey: [config.table, user?.id, queue, cutoff, complaintFilter],
+    queryKey: [config.table, user?.id, queue, cutoff, complaintFilter, shipmentFilter],
     queryFn: async () => {
       if (config.table === "customer_complaints") {
         if (queue !== "all" && !user) return [];
@@ -154,6 +157,7 @@ export function Phase9ListPage({
               { count: "exact" },
             )
             .order("created_at", { ascending: false }).order("id");
+          if (shipmentFilter) query = query.eq("dispatch_id", shipmentFilter);
           if (queue !== "all") {
             query = query.in("status", [...activeComplaintStates]);
             if (cutoff) query = queue === "response"
@@ -250,13 +254,17 @@ export function Phase9ListPage({
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{config.description}</p>
         </div>
         {complaintFilter && <Button variant="outline" onClick={clearComplaintFilter}>Show all records</Button>}
+        {shipmentFilter && <Button variant="outline" onClick={clearShipmentFilter}>Clear dispatch filter</Button>}
         <PermissionGate permission={phase9WritePermissions[config.table]}>
-          <Button onClick={() => setOpen(true)}>
+          {shipmentFilter ? <Button asChild>
+            <Link to="/customer-service" search={{ dispatch: shipmentFilter }}>Register complaint for this dispatch</Link>
+          </Button> : <Button onClick={() => setOpen(true)}>
             <Plus />
             {config.createLabel ?? "New record"}
-          </Button>
+          </Button>}
         </PermissionGate>
       </div>
+      {shipmentFilter && <p role="status">Showing complaints for the selected dispatch only. Queue filters apply within this dispatch.</p>}
       {complaintFilter && <p role="status">Showing records for the selected complaint only.</p>}
       {isComplaintRegister && (
         <div role="group" aria-label="Complaint queue" className="flex flex-wrap gap-2">
@@ -460,7 +468,7 @@ export function Phase9ListPage({
                   className="py-10 text-center text-muted-foreground"
                   colSpan={columnCount}
                 >
-                  No records yet.
+                  {shipmentFilter ? "No accessible complaints match this dispatch and queue." : "No records yet."}
                 </TableCell>
               </TableRow>
             )}

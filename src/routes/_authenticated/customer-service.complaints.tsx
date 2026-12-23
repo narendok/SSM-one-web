@@ -1,22 +1,27 @@
-import { parseComplaintQueue } from "@/lib/service-complaint";
+import { z } from "zod";
+import { parseComplaintQueue, type ComplaintQueue } from "@/lib/service-complaint";
 import { createFileRoute } from "@tanstack/react-router";
 import { PermissionGate } from "@/components/PermissionGate";
 import { Phase9ListPage } from "@/components/phase9/Phase9ListPage";
 export const Route = createFileRoute("/_authenticated/customer-service/complaints")({
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (search: Record<string, unknown>): { queue?: ComplaintQueue; shipment?: string } => ({
+    shipment: z.string().uuid().optional().parse(search.shipment),
     queue: parseComplaintQueue(search.queue),
   }),
   component: Complaints,
 });
 
 function Complaints() {
-  const { queue } = Route.useSearch();
+  const { queue, shipment } = Route.useSearch();
   const navigate = Route.useNavigate();
   return (
     <PermissionGate permission="customer_service.view">
       <Phase9ListPage
+        key={shipment ?? "all"}
+        shipmentFilter={shipment}
+        clearShipmentFilter={() => void navigate({ search: { queue } })}
         queue={queue ?? "all"}
-        onQueueChange={(next) => void navigate({ search: { queue: next } })}
+        onQueueChange={(next) => void navigate({ search: { queue: next, shipment } })}
         config={{
           eyebrow: "Customer service",
           title: "Customer complaints",
