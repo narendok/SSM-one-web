@@ -311,13 +311,13 @@ describe("service ticket ownership", () => {
 });
 
 describe("ticket closure", () => {
-  function review(block = "", changes = {}) {
+  function review(block = "", changes = {}, saved = { id: complaintId, status: "CLOSED", customer_visible_update: undefined as string | undefined }) {
     const query = {
       eq: vi.fn().mockReturnThis(),
       neq: vi.fn().mockReturnThis(),
       select: vi.fn().mockReturnThis(),
       update: vi.fn((): unknown => query),
-      maybeSingle: async () => ({ data: block === "stale" ? null : { id: complaintId, status: "CLOSED" } }),
+      maybeSingle: async () => ({ data: block === "stale" ? null : saved }),
     };
     const from = (table: string) => ({
       ...query,
@@ -344,6 +344,18 @@ describe("ticket closure", () => {
     const { query, result } = review(block);
     await expect(result).rejects.toThrow();
     expect(query.update).not.toHaveBeenCalled();
+  });
+
+  it("verifies an owned progress update without closure authority", async () => {
+    const changes = { next: "INVESTIGATING", customerUpdate: " Testing " };
+    const saved = { id: complaintId, status: "INVESTIGATING", customer_visible_update: "Testing" };
+    const { query, result } = review("customer_service.approve", changes, saved);
+    await expect(result).resolves.toEqual(saved);
+    expect(query.update).toHaveBeenCalledWith({ status:"INVESTIGATING", customer_visible_update:"Testing" });
+    expect(query.eq).toHaveBeenCalledWith("owner_user_id", "owner");
+    await expect(review("", changes, {...saved, customer_visible_update:"Prior"}).result).rejects.toThrow("confirmed");
+    await expect(review("customer_service.edit", changes, saved).result).rejects.toThrow("permission");
+    await expect(review("", {...changes, customerUpdate:" "}, saved).result).rejects.toThrow("customer-visible");
   });
 
   it("requires investigation and a visible resolution", async () => {

@@ -492,6 +492,7 @@ export function Phase9ListPage({
             if (isComplaintRegister) void queryClient.invalidateQueries({queryKey: ["warranty-complaints"]});
             if (isWarrantyRegister) void queryClient.invalidateQueries({queryKey: ["return-warranty-claims"]});
             if (config.table === "customer_complaints") {
+              void queryClient.invalidateQueries({ queryKey: ["sales_overview"] });
               void queryClient.invalidateQueries({ queryKey: ["department_dashboard", "operations"] });
               setQueue("all");
 
@@ -1402,6 +1403,7 @@ function TakeComplaint({ id, code }: { id: string; code: string }) {
     onError: (error) => toast.error(error.message),
     onSettled: () => Promise.all([
       client.invalidateQueries({ queryKey: ["customer_complaints"] }),
+      client.invalidateQueries({ queryKey: ["sales_overview"] }),
       client.invalidateQueries({ queryKey: ["department_dashboard", "operations"] }),
       client.invalidateQueries({ queryKey: ["warranty-complaints"] }),
     ]),
@@ -1433,7 +1435,7 @@ function ComplaintReview({ record }: { record: Record<string, unknown> }) {
           ...step,
           complaintId: String(record.id),
           updatedAt: revision,
-          customerUpdate: step.next === "INVESTIGATING" ? "" : note.trim(),
+          customerUpdate: step.next === "INVESTIGATING" && step.previous !== "INVESTIGATING" ? "" : note.trim(),
         },
       }),
     onSuccess: (ticket) => {
@@ -1443,6 +1445,7 @@ function ComplaintReview({ record }: { record: Record<string, unknown> }) {
     },
     onSettled: () => Promise.all([
       client.invalidateQueries({ queryKey: ["customer_complaints"] }),
+      client.invalidateQueries({ queryKey: ["sales_overview"] }),
       client.invalidateQueries({ queryKey: ["department_dashboard", "operations"] }),
       client.invalidateQueries({ queryKey: ["warranty-complaints"] }),
     ]),
@@ -1480,7 +1483,7 @@ function ComplaintReview({ record }: { record: Record<string, unknown> }) {
         {previous === "INVESTIGATING" ? (
           <>
             <label>
-              Customer-visible question or resolution
+              Customer-visible update, question or resolution
               <Textarea
                 maxLength={2000}
                 value={note}
@@ -1489,6 +1492,10 @@ function ComplaintReview({ record }: { record: Record<string, unknown> }) {
                 placeholder="Keep internal analysis out of this update."
               />
             </label>
+            <Button variant="secondary" disabled={disabled || !note.trim()}
+              onClick={() => update.mutate({ previous, next: "INVESTIGATING" })}>
+              Save customer update and continue investigating
+            </Button>
             <DialogFooter>
               <Button
                 disabled={disabled || !note.trim()}

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fetchSalesOverview } from "./sales";
 
+const tickets = vi.hoisted(() => ({ failed:false, status:vi.fn() }));
 const legacy = vi.hoisted(() => ({ current: false }));
 const demo = vi.hoisted(() => vi.fn<() => false | { user: { id: string } }>(() => false));
 vi.mock("./demo-auth", () => ({ getStoredTestSession: demo }));
@@ -15,6 +16,7 @@ vi.mock("@/integrations/supabase/client", () => ({
       let exact = false, pins = false;
       return {
         select(_fields: string, options?: { count: string }) { pins = _fields.includes("source_revision_id"); exact = options?.count === "exact"; return this; },
+        in(field:string, values:string[]) { tickets.status(field,values); return this; },
         order(key: string) { orders.push(key); return this; },
         eq() { return this; }, neq() { return this; }, is() { return this; },
         not() { return this; }, limit() { return this; },
@@ -22,6 +24,10 @@ vi.mock("@/integrations/supabase/client", () => ({
         async range(start: number) {
           expect(exact).toBe(true);
           expect(orders.at(-1)).toBe("id");
+          if (table === "customer_complaints") {
+            if (start && tickets.failed) return {data:null,count:null,error:"Unavailable"};
+            return {data:[{id:"ticket-" + start,status:"OPEN"}], count:14,error:null};
+          }
           if (pins && legacy.current) return { error: { code: "42703", message: "source_revision_id missing" } };
           if (failReview.current && start && table === "requirement_feasibility_reviews") {
             return { data: null, count: null, error: "review page unavailable" };
@@ -50,6 +56,17 @@ describe("Sales overview linked records", () => {
     } finally {
       demo.mockReturnValue(false);
     }
+  });
+
+  it("counts accessible active tickets beyond twelve and hides incomplete totals", async () => {
+    expect((await fetchSalesOverview()).supportTickets).toHaveLength(14);
+    expect(tickets.status).toHaveBeenCalledWith("status", ["OPEN","INVESTIGATING","PENDING_CUSTOMER"]);
+    tickets.failed = true;
+    try {
+      const overview = await fetchSalesOverview();
+      expect(overview.supportTickets).toBeNull();
+      expect(overview.customers.length).toBeGreaterThan(0);
+    } finally { tickets.failed = false; }
   });
 
   it("keeps older department assignments and downstream records alongside the demo data", async () => {

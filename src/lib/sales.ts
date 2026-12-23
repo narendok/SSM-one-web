@@ -1,3 +1,4 @@
+import { activeComplaintStates } from "./service-complaint";
 import { demoProposals, demoEnquiries } from "./demo-enquiries";
 import { getStoredTestSession } from "./demo-auth";
 import { readSalesRegister } from "./sales-register";
@@ -133,7 +134,12 @@ export async function fetchSalesOverview(): Promise<{ customers: SalesCustomer[]
     ),
     sb.from("departments").select("id,name,code").eq("is_active", true).order("sort_order").order("name"),
     sb.from("employees").select("user_id,display_name,official_email").not("user_id", "is", null).eq("employment_status", "ACTIVE").order("display_name"),
-    sb.from("customer_complaints").select("id,complaint_code,title,severity,status,owner_user_id,customer_visible_update,updated_at").order("updated_at", { ascending: false }).limit(12),
+    readSalesRegister<CustomerSupportTicket>((start, end) =>
+      sb.from("customer_complaints")
+        .select("id,complaint_code,title,severity,status,owner_user_id,customer_visible_update,updated_at", { count: "exact" })
+        .in("status", [...activeComplaintStates])
+        .order("updated_at", { ascending: false }).order("id").range(start, end),
+    ).catch(() => null),
   ]);
 
   const rawFeasibility = mergeById<FeasibilityReview>((feasibilityReviews.data ?? []) as FeasibilityReview[], SAMPLE_FEASIBILITY_REVIEWS);
@@ -160,6 +166,6 @@ export async function fetchSalesOverview(): Promise<{ customers: SalesCustomer[]
     handovers: (handovers.data ?? []) as SalesHandover[],
     departments: (departments.data ?? []) as Array<{ id: string; name: string; code: string | null }>,
     employees: (employees.data ?? []) as Array<{ user_id: string; display_name: string | null; official_email: string | null }>,
-    supportTickets: supportTickets.error ? null : ((supportTickets.data ?? []) as CustomerSupportTicket[]),
+    supportTickets: supportTickets?.data ?? null,
   };
 }

@@ -354,11 +354,12 @@ export const advanceServiceComplaint = createServerFn({ method: "POST" })
     }).strict().parse(input),
   )
   .handler(async ({ data, context }) => {
-    if (!canAdvanceComplaint(data.previous, data.next))
+    const progress = data.previous === "INVESTIGATING" && data.next === "INVESTIGATING";
+    if (!progress && !canAdvanceComplaint(data.previous, data.next))
       throw new Error("Check the ticket stage before continuing.");
     const note = data.customerUpdate.trim();
-    if (data.next !== "INVESTIGATING" && !note)
-      throw new Error("Enter a customer-visible question or resolution.");
+    if ((progress || data.next !== "INVESTIGATING") && !note)
+      throw new Error("Enter a customer-visible update, question or resolution.");
     const permissions = ["customer_service.edit"];
     if (data.next === "CLOSED") permissions.push("customer_service.approve");
     for (const permission of permissions) {
@@ -384,7 +385,7 @@ export const advanceServiceComplaint = createServerFn({ method: "POST" })
       .from("customer_complaints")
       .update({
         status: data.next,
-        ...(data.next === "INVESTIGATING" ? {} : { customer_visible_update: note }),
+        ...(!progress && data.next === "INVESTIGATING" ? {} : { customer_visible_update: note }),
       })
       .eq("id", data.complaintId)
       .eq("status", data.previous)
@@ -394,5 +395,7 @@ export const advanceServiceComplaint = createServerFn({ method: "POST" })
       .maybeSingle();
     if (error || !ticket || ticket.status !== data.next)
       throw new Error("Ticket changed or is no longer assigned to you. Refresh before retrying.");
+    if (progress && (ticket.id !== data.complaintId || ticket.customer_visible_update !== note))
+      throw new Error("Customer update could not be confirmed. Refresh the ticket before retrying.");
     return ticket;
   });

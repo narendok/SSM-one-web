@@ -629,7 +629,7 @@ it("reviews an owned complaint through investigation, customer wait, resume and 
     const action = await screen.findByRole("button", { name });
     if (note) {
       expect(action.hasAttribute("disabled")).toBe(true);
-      fireEvent.change(screen.getByLabelText("Customer-visible question or resolution"), {
+      fireEvent.change(screen.getByLabelText("Customer-visible update, question or resolution"), {
         target: { value: note },
       });
     }
@@ -830,4 +830,22 @@ it.each(["closed", "inaccessible"])("prevents detached follow-up for a %s compla
   await screen.findByText(/complaint is closed|complaint could not be verified/);
   expect(screen.queryByText("Clear complaint and claim")).toBeNull();
   expect(screen.getByRole("button", {name:"Save"}).hasAttribute("disabled")).toBe(true);
+});
+
+it("saves a progress update without asking the customer to act or closing the ticket", async () => {
+  mock.owner = "service-reviewer";
+  mock.complaintSaved = true;
+  mock.stage = "INVESTIGATING";
+  mock.advance.mockResolvedValue({status:"INVESTIGATING"});
+  render(<QueryClientProvider client={new QueryClient()}>
+    <Phase9ListPage config={{...config,table:"customer_complaints"}} />
+  </QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button",{name:"Review ticket"}));
+  const save = screen.getByRole("button",{name:/Save customer update/});
+  expect(save.hasAttribute("disabled")).toBe(true);
+  fireEvent.change(screen.getByLabelText(/Customer-visible update/), {target:{value:"  Testing in progress  "}});
+  fireEvent.click(save);
+  await waitFor(() => expect(mock.advance).toHaveBeenLastCalledWith({data:expect.objectContaining({
+    previous:"INVESTIGATING", next:"INVESTIGATING", customerUpdate:"Testing in progress",
+  })}));
 });
