@@ -1,5 +1,5 @@
 import { warrantyEnd } from "@/lib/warranty-end";
-import { ShippedBuild } from "./ShippedBuild";
+import { ShippedBuild, BuildDetails, useShippedBuild } from "./ShippedBuild";
 import { readInventoryPages } from "@/lib/assignment-pages";
 import { complaintDay, complaintQueues, type ComplaintQueue, activeComplaintStates, type ActiveComplaintState, type ComplaintAction } from "@/lib/service-complaint";
 import { useState } from "react";
@@ -981,7 +981,13 @@ function WarrantyEligibilityDialog({
   const [duration, setDuration] = useState("");
   const [unit, setUnit] = useState<"months" | "days">("months");
   const [boundary, setBoundary] = useState<"" | "through" | "before">("");
-  const end = claim.dispatchedAt && boundary
+  const build = useShippedBuild(claim.buildDispatchId, claim.unitId);
+  const shipment = build.isSuccess && !build.isFetching ? build.data : null;
+  const verified = Boolean(claim.buildDispatchId && claim.unitId && claim.serial?.trim() &&
+    claim.dispatch?.trim() && shipment?.unit?.serial_number === claim.serial &&
+    shipment?.dispatch.dispatch_number === claim.dispatch && claim.dispatchedAt &&
+    shipment.dispatch.dispatched_at && Date.parse(shipment.dispatch.dispatched_at) === Date.parse(claim.dispatchedAt));
+  const end = verified && claim.dispatchedAt && boundary
     ? warrantyEnd(claim.dispatchedAt, duration, unit, boundary) : null;
   const evidence = calculate && end && claim.dispatchedAt
     ? [notes.trim(), "Policy " + policy.trim() + " · " + claim.dispatch + " · " + claim.serial,
@@ -1013,14 +1019,17 @@ function WarrantyEligibilityDialog({
         <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
           <dt>Shipped serial</dt><dd>{claim.serial ?? "Unavailable"}</dd>
           <dt>Current firmware reference</dt><dd>{claim.firmware?.trim() || "Unavailable"}</dd>
-          <dt>Shipped build</dt><dd><ShippedBuild expanded dispatchId={claim.buildDispatchId} unitId={claim.unitId} /></dd>
+          <dt>Shipped build</dt><dd><BuildDetails build={build} /></dd>
           <dt>Completed dispatch</dt><dd>{claim.dispatch ?? "Unavailable"}</dd>
           <dt>Dispatch date (UTC)</dt><dd>{claim.dispatchedAt?.slice(0, 10) ?? "Unavailable"}</dd>
         </dl>
         <p className="text-sm text-muted-foreground">
           Verify the applicable warranty terms against this evidence before recording eligibility.
         </p>
-        {claim.buildDispatchId && claim.unitId && claim.dispatchedAt && (
+        {!verified && !build.isFetching && <p className="text-sm">
+          Dispatch and serial could not be verified together. Use manual evidence or recheck the shipment.
+        </p>}
+        {(verified || calculate) && (
           <fieldset className="grid gap-2 text-sm" disabled={decision.isPending}>
             <label className="flex items-center gap-2"><input type="checkbox" checked={calculate}
               onChange={event => setCalculate(event.target.checked)} /> Calculate from dispatch using policy terms</label>

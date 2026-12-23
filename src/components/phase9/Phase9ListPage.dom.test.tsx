@@ -696,11 +696,11 @@ it.each(["wrong serial", "wrong shipment", "legacy"])("does not invent as-built 
 
 it("records dispatch-based terms only after explicit policy confirmation", async () => {
   mock.build.mockResolvedValue({ data: { dispatch_id: "dispatch-44", production_unit_id: "unit-1",
-    dispatch: { status: "DISPATCHED" } } });
+    unit: { serial_number: "SER-44" }, dispatch: { status: "DISPATCHED", dispatch_number: "DSP-44", dispatched_at: "2026-09-23T01:00:00Z" } } });
   mock.decide.mockResolvedValue({ id: "claim" });
   renderRegister();
   fireEvent.click(await screen.findByRole("button", { name: "Review eligibility" }));
-  fireEvent.click(screen.getByLabelText(/Calculate from dispatch/));
+  fireEvent.click(await screen.findByLabelText(/Calculate from dispatch/));
   fireEvent.change(screen.getByLabelText("Decision evidence"), { target: { value: "Verified" } });
   fireEvent.change(screen.getByLabelText("Warranty duration"), { target: { value: "12" } });
   fireEvent.change(screen.getByLabelText("Coverage end rule"), { target: { value: "before" } });
@@ -713,4 +713,19 @@ it("records dispatch-based terms only after explicit policy confirmation", async
     claimId: "claim", eligibility: "IN_WARRANTY",
     notes: expect.stringContaining("Policy WP-R2 · DSP-44 · SER-44\nDispatch UTC 2026-09-23 + 12 months (before term date). Last covered UTC day 2027-09-22"),
   } }));
+});
+
+it.each(["serial", "number", "date", "missing unit"])("keeps manual review available for a shipment mismatch: %s", async mismatch => {
+  mock.build.mockResolvedValue({ data: {
+    dispatch_id: "dispatch-44", production_unit_id: "unit-1",
+    unit: mismatch === "missing unit" ? null : { serial_number: mismatch === "serial" ? "SER-45" : "SER-44" },
+    dispatch: { status: "DISPATCHED", dispatch_number: mismatch === "number" ? "DSP-45" : "DSP-44",
+      dispatched_at: mismatch === "date" ? "2026-09-24T01:00:00Z" : "2026-09-23T01:00:00Z" },
+  } });
+  renderRegister();
+  fireEvent.click(await screen.findByRole("button", { name: "Review eligibility" }));
+  await screen.findByText(/could not be verified together/);
+  expect(screen.queryByLabelText(/Calculate from dispatch/)).toBeNull();
+  fireEvent.change(screen.getByLabelText("Decision evidence"), { target: { value: "Checked signed contract" } });
+  expect(screen.getByRole("button", { name: "In warranty" }).hasAttribute("disabled")).toBe(false);
 });
