@@ -41,7 +41,7 @@ const source = {
   requestedStandards: "TBC",
   exclusions: "TBC",
 };
-function setup(reviews: FeasibilityReview[] = [review], sourceError = false) {
+function setup(reviews: FeasibilityReview[] = [review], sourceError = false, checks = false) {
   const onOpenSource = vi.fn();
   render(
     <SharedFeasibilityAnalysis
@@ -61,6 +61,7 @@ function setup(reviews: FeasibilityReview[] = [review], sourceError = false) {
       departments={[]}
       employees={[]}
       onOpenSource={onOpenSource}
+      requirementChecks={checks ? <p>Internal blocker</p> : null}
       allowExample={true}
     />,
   );
@@ -207,4 +208,12 @@ it("keeps project-start readiness unverified and out of the client projection", 
   expect(readiness.getAllByText("Not verified")).toHaveLength(2);
   await user.click(screen.getByRole("button", { name: "Client preview" }));
   expect(screen.queryByRole("region", { name: "Project start readiness" })).toBeNull();
+});
+
+it("keeps current baseline checks internal and replaces placeholder statuses", async () => {
+  const { user } = setup([review], false, true);
+  expect(screen.getByText("Internal blocker")).toBeTruthy();
+  expect(screen.queryByText("Not verified")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Client preview" }));
+  expect(screen.queryByText("Internal blocker")).toBeNull();
 });

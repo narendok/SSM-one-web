@@ -96,3 +96,26 @@ it("shows backend blockers and withholds baseline lock while conditions remain",
   expect(screen.queryByRole("button", { name: "Lock baseline" })).toBeNull();
   expect(lock).not.toHaveBeenCalled();
 });
+
+it("shows only current blockers and lock receipts without granting lock actions in feasibility", async () => {
+  read.mockResolvedValue([
+    { requirement_id: "a", revision_number: 2, baseline_id: null, blockers: ["Old blocker"] },
+    { requirement_id: "b", revision_number: 3, baseline_id: null, blockers: ["FW: resolve risk"] },
+    { requirement_id: "c", revision_number: 3, baseline_id: "locked", blockers: [] },
+    { requirement_id: "d", revision_number: 3, baseline_id: null, blockers: [] },
+  ]);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SalesBaselineLock readOnly actorId="sales" opportunityId="op" versionId="v3"
+        requirements={["a", "b", "c", "d"].map(id => ({id, title:id, requirement_number:id, current_revision:3}))} />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText("FW: resolve risk")).toBeTruthy();
+  expect(screen.queryByText("Old blocker")).toBeNull();
+  expect(screen.getByText(/checks unverified/)).toBeTruthy();
+  expect(screen.getByText("Baseline locked")).toBeTruthy();
+  expect(screen.getByText(/Review and lock in Customer inputs/)).toBeTruthy();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(lock).not.toHaveBeenCalled();
+});

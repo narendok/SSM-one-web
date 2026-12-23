@@ -35,6 +35,7 @@ type Props = {
   employees: Employee[];
   onOpenSource: () => void;
   internalDetails?: ReactNode;
+  requirementChecks?: ReactNode;
   allowExample?: boolean;
 };
 type Column = {
@@ -131,6 +132,7 @@ export function SharedFeasibilityAnalysis({
   employees,
   onOpenSource,
   internalDetails,
+  requirementChecks,
   allowExample = false,
 }: Props) {
   const [example, setExample] = useState(false);
@@ -529,13 +531,14 @@ export function SharedFeasibilityAnalysis({
               ],
               ["Client approval", "Not verified"],
               ["Baseline lock", "Not verified"],
-            ].map(([name, value]) => (
+            ].filter(([name]) => example || !requirementChecks || name === "Assigned reviews" || name === "Master revision").map(([name, value]) => (
               <div key={name} className="min-w-0">
                 <dt className="font-medium text-muted-foreground">{name}</dt>
                 <dd className="mt-1 whitespace-pre-wrap break-words">{value}</dd>
               </div>
             ))}
           </dl>
+          {!example && requirementChecks}
           <p className="mt-3 text-xs text-muted-foreground">
             Required reviews, resolved conditions and client approval must match the final
             requirements revision. An authorized start needs a locked approved baseline; this

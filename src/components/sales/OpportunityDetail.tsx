@@ -871,6 +871,10 @@ export function OpportunityDetail({
                   employees={employees}
                   onOpenSource={() => setActiveTab("customer-inputs")}
                   allowExample={allowExample}
+                  requirementChecks={reviewSource && actorId && version.data && linkedRequirements.length > 0 ? (
+                    <SalesBaselineLock readOnly actorId={actorId} opportunityId={opportunity.id}
+                      versionId={version.data.id} requirements={linkedRequirements} />
+                  ) : null}
                   internalDetails={
                     <>
                       <section className="mt-5 rounded-lg border p-3">

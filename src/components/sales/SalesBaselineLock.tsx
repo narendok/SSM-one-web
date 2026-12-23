@@ -18,11 +18,13 @@ export function SalesBaselineLock({
   opportunityId,
   versionId,
   requirements,
+  readOnly = false,
 }: {
   actorId: string;
   opportunityId: string;
   versionId: string;
   requirements: Requirement[];
+  readOnly?: boolean;
 }) {
   const read = useServerFn(readSignedBaselineRequirements);
   const client = useQueryClient();
@@ -34,6 +36,32 @@ export function SalesBaselineLock({
     refetchOnMount: "always",
     refetchInterval: 30_000,
   });
+  if (readOnly) {
+    if (result.isError) return (
+      <div role="alert">Baseline checks unavailable. <Button type="button" size="sm" variant="outline" onClick={() => void result.refetch()}>Retry checks</Button></div>
+    );
+    if (!result.isFetchedAfterMount) return <p role="status">Checking current requirement revisions…</p>;
+    return (
+      <section aria-label="Requirement checks" className="mt-3 space-y-2 text-sm">
+        {requirements.map((requirement) => {
+          const matches = result.data?.filter(row => row.requirement_id === requirement.id &&
+            row.revision_number === requirement.current_revision);
+          const row = matches?.length === 1 ? matches[0] : null;
+          return (
+            <div key={requirement.id} className="border-t pt-2">
+              <p className="font-medium">{requirement.requirement_number} · revision {requirement.current_revision}</p>
+              {!row ? <p>Baseline checks unverified for this revision.</p>
+                : row.blockers.length ? (
+                  <ul className="list-disc pl-5">
+                    {row.blockers.map((message, index) => <li key={index}>{message}</li>)}
+                  </ul>
+                ) : <p>{row.baseline_id ? "Baseline locked" : "No blockers reported. Review and lock in Customer inputs."}</p>}
+            </div>
+          );
+        })}
+      </section>
+    );
+  }
   if (result.isError) return <p role="alert">Baseline lock status could not be loaded.</p>;
   if (!result.isFetchedAfterMount || !result.data?.length) return null;
 
