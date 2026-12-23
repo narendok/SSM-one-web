@@ -578,8 +578,15 @@ export function LinkedOpportunity({
   const opportunityDetail = sales.data?.opportunities.find((item) => item.id === opportunityId);
   const opportunitySource = sales.data?.enquiries.find((item) => item.id === opportunityDetail?.enquiry_id);
   const { specification: selectedSpecification, conflict } = salesSpecificationLink(opportunityDetail, sales.data?.masterSpecifications);
+  const enquiryLink = opportunitySource ? {
+    sourceEnquiry: opportunitySource,
+    onOpenSourceEnquiry: () => {
+      onClose();
+      setSelectedEnquiryId(opportunitySource.id);
+    },
+  } : {};
   if (opportunityId.startsWith("demo-proposal-")) {
-    return <DemoProposalDetail actor={user?.id} id={opportunityId} onClose={onClose} />;
+    return <DemoProposalDetail {...enquiryLink} actor={user?.id} id={opportunityId} onClose={onClose} />;
   }
   if (!opportunityDetail) return null;
   return (
@@ -602,10 +609,7 @@ export function LinkedOpportunity({
             error: "Feasibility source records are unavailable.",
           }
         }
-        onOpenSourceEnquiry={opportunitySource ? () => {
-          onClose();
-          setSelectedEnquiryId(opportunitySource.id);
-        } : undefined}
+        {...enquiryLink}
         onViewSpecification={() => {
           if (opportunityDetail && selectedSpecification) {
             onClose();

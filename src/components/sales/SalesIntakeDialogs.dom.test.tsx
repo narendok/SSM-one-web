@@ -599,7 +599,15 @@ it("carries Sales demo selections through customer linking and proposal review w
     cleanup();
     const { DemoProposalDetail } = await import("./DemoProposalDetail");
     expect(showSaved).toHaveBeenCalledWith(expect.objectContaining({ id: proposal!.id }));
-    render(<DemoProposalDetail actor={demo.user.id} id={proposal!.id} onClose={vi.fn()} />);
+    const openSource = vi.fn();
+    render(<DemoProposalDetail actor={demo.user.id} id={proposal!.id} onClose={vi.fn()}
+      sourceEnquiry={linked} onOpenSourceEnquiry={openSource} />);
+    fireEvent.click(screen.getByText("Parameter differences · 1"));
+    expect(screen.getByText("INT-0047 · Changed")).toBeTruthy();
+    expect(screen.getByText("Enquiry · 24 V")).toBeTruthy();
+    expect(screen.getByText("Specification · 12 V")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", {name: "Open source enquiry"}));
+    expect(openSource).toHaveBeenCalledOnce();
     expect(screen.getByRole("rowheader", { name: /What is the nominal voltage/ })).toBeTruthy();
     expect(screen.getByText("Unit · V")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Product Requirements Specification" })).toBeTruthy();

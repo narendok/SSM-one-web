@@ -1,8 +1,9 @@
+import { EnquiryComparison, type EnquiryComparisonProps } from "./EnquiryComparison";
 import { CustomerBaselineDrafts } from "./CustomerBaselineDrafts";
 import { demoProposals } from "@/lib/demo-enquiries";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
-export function DemoProposalDetail({ actor, id, onClose }: { actor?: string; id: string; onClose: () => void }) {
+export function DemoProposalDetail({ actor, id, onClose, sourceEnquiry, onOpenSourceEnquiry }: EnquiryComparisonProps & { actor?: string; id: string; onClose: () => void }) {
   const proposal = demoProposals(actor ?? "").find(item => item.id === id);
   if (!proposal) return null;
   const { specification } = proposal;
@@ -29,6 +30,8 @@ export function DemoProposalDetail({ actor, id, onClose }: { actor?: string; id:
             )
           )}
         </dl>
+        {sourceEnquiry?.id === proposal.enquiry_id && <EnquiryComparison sourceEnquiry={sourceEnquiry}
+          onOpenSourceEnquiry={onOpenSourceEnquiry} rows={specification.guidedParameters} />}
         <CustomerBaselineDrafts
           key={proposal.id}
           reference={proposal.opportunity_number + " · Demo proposal"}

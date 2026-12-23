@@ -21,6 +21,7 @@ import { SalesBaselineLock } from "./SalesBaselineLock";
 import { SalesProjectStart } from "./SalesProjectStart";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SalesBaselineReview } from "./SalesBaselineReview";
+import { EnquiryComparison, type EnquiryComparisonProps } from "./EnquiryComparison";
 import { CustomerBaselineDrafts } from "./CustomerBaselineDrafts";
 import { SharedFeasibilityAnalysis } from "./SharedFeasibilityAnalysis";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -71,6 +72,7 @@ type Props = {
   departments: Array<{ id: string; name: string; code: string | null }>;
   employees: Array<{ user_id: string; display_name: string | null; official_email: string | null }>;
   feasibilityProvenance: FeasibilityProvenanceState;
+  sourceEnquiry?: EnquiryComparisonProps["sourceEnquiry"];
   onOpenSourceEnquiry?: () => void;
   onViewSpecification: () => void;
   onOpenChange: (open: boolean) => void;
@@ -666,7 +668,7 @@ export function OpportunityDetail({
   employees,
   feasibilityProvenance,
   onViewSpecification,
-  onOpenSourceEnquiry,
+  sourceEnquiry, onOpenSourceEnquiry,
   onOpenChange,
   allowExample = false,
 }: Props) {
@@ -908,10 +910,13 @@ export function OpportunityDetail({
                   />
                 )}
                 {reviewSource && specification && (
+                  <>
+                  {sourceEnquiry?.id === opportunity.enquiry_id && <EnquiryComparison sourceEnquiry={sourceEnquiry}
+                    onOpenSourceEnquiry={onOpenSourceEnquiry} rows={reviewSource.guidedParameters} />}
                   <CustomerBaselineDrafts
                     reference={`${specification.specification_number} · revision ${specification.current_version}`}
                     source={reviewSource}
-                  />
+                  /></>
                 )}
               </TabsContent>
               <TabsContent value="feasibility" className="min-w-0">
