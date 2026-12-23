@@ -253,6 +253,10 @@ it.each([
     const view = render(workspace(3));
     await user.click(screen.getByRole("tab", { name: "Customer inputs" }));
     if (!visible) {
+      expect(screen.getByText(/Check the Master Specification link/)).toBeTruthy();
+      expect(screen.queryByText("Open source view")).toBeNull();
+      expect(screen.queryByText("Edit as new revision")).toBeNull();
+      expect(screen.queryByText("Add Master Specification")).toBeNull();
       expect(screen.queryByRole("button", { name: "PRS preview" })).toBeNull();
       return;
     }

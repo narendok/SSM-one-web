@@ -1,3 +1,4 @@
+import { salesSpecificationLink } from "@/lib/sales-specification-link";
 import { salesOverviewQueryKey } from "@/lib/sales-overview-query";
 import type { SalesOpportunity, MasterSpecificationSummary } from "@/lib/sales";
 import { verifySavedProposal, type ProposalCheck } from "@/lib/verify-saved-proposal";
@@ -330,7 +331,7 @@ export function OpportunityDialog({ actor, onVerified, onDemoSaved, open, onOpen
       opportunities: SalesOpportunity[]; masterSpecifications: MasterSpecificationSummary[];
     }>(salesOverviewQueryKey(actor ?? null));
     const item = overview?.opportunities.find(row => row.id === saved.opportunityId);
-    const spec = overview?.masterSpecifications.find(row => row.opportunity_id === saved.opportunityId);
+    const spec = salesSpecificationLink(item, overview?.masterSpecifications).specification;
     if (!actor || !item || item.customer?.id !== saved.customerId ||
         (item.enquiry_id ?? NONE) !== enquiryId || !spec || spec.id !== saved.specificationId ||
         spec.customer_id !== saved.customerId || spec.current_version !== saved.versionNumber) {

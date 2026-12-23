@@ -1,3 +1,4 @@
+import { salesSpecificationLink } from "@/lib/sales-specification-link";
 import type { salesHandoverInputSchema } from "@/lib/sales-handover-contract";
 import { readSalesRegister } from "@/lib/sales-register";
 import { reviewRevision } from "./review-revision";
@@ -58,6 +59,7 @@ type Props = {
   startBaseline?: { id: string; baseline_number: string } | null;
   opportunity: SalesOpportunity | null;
   initialView?: "overview" | "feasibility" | "handover";
+  specificationConflict?: boolean;
   specification: MasterSpecificationSummary | null;
   requirements: CustomerRequirement[];
   reviews: FeasibilityReview[];
@@ -624,7 +626,8 @@ export function OpportunityDetail({
   startBaseline,
   initialView = "overview",
   opportunity,
-  specification,
+  specification: candidate,
+  specificationConflict = false,
   requirements,
   reviews,
   departments,
@@ -640,6 +643,9 @@ export function OpportunityDetail({
   const [editingSpecification, setEditingSpecification] = useState(false);
   const [refreshState, setRefreshState] = useState<{ opportunityId: string; pending: boolean; receipt: SavedRevision } | null>(null);
   const [handoverOpen, setHandoverOpen] = useState(false);
+  const link = salesSpecificationLink(opportunity, candidate ? [candidate] : []);
+  const conflict = specificationConflict || Boolean(candidate && !link.specification);
+  const specification = conflict ? null : link.specification;
   const version = useQuery({
     queryKey: [
       "opportunity-specification-version",
@@ -750,7 +756,7 @@ export function OpportunityDetail({
                     alone does not convert it.
                   </p>
                 </section>
-                {actorId && startBaseline && (
+                {actorId && !conflict && startBaseline && (
                   <SalesProjectStart
                     key={`${actorId}:${startBaseline.id}`}
                     actorId={actorId}
@@ -763,7 +769,7 @@ export function OpportunityDetail({
                 <section className="border p-3">
                   <h3 className="font-medium">Master Specification</h3>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    {specification
+                    {conflict ? <span role="alert">Check the Master Specification link. A single matching customer and opportunity is required.</span> : specification
                       ? `${specification.specification_number} · revision ${specification.current_version}`
                       : "No saved specification is linked to this opportunity."}
                   </p>
@@ -799,7 +805,7 @@ export function OpportunityDetail({
                       )}
                     </div>
                   )}
-                  {editingSpecification && (!specification || version.data) ? (
+                  {!conflict && (editingSpecification && (!specification || version.data) ? (
                     <SpecificationEditor
                       actorId={actorId}
                       key={JSON.stringify([actorId, version.data?.id ?? opportunity.id])}
@@ -818,7 +824,7 @@ export function OpportunityDetail({
                     >
                       {specification ? "Edit as new revision" : "Add Master Specification"}
                     </Button>
-                  )}
+                  ))}
                 </section>
                 {actorId && linkedRequirements.map((requirement) => (
                     <SubmittedRequirementRows key={requirement.id} actorId={actorId} requirement={requirement} />
@@ -969,7 +975,7 @@ export function OpportunityDetail({
                       value={
                         specification
                           ? `${specification.specification_number} · rev ${specification.current_version}`
-                          : "Not linked"
+                          : conflict ? "Check specification link" : "Not linked"
                       }
                     />
                   </div>

@@ -1,3 +1,4 @@
+import { salesSpecificationLink } from "@/lib/sales-specification-link";
 import { DemoProposalDetail } from "@/components/sales/DemoProposalDetail";
 import { RevisionParameterLabel } from "@/components/sales/RevisionParameterLabel";
 import { SalesEnquiryWithSettings } from "@/components/sales/SalesEnquiryWithSettings";
@@ -118,7 +119,7 @@ function SalesDashboardPage() {
           </Card>
         )}
         <SalesDashboard customers={sales.data?.customers ?? []} enquiries={sales.data?.enquiries ?? []} opportunities={sales.data?.opportunities ?? []} clientProjects={sales.data?.clientProjects ?? null} tickets={sales.data?.supportTickets ?? null} tasks={salesTasks.isError ? null : salesTasks.data ?? null} onOpenEnquiry={(item) => setSelectedEnquiryId(item.id)} />
-        <div><Button type="button" variant="outline" onClick={() => setShowExistingRecords((value) => !value)}>{showExistingRecords ? "Hide existing records" : "Existing records"}</Button>{showExistingRecords && <Card className="mt-3"><CardHeader><CardTitle>Opportunities</CardTitle><CardDescription>Existing records remain available here; opening a proposal keeps its established history and document controls.</CardDescription></CardHeader><CardContent className="space-y-3">{sales.data?.opportunities.map((item) => <div key={item.id} className="flex items-start justify-between gap-3 border-l-2 border-primary/30 pl-3"><div><p className="font-medium">{item.opportunity_number} · {item.name}</p><p className="mt-1 text-xs text-muted-foreground">{item.customer?.legal_name ?? "Customer pending"}</p></div><div className="flex items-center gap-2"><Badge variant="outline">{item.stage.replaceAll("_", " ")}</Badge>{sales.data?.masterSpecifications.find((specification) => specification.opportunity_id === item.id) && <Button size="sm" variant="outline" onClick={() => { const specification = sales.data?.masterSpecifications.find((candidate) => candidate.opportunity_id === item.id); if (specification) setDetail({ opportunity: item, specification }); }}>Open</Button>}</div></div>)}</CardContent></Card>}</div>
+        <div><Button type="button" variant="outline" onClick={() => setShowExistingRecords((value) => !value)}>{showExistingRecords ? "Hide existing records" : "Existing records"}</Button>{showExistingRecords && <Card className="mt-3"><CardHeader><CardTitle>Opportunities</CardTitle><CardDescription>Existing records remain available here; opening a proposal keeps its established history and document controls.</CardDescription></CardHeader><CardContent className="space-y-3">{sales.data?.opportunities.map((item) => <div key={item.id} className="flex items-start justify-between gap-3 border-l-2 border-primary/30 pl-3"><div><p className="font-medium">{item.opportunity_number} · {item.name}</p><p className="mt-1 text-xs text-muted-foreground">{item.customer?.legal_name ?? "Customer pending"}</p></div><div className="flex items-center gap-2"><Badge variant="outline">{item.stage.replaceAll("_", " ")}</Badge>{salesSpecificationLink(item, sales.data?.masterSpecifications).specification && <Button size="sm" variant="outline" onClick={() => { const specification = salesSpecificationLink(item, sales.data?.masterSpecifications).specification; if (specification) setDetail({ opportunity: item, specification }); }}>Open</Button>}</div></div>)}</CardContent></Card>}</div>
         <SalesEnquiryWithSettings key={user?.id} actor={user?.id}
           open={dialog === "enquiry"}
           onSaved={setSelectedEnquiryId}
@@ -576,10 +577,7 @@ export function LinkedOpportunity({
   const sales = useQuery({ ...salesOverviewQueryOptions(user?.id ?? null), refetchOnMount: false });
   const opportunityDetail = sales.data?.opportunities.find((item) => item.id === opportunityId);
   const opportunitySource = sales.data?.enquiries.find((item) => item.id === opportunityDetail?.enquiry_id);
-  const selectedSpecification =
-    sales.data?.masterSpecifications.find(
-      (item) => item.opportunity_id === opportunityDetail?.id,
-    ) ?? null;
+  const { specification: selectedSpecification, conflict } = salesSpecificationLink(opportunityDetail, sales.data?.masterSpecifications);
   const startBaseline = opportunityDetail
     ? sales.data?.baselines.find(
         (baseline) =>
@@ -588,6 +586,7 @@ export function LinkedOpportunity({
             (requirement) =>
               requirement.id === baseline.requirement_id &&
               requirement.opportunity_id === opportunityDetail.id &&
+              requirement.customer_id === opportunityDetail.customer?.id &&
               requirement.current_revision === baseline.revision_number,
           ),
       )
@@ -603,6 +602,7 @@ export function LinkedOpportunity({
         initialView={opportunityView}
         opportunity={opportunityDetail}
         specification={selectedSpecification}
+        specificationConflict={conflict}
         requirements={sales.data?.requirements ?? []}
         reviews={sales.data?.enquiryReviews ?? sales.data?.feasibilityReviews ?? []}
         departments={sales.data?.departments ?? []}
