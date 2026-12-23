@@ -219,13 +219,13 @@ export function Phase9ListPage({
           <h1 className="mt-1 text-2xl font-semibold">{config.title}</h1>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{config.description}</p>
         </div>
-        {complaintFilter ? <Button variant="outline" onClick={clearComplaintFilter}>Show all records</Button> :
+        {complaintFilter && <Button variant="outline" onClick={clearComplaintFilter}>Show all records</Button>}
         <PermissionGate permission={phase9WritePermissions[config.table]}>
           <Button onClick={() => setOpen(true)}>
             <Plus />
             {config.createLabel ?? "New record"}
           </Button>
-        </PermissionGate>}
+        </PermissionGate>
       </div>
       {complaintFilter && <p role="status">Showing records for the selected complaint only.</p>}
       {isComplaintRegister && (
@@ -308,6 +308,20 @@ export function Phase9ListPage({
                         <Link className="block text-primary underline" to="/customer-service/returns" search={{ complaint: String(record.id) }}>
                           Open returns · {record.pendingReturns.join(", ")}
                         </Link>}
+                      {activeComplaintStates.some(state => state === record.status) && <>
+                        {Array.isArray(record.pendingClaims) && !record.pendingClaims.length &&
+                          <PermissionGate permission={phase9WritePermissions.customer_warranty_claims}>
+                            <Link className="block text-primary underline" to="/customer-service/warranty" search={{ complaint: String(record.id) }}>
+                              Warranty history and registration
+                            </Link>
+                          </PermissionGate>}
+                        {Array.isArray(record.pendingReturns) && !record.pendingReturns.length &&
+                          <PermissionGate permission={phase9WritePermissions.customer_returns}>
+                            <Link className="block text-primary underline" to="/customer-service/returns" search={{ complaint: String(record.id) }}>
+                              Return history and registration
+                            </Link>
+                          </PermissionGate>}
+                      </>}
                       {record.owner_user_id ? (
                         record.owner_user_id === user?.id ? "Assigned to me" : "Assigned"
                       ) : (
@@ -457,7 +471,8 @@ export function Phase9ListPage({
           </div>
         )}
         <CreateDialog
-          key={JSON.stringify([user?.id, config.table, dispatchHandoffId])}
+          key={JSON.stringify([user?.id, config.table, dispatchHandoffId, complaintFilter])}
+          sourceId={complaintFilter}
           config={config}
           initialDispatchId={dispatchHandoffId}
           open={open || Boolean(dispatchHandoffId)}
@@ -485,6 +500,7 @@ export function Phase9ListPage({
   );
 }
 function CreateDialog({
+  sourceId,
   config,
   initialDispatchId,
   open,
@@ -493,12 +509,13 @@ function CreateDialog({
 }: {
   config: Phase9Config;
   initialDispatchId?: string;
+  sourceId?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: (id: string, links: Record<string, string | null>) => void;
 }) {
   const { user } = useAuth();
-  const [values, setValues] = useState<Record<string, string>>((): Record<string, string> => initialDispatchId ? { dispatch_id: initialDispatchId } : {});
+  const [values, setValues] = useState<Record<string, string>>((): Record<string, string> => sourceId ? { complaint_id: sourceId } : initialDispatchId ? { dispatch_id: initialDispatchId } : {});
   const [dispatchNumber, setDispatchNumber] = useState("");
   const [searchedDispatchNumber, setSearchedDispatchNumber] = useState("");
   const isComplaint = config.table === "customer_complaints";
@@ -552,27 +569,33 @@ function CreateDialog({
   const usesComplaintSource =
     config.table === "customer_warranty_claims" || config.table === "customer_returns";
   const claims = useQuery({
-    queryKey: ["return-warranty-claims", user?.id],
+    queryKey: ["return-warranty-claims", user?.id, sourceId],
     enabled: Boolean(open && config.table === "customer_returns" && user),
-    queryFn: () => serviceRows(() => supabase
+    queryFn: () => serviceRows(() => {
+      const query = supabase
         .from("customer_warranty_claims")
         .select(
           "id,claim_code,eligibility_status,complaint_id,production_unit_id,unit:production_units!customer_warranty_claims_production_unit_id_fkey(serial_number)",
           { count: "exact" },
         )
-        .order("created_at", { ascending: false }).order("id")),
+        .order("created_at", { ascending: false }).order("id");
+      return sourceId ? query.eq("complaint_id", sourceId) : query;
+    }),
   });
   const matchingClaims = claims.data?.filter(
     (item) => !values.complaint_id || item.complaint_id === values.complaint_id,
   );
   const selectedClaim = matchingClaims?.find((item) => item.id === values.warranty_claim_id);
   const complaints = useQuery({
-    queryKey: ["warranty-complaints", user?.id],
+    queryKey: ["warranty-complaints", user?.id, sourceId],
     enabled: Boolean(open && usesComplaintSource && user),
-    queryFn: () => serviceRows(() => supabase
+    queryFn: () => serviceRows(() => {
+      const query = supabase
         .from("customer_complaints")
         .select("id,complaint_code,title,status,dispatch_id,production_unit_id,unit:production_units!customer_complaints_production_unit_id_fkey(serial_number),dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number)", { count: "exact" })
-        .order("created_at", { ascending: false }).order("id")),
+        .order("created_at", { ascending: false }).order("id");
+      return sourceId ? query.eq("id", sourceId) : query;
+    }),
   });
   const sourceComplaint = complaints.isSuccess ? complaints.data.find((item) => item.id === values.complaint_id) : undefined;
   const conflictingUnits = Boolean(
@@ -592,7 +615,7 @@ function CreateDialog({
     onSuccess: (record, {links}) => {
       if (!isComplaint && !usesComplaintSource) toast.success("Record saved");
       resetSerial();
-      setValues({});
+      setValues(sourceId ? { complaint_id: sourceId } : {});
       onSaved(record.id, links);
       onOpenChange(false);
     },
@@ -671,7 +694,7 @@ function CreateDialog({
                       }))
                     }
                   >
-                    <SelectTrigger id="phase9-complaint_id" disabled={!complaints.isSuccess}>
+                    <SelectTrigger id="phase9-complaint_id" disabled={Boolean(sourceId) || !complaints.isSuccess}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -699,10 +722,10 @@ function CreateDialog({
                   {values.complaint_id && !sourceComplaint && (complaints.isError || complaints.isSuccess) && (
                     <div className="space-y-2">
                       <p role="alert" className="text-sm">The selected complaint could not be verified.</p>
-                      <Button type="button" size="sm" variant="outline"
+                      {!sourceId && <Button type="button" size="sm" variant="outline"
                         onClick={() => setValues((current) => ({ ...current, complaint_id: "", warranty_claim_id: "" }))}>
                         Clear complaint and claim
-                      </Button>
+                      </Button>}
                     </div>
                   )}
                   {complaints.isError && (
@@ -952,6 +975,7 @@ function CreateDialog({
           <Button
             disabled={
               mutation.isPending ||
+              (Boolean(sourceId) && (sourceId !== values.complaint_id || complaints.isFetching || !sourceComplaint)) ||
               (isComplaint && Boolean(serial.trim()) && (searchPending || !selectedUnit)) ||
               sourceComplaint?.status === "CLOSED" ||
               (usesComplaintSource && Boolean(values.complaint_id) && !sourceComplaint) ||

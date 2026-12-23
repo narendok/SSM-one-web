@@ -780,3 +780,47 @@ it.each(["customer_warranty_claims", "customer_returns"] as const)("scopes %s to
   fireEvent.click(screen.getByRole("button", { name: "Show all records" }));
   expect(clear).toHaveBeenCalledOnce();
 });
+
+it.each(["customer_returns", "customer_warranty_claims"] as const)("keeps the complaint pinned during %s registration and verifies saved links", async table => {
+  let saved = false;
+  mock.filter.mockImplementation((source, field, value) => ({
+    range: () => {
+      const data = source === "customer_complaints" ? [
+        { id: "ticket", complaint_code: "CMP-5", status: "OPEN", production_unit_id: "unit", unit: {serial_number: "SN-5"} },
+      ] : saved && source === table ? [
+        { id: "new", complaint_id: "ticket", production_unit_id: "unit", warranty_claim_id: null, claim_code: "WAR-5", return_code: "RMA-5" },
+      ] : [];
+      return {data, count: data.length, error: null};
+    },
+  }));
+  mock.save.mockReset().mockImplementation(async () => { saved = true; return {id:"new"}; });
+  render(<QueryClientProvider client={new QueryClient()}>
+    <Phase9ListPage config={{ ...config, table, createLabel:"Register", inputs: [
+      {key:"complaint_id", label:"Complaint"},
+      {key:table === "customer_returns" ? "return_reason" : "claim_summary", label:"Reason", required:true},
+    ] }} complaintFilter="ticket" />
+  </QueryClientProvider>);
+  fireEvent.click(screen.getByRole("button", {name:"Register"}));
+  await screen.findByText("SN-5");
+  expect(mock.filter).toHaveBeenCalledWith("customer_complaints", "id", "ticket");
+  expect(screen.getByRole("combobox", {name:"Complaint"}).hasAttribute("disabled")).toBe(true);
+  fireEvent.change(screen.getByLabelText(/Reason/), {target:{value:"Fault"}});
+  fireEvent.click(screen.getByRole("button", {name:"Save"}));
+  await screen.findByText(/(RMA-5|WAR-5) registered/);
+  expect(mock.save).toHaveBeenCalledWith({data:{table, payload:expect.objectContaining({complaint_id:"ticket"})}});
+});
+
+it.each(["closed", "inaccessible"])("prevents detached follow-up for a %s complaint", async scenario => {
+  mock.filter.mockImplementation(source => {
+    const data = source === "customer_complaints" && scenario === "closed"
+      ? [{id:"ticket", status:"CLOSED", complaint_code:"CMP-5"}] : [];
+    return {range: () => ({data, count:data.length, error:null})};
+  });
+  render(<QueryClientProvider client={new QueryClient()}>
+    <Phase9ListPage config={{ ...config, createLabel:"Register", inputs:[{key:"complaint_id",label:"Complaint"}] }} complaintFilter="ticket" />
+  </QueryClientProvider>);
+  fireEvent.click(screen.getByRole("button", {name:"Register"}));
+  await screen.findByText(/complaint is closed|complaint could not be verified/);
+  expect(screen.queryByText("Clear complaint and claim")).toBeNull();
+  expect(screen.getByRole("button", {name:"Save"}).hasAttribute("disabled")).toBe(true);
+});
