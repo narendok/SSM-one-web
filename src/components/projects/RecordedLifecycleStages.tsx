@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useLocation } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { ProjectStageAssignment } from "./ProjectStageAssignment";
 import { PermissionGate } from "@/components/PermissionGate";
 import { ProjectStageHandoverDecision } from "./ProjectStageHandoverDecision";
@@ -58,7 +58,7 @@ export function RecordedLifecycleStages({
       const { data, error } = await supabase
         .from("project_process_stage_records")
         .select(
-          "id,status,updated_at,completed_at,lifecycle_template_version,predecessor_record_id,owner_employee_id,reviewer_employee_id,stage:company_process_stages(stage_code,title,sort_order,requires_gated_handover),owner:employees!project_process_stage_records_owner_employee_id_fkey(display_name),reviewer:employees!project_process_stage_records_reviewer_employee_id_fkey(display_name)",
+          "id,linked_task_id,status,updated_at,completed_at,lifecycle_template_version,predecessor_record_id,owner_employee_id,reviewer_employee_id,stage:company_process_stages(stage_code,title,sort_order,requires_gated_handover),owner:employees!project_process_stage_records_owner_employee_id_fkey(display_name),reviewer:employees!project_process_stage_records_reviewer_employee_id_fkey(display_name)",
         )
         .eq("project_id", projectId);
       if (error) throw error;
@@ -76,6 +76,28 @@ export function RecordedLifecycleStages({
     }
   }, [hash, stages.data, stages.isFetchedAfterMount]);
   const visibleIds = (stages.data ?? []).map((stage) => stage.id);
+  const taskIds = [...new Set((stages.data ?? []).flatMap(stage =>
+    stage.linked_task_id ? [stage.linked_task_id] : []))].sort();
+  const tasks = useQuery({
+    queryKey: ["project_tasks", projectId, "stage-links", actorId, taskIds],
+    enabled: stages.isFetchedAfterMount && !stages.isError && taskIds.length > 0,
+    refetchOnMount: "always",
+    retry: false,
+    queryFn: async () => {
+      const rows = [];
+      for (let i = 0; i < taskIds.length; i += 50) {
+        const { data, error } = await supabase.from("project_tasks")
+          .select("id,project_id,title,status,due_date")
+          .eq("project_id", projectId)
+          .in("id", taskIds.slice(i, i + 50));
+        if (error) throw error;
+        rows.push(...(data ?? []).filter(row => row.project_id === projectId));
+      }
+      return rows;
+    },
+  });
+  const visibleTasks = new Map((tasks.isSuccess && tasks.isFetchedAfterMount ? tasks.data : [])
+    .map(task => [task.id, task]));
   const dependencies = useQuery({
     queryKey: ["recorded-lifecycle-dependencies", actorId, projectId, visibleIds],
     enabled: stages.isFetchedAfterMount && !stages.isError && visibleIds.length > 0,
@@ -109,6 +131,12 @@ export function RecordedLifecycleStages({
         </p>
       ) : (
         <>
+          {tasks.isError && (
+            <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
+              Linked tasks could not be loaded.
+              <Button variant="outline" size="sm" onClick={() => void tasks.refetch()}>Retry linked tasks</Button>
+            </div>
+          )}
           {dependencies.isError && (
             <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
               Linked stage dependencies could not be loaded.
@@ -119,6 +147,7 @@ export function RecordedLifecycleStages({
           )}
           <ol className="divide-y">
             {stages.data.map((record) => {
+              const task = record.linked_task_id ? visibleTasks.get(record.linked_task_id) : undefined;
               const handover =
                 !handovers.isError &&
                 handovers.data?.find((row) => row.stage_record_id === record.id);
@@ -174,6 +203,25 @@ export function RecordedLifecycleStages({
                       </div>
                     )}
                   </dl>
+                  {record.linked_task_id && (
+                    <div className="flex flex-wrap items-center gap-2 rounded border px-3 py-2">
+                      <span className="font-medium">Linked task</span>
+                      {task ? (
+                        <>
+                          <Link to="/tasks" search={{ assignee: undefined, task: task.id }}
+                            className="break-words text-primary underline underline-offset-4">
+                            {task.title}
+                          </Link>
+                          <Badge variant={task.status === "blocked" ? "destructive" : "outline"}>{label(task.status)}</Badge>
+                          <span className="text-muted-foreground">{task.due_date ? "Due " + task.due_date : "No due date"}</span>
+                        </>
+                      ) : (
+                        <span className="text-muted-foreground">
+                          {tasks.isFetching ? "Loading linked task…" : "Linked task unavailable"}
+                        </span>
+                      )}
+                    </div>
+                  )}
                   {predecessors.size > 0 && (
                     <ul
                       className="list-disc space-y-1 pl-5 text-muted-foreground"

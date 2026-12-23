@@ -4,7 +4,8 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { RecordedLifecycleStages } from "./RecordedLifecycleStages";
 
-const { stageRead, dependencyRead } = vi.hoisted(() => ({
+const { stageRead, dependencyRead, taskRead } = vi.hoisted(() => ({
+  taskRead: vi.fn(),
   stageRead: vi.fn(),
   dependencyRead: vi.fn(),
 }));
@@ -12,13 +13,17 @@ vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     from: (table: string) => ({
       select: () => ({
-        eq: stageRead,
+        eq: table === "project_tasks" ? (field: string, id: string) => ({in: (key:string, ids:string[]) => taskRead(field,id,key,ids)}) : stageRead,
         in: dependencyRead,
       }),
     }),
   },
 }));
-vi.mock("@tanstack/react-router", () => ({ useLocation: () => "" }));
+vi.mock("@tanstack/react-router", () => ({
+  useLocation: () => "",
+  Link: ({ to, search, children }: { to:string; search:{task:string}; children:React.ReactNode }) =>
+    <a href={to + "?task=" + search.task}>{children}</a>,
+}));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/project-stage-work.functions", () => ({
   readProjectStageWorkAvailability: async () => false,
@@ -81,4 +86,34 @@ it("preserves visible stage records when dependency access fails", async () => {
   mount();
   expect(await screen.findByText("Linked stage dependencies could not be loaded.")).toBeTruthy();
   expect(screen.getByRole("heading", { name: "SCOPE · Scope" })).toBeTruthy();
+});
+
+it("links visible work by exact project and task without leaking unrelated or hidden records", async () => {
+  stageRead.mockResolvedValue({data:[{...design,linked_task_id:"task-a"},{...scope,linked_task_id:"task-b"}],error:null});
+  dependencyRead.mockResolvedValue({data:[],error:null});
+  taskRead.mockResolvedValue({data:[
+    {id:"task-a",project_id:"project",title:"Confirm connector",status:"in_review",due_date:"2026-10-25"},
+    {id:"task-b",project_id:"another",title:"Private task",status:"done",due_date:null},
+  ],error:null});
+  mount();
+  const link = await screen.findByRole("link",{name:"Confirm connector"});
+  expect(link.getAttribute("href")).toBe("/tasks?task=task-a");
+  expect(taskRead).toHaveBeenCalledWith("project_id","project","id",["task-a","task-b"]);
+  expect(screen.getByText("Due 2026-10-25")).toBeTruthy();
+  expect(screen.getByText("in review")).toBeTruthy();
+  expect(screen.queryByText("Private task")).toBeNull();
+  expect(screen.getByText("Linked task unavailable")).toBeTruthy();
+});
+
+it("retries failed task reads without reloading the stage", async () => {
+  stageRead.mockResolvedValue({data:[{...scope,linked_task_id:"task"}],error:null});
+  dependencyRead.mockResolvedValue({data:[],error:null});
+  taskRead.mockResolvedValueOnce({data:null,error:new Error("denied")})
+    .mockResolvedValueOnce({data:[{id:"task",project_id:"project",title:"Test board",status:"blocked"}],error:null});
+  mount();
+  const retry = await screen.findByRole("button",{name:"Retry linked tasks"});
+  expect(screen.getByText("SCOPE · Scope")).toBeTruthy();
+  retry.click();
+  expect(await screen.findByRole("link",{name:"Test board"})).toBeTruthy();
+  expect(stageRead).toHaveBeenCalledTimes(1);
 });
