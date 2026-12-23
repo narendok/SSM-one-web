@@ -2,7 +2,7 @@
 
 import { GuidedRequirementWizardDialog } from "./GuidedRequirementWizardDialog";
 import { act } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Toaster } from "sonner";
 import { useState } from "react";
@@ -12,17 +12,18 @@ import { EnquiryDialog, OpportunityDialog } from "./SalesIntakeDialogs";
 
 const verify = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/verify-saved-proposal", () => ({ verifySavedProposal: verify }));
+const reviseDraft = vi.fn();
 const linkCustomer = vi.fn();
 const createEnquiry = vi.fn();
 const createOpportunity = vi.fn();
 const saveSpecification = vi.fn();
 const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
 
-vi.mock("@/lib/sales.functions", () => ({ linkEnquiryCustomer:"linkCustomer", createCustomer: "createCustomer", createSalesEnquiry: "createSalesEnquiry", createSalesOpportunity: "createSalesOpportunity" }));
+vi.mock("@/lib/sales.functions", () => ({ reviseDraftEnquiry: "reviseDraftEnquiry", linkEnquiryCustomer:"linkCustomer", createCustomer: "createCustomer", createSalesEnquiry: "createSalesEnquiry", createSalesOpportunity: "createSalesOpportunity" }));
 vi.mock("@/lib/master-specifications.functions", () => ({ saveMasterSpecification: "saveMasterSpecification" }));
 vi.mock("@tanstack/react-start", async () => {
   const actual = await vi.importActual<typeof import("@tanstack/react-start")>("@tanstack/react-start");
-  return { ...actual, useServerFn: (operation: string) => operation === "linkCustomer" ? linkCustomer : operation === "createSalesEnquiry" ? createEnquiry : operation === "createSalesOpportunity" ? createOpportunity : saveSpecification };
+  return { ...actual, useServerFn: (operation: string) => operation === "reviseDraftEnquiry" ? reviseDraft : operation === "linkCustomer" ? linkCustomer : operation === "createSalesEnquiry" ? createEnquiry : operation === "createSalesOpportunity" ? createOpportunity : saveSpecification };
 });
 
 const customer = { id: "customer-1", customer_code: "CUST-001", legal_name: "Northwind", display_name: null, customer_type: "prospect", industry: null, primary_email: null, primary_phone: null, account_owner_user_id: null, status: "active", created_at: "2026-10-09T00:00:00Z", updated_at: "2026-10-09T00:00:00Z" };
@@ -884,4 +885,47 @@ it("includes the focused parameter value when submitting an enquiry without blur
   expect(createEnquiry).toHaveBeenCalledWith({ data: expect.objectContaining({
     requirementSummary: expect.stringContaining("INT-0012: Updated value"),
   }) });
+});
+
+it("reopens the saved demo enquiry from the active overview and starts the next enquiry clean", async () => {
+  const auth = await import("@/lib/demo-auth");
+  const store = await import("@/lib/demo-enquiries");
+  const { salesOverviewQueryOptions } = await import("@/lib/sales-overview-query");
+  const { SalesEnquiryWithSettings } = await import("./SalesEnquiryWithSettings");
+  const { EnquiryDetail } = await import("./EnquiryDetail");
+  const actor = auth.loginAsTestAccount(auth.DEPARTMENT_TEST_ACCOUNTS.find(account => account.id === "sales")!).user.id;
+  const client = new QueryClient();
+  function Overview() {
+    const sales = useQuery(salesOverviewQueryOptions(actor));
+    const [open, setOpen] = useState(true);
+    const [selected, select] = useState<string | null>(null);
+    if (!sales.data) return null;
+    return <>
+      <button onClick={() => setOpen(true)}>Start another enquiry</button>
+      <SalesEnquiryWithSettings actor={actor} open={open} onOpenChange={setOpen} onSaved={select}
+        customers={sales.data.customers} contacts={[]} employees={[]} />
+      <EnquiryDetail actorId={actor} canEdit enquiry={sales.data.enquiries.find(row => row.id === selected) ?? null}
+        onOpenChange={next => { if (!next) select(null); }} />
+    </>;
+  }
+  try {
+    render(<QueryClientProvider client={client}><Overview /></QueryClientProvider>);
+    const summary = await screen.findByPlaceholderText(/What is being requested/);
+    fireEvent.change(summary, {target:{value:"Pilot batch\n\nSelected Master Parameters (1):\nINT-0047: 24 V"}});
+    fireEvent.change(screen.getByLabelText("Review INT-0047"), {target:{value:"12 V"}});
+    fireEvent.click(screen.getByText("Save demo draft"));
+    fireEvent.click(await screen.findByText("Edit draft requirements"));
+    const answer = await screen.findByLabelText("Review INT-0047") as HTMLTextAreaElement;
+    expect(answer.value).toBe("12 V");
+    fireEvent.change(answer, {target:{value:"48 V"}});
+    fireEvent.click(screen.getByText("Save changes"));
+    expect(await screen.findByText("48 V")).toBeTruthy();
+    fireEvent.keyDown(document, {key:"Escape"});
+    fireEvent.click(await screen.findByText("Start another enquiry"));
+    expect((await screen.findByPlaceholderText(/What is being requested/) as HTMLTextAreaElement).value).toBe("");
+    expect(screen.queryByLabelText("Review INT-0047")).toBeNull();
+    expect(store.demoEnquiries(actor)).toHaveLength(1);
+    expect(reviseDraft).not.toHaveBeenCalled();
+    expect(createEnquiry).not.toHaveBeenCalled();
+  } finally { cleanup(); client.clear(); auth.clearStoredTestSession(); store.resetDemoEnquiries(); }
 });
