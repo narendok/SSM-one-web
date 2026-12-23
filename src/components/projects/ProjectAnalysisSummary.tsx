@@ -1,3 +1,4 @@
+import { ProjectExpenseSummary } from "./ProjectExpenseSummary";
 import { lifecycleExample } from "@/lib/lifecycle-example";
 import { ProjectApprovedBaseline } from "./ProjectApprovedBaseline";
 import { useMemo, useState } from "react";
@@ -241,6 +242,8 @@ export function ProjectAnalysisSummary({ project, actorId }: { project: Project;
           <p className="text-xs text-muted-foreground">Design reference unavailable</p>
         )}
       </Card>
+
+      {viewMode === "internal" && <ProjectExpenseSummary key={project.id + ":" + (actorId ?? "")} projectId={project.id} actorId={actorId} />}
 
       {/* 2. Executive KPI Strip */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
