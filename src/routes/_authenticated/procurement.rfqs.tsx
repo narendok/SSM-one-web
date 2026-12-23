@@ -10,7 +10,11 @@ import { Check, FileText, Plus, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { createQuotation, createRfq, reviewPhase6Record } from "@/lib/phase6.functions";
-import { inr } from "@/lib/procurement";
+import {
+  QuoteComparison,
+  subtotal,
+  type Offer as Quotation,
+} from "@/components/procurement/QuoteComparison";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -81,17 +85,7 @@ type Rfq = {
     vendor?: { name: string; is_active: boolean; supplier_status: string } | null;
   }[];
 };
-type Quotation = {
-  id: string;
-  quotation_number: string;
-  status: string;
-  quoted_at: string | null;
-  valid_until: string | null;
-  lead_time_days: number | null;
-  vendor?: { name: string } | null;
-  rfq?: { rfq_number: string } | null;
-  items?: { quantity: number; unit_price: number }[];
-};
+
 type QuoteLine = {
   mpn: string;
   description: string;
@@ -114,33 +108,59 @@ function RfqsPage() {
 function Register({ actorId, request }: { actorId: string; request?: string }) {
   const navigate = Route.useNavigate();
   const [rfqOpen, setRfqOpen] = useState(Boolean(request));
+  const [compareId, setCompareId] = useState("");
   const [quoteFor, setQuoteFor] = useState<Rfq | null>(null);
   const qc = useQueryClient();
-  const { data: rfqs = [], isLoading: rfqsLoading } = useQuery({
+  const {
+    data: rfqs = [],
+    isLoading: rfqsLoading,
+    isError: rfqsError,
+    refetch: reloadrfqs,
+  } = useQuery({
     queryKey: ["rfqs", actorId],
-    queryFn: async () => {
-      const { data, error } = await sb
-        .from("rfqs")
-        .select(
-          "*, purchase_request:purchase_requests(request_number), vendors:rfq_vendors(id,vendor_id,status,vendor:vendors(name,is_active,supplier_status))",
-        )
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as Rfq[];
-    },
+    queryFn: () =>
+      readInventoryPages<Rfq>(async (from, to) => {
+        const { data, error, count } = await sb
+          .from("rfqs")
+          .select(
+            "*, purchase_request:purchase_requests(request_number), vendors:rfq_vendors(id,vendor_id,status,vendor:vendors(name,is_active,supplier_status))",
+            { count: "exact" },
+          )
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to);
+        if (error) throw error;
+        return { data, count };
+      }),
   });
-  const { data: quotations = [], isLoading: quotationsLoading } = useQuery({
+  const {
+    data: quotations = [],
+    isLoading: quotationsLoading,
+    isError: quotationsError,
+    refetch: reloadquotations,
+  } = useQuery({
     queryKey: ["quotations", actorId],
-    queryFn: async () => {
-      const { data, error } = await sb
-        .from("quotations")
-        .select(
-          "*, vendor:vendors(name), rfq:rfqs(rfq_number), items:quotation_items(quantity,unit_price)",
+    queryFn: () =>
+      readInventoryPages<Quotation>(async (from, to) => {
+        const { data, error, count } = await sb
+          .from("quotations")
+          .select(
+            "id,rfq_id,quotation_number,vendor_id,currency,status,lead_time_days,payment_terms,valid_until,quoted_at,source_file_path,vendor:vendors(name),rfq:rfqs(rfq_number),items:quotation_items(quantity,unit_price,mpn,description,lead_time_days,moq),item_count:quotation_items(count)",
+            { count: "exact" },
+          )
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to);
+        if (error) throw error;
+        if (
+          data?.some(
+            (q: Quotation & { item_count: { count: number }[] }) =>
+              q.items?.length !== q.item_count?.[0]?.count,
+          )
         )
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as Quotation[];
-    },
+          throw new Error("Incomplete quote lines");
+        return { data, count };
+      }),
   });
   const review = useMutation({
     mutationFn: ({ id, decision }: { id: string; decision: string }) =>
@@ -159,6 +179,21 @@ function Register({ actorId, request }: { actorId: string; request?: string }) {
     [quotations],
   );
 
+  const comparison = rfqs.find((r) => r.id === compareId);
+  if (rfqsError || quotationsError)
+    return (
+      <div role="alert" className="p-6">
+        Could not verify RFQs and quotes.{" "}
+        <Button
+          onClick={() => {
+            void reloadrfqs();
+            void reloadquotations();
+          }}
+        >
+          Retry
+        </Button>
+      </div>
+    );
   return (
     <div className="space-y-4 p-4 md:p-6">
       <div className="flex flex-wrap items-center gap-2">
@@ -214,6 +249,15 @@ function Register({ actorId, request }: { actorId: string; request?: string }) {
                     <Badge variant="secondary">{label(rfq.status)}</Badge>
                   </TableCell>
                   <TableCell>
+                    <Button
+                      className="mr-2"
+                      variant="outline"
+                      size="sm"
+                      disabled={quotationsLoading}
+                      onClick={() => setCompareId(rfq.id)}
+                    >
+                      Compare quotes
+                    </Button>{" "}
                     <PermissionGate permission="procurement.edit" fallback="Read only">
                       <Button
                         disabled={!canQuote(rfq.status)}
@@ -257,18 +301,15 @@ function Register({ actorId, request }: { actorId: string; request?: string }) {
               <EmptyRow span={7} label="No supplier quotations recorded" />
             ) : (
               quotations.map((quote) => {
-                const value =
-                  quote.items?.reduce(
-                    (sum, item) => sum + Number(item.quantity) * Number(item.unit_price),
-                    0,
-                  ) ?? 0;
+                const value = subtotal(quote);
+
                 const done = ["CONFIRMED", "REJECTED", "EXPIRED"].includes(quote.status);
                 return (
                   <TableRow key={quote.id}>
                     <TableCell className="font-medium">{quote.quotation_number}</TableCell>
                     <TableCell>{quote.vendor?.name ?? "—"}</TableCell>
                     <TableCell>{quote.rfq?.rfq_number ?? "Direct"}</TableCell>
-                    <TableCell>{inr(value)}</TableCell>
+                    <TableCell>{value}</TableCell>
                     <TableCell>{quote.valid_until ?? "—"}</TableCell>
                     <TableCell>
                       <Badge variant={quote.status === "REJECTED" ? "destructive" : "secondary"}>
@@ -316,6 +357,9 @@ function Register({ actorId, request }: { actorId: string; request?: string }) {
             onCreated={() => qc.invalidateQueries({ queryKey: ["rfqs"] })}
           />
         </PermissionGate>
+      )}
+      {comparison && (
+        <QuoteComparison rfq={comparison} quotes={quotations} onClose={() => setCompareId("")} />
       )}
       {quoteFor && (
         <PermissionGate permission="procurement.edit">
