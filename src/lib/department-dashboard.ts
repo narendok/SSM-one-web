@@ -1,3 +1,4 @@
+import { orderQueues, reviewStatuses, type PurchaseQueue } from "./purchase-queues";
 import { workspaceForDepartment } from "./department-workspace-navigation";
 import { activeComplaintStates, complaintDay, noRecordedResponse, type DashboardComplaintQueue } from "./service-complaint";
 import { supabase } from "@/integrations/supabase/client";
@@ -34,6 +35,7 @@ export function departmentAccessLabel(label: string) {
 }
 
 export type DashboardMetric = {
+  purchaseQueue?: PurchaseQueue;
   complaintQueue?: DashboardComplaintQueue;
   paymentStatus?: "APPROVED" | "BLOCKED";
   label: string;
@@ -270,15 +272,15 @@ export async function fetchDepartmentDashboard(department: DashboardDepartment, 
 
   if (department === "procurement") {
     const [openOrders, pendingReceipts, openRequests] = await Promise.all([
-      count("purchase_orders", (query) => query.in("status", ["DRAFT", "SENT", "PARTIALLY_RECEIVED"])),
-      count("purchase_orders", (query) => query.in("status", ["SENT", "PARTIALLY_RECEIVED"])),
-      count("purchase_requests", (query) => query.in("status", ["DRAFT", "SUBMITTED", "PENDING_APPROVAL"])),
+      count("purchase_orders", (query) => query.in("status", [...orderQueues.open])),
+      count("purchase_orders", (query) => query.in("status", [...orderQueues.receiving])),
+      count("purchase_requests", (query) => query.in("status", reviewStatuses)),
     ]);
     return {
       metrics: [
-        { label: "Open purchase orders", value: openOrders, detail: "Draft, sent or partially received" },
-        { label: "Receiving queue", value: pendingReceipts, detail: "Orders waiting for inwarding", tone: pendingReceipts ? "attention" : "default" },
-        { label: "Purchase requests", value: openRequests, detail: "Requests awaiting processing", tone: openRequests ? "attention" : "default" },
+        { label: "Open purchase orders", purchaseQueue: "open", value: openOrders, detail: "Draft, sent or partially received" },
+        { label: "Receiving queue", purchaseQueue: "receiving", value: pendingReceipts, detail: "Orders waiting for inwarding", tone: pendingReceipts ? "attention" : "default" },
+        { label: "Requests awaiting review", purchaseQueue: "review", value: openRequests, detail: "Requests awaiting processing", tone: openRequests ? "attention" : "default" },
         { label: "Blocked work", value: pulse.blocked.length, detail: "Operations tasks needing attention", tone: pulse.blocked.length ? "critical" : "default" },
       ],
       actions: [

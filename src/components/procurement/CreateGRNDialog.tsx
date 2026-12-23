@@ -136,7 +136,7 @@ export function CreateGRNDialog({
       });
       toast.success(existingId?"Existing inventory part linked":`${quickAdd.mpn} added to inventory — it is flagged for review so you can finish the details later.`);
       setQuickAdd(null);
-      await qc.invalidateQueries({ queryKey: ["purchase_orders"] });
+      await qc.invalidateQueries({ queryKey: ["purchase_orders"] }); void qc.invalidateQueries({queryKey:["department_dashboard","procurement"]});
       await qc.invalidateQueries({ queryKey: ["procurement_parts"] });
       qc.invalidateQueries({ queryKey: ["components"] });
     } catch (e: any) {
@@ -221,7 +221,7 @@ export function CreateGRNDialog({
           }) },
         } : undefined,
       );
-      qc.invalidateQueries({ queryKey: ["purchase_orders"] });
+      qc.invalidateQueries({ queryKey: ["purchase_orders"] }); void qc.invalidateQueries({queryKey:["department_dashboard","procurement"]});
       qc.invalidateQueries({ queryKey: ["grns"] });
       qc.invalidateQueries({ queryKey: ["procurement_parts"] });
       qc.invalidateQueries({ queryKey: ["components"] });

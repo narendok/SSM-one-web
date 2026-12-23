@@ -118,7 +118,7 @@ export function CreatePODialog({
         })),
       });
       toast.success(`${res.po_number} created — ${inr(res.total_amount)}`);
-      qc.invalidateQueries({ queryKey: ["purchase_orders"] });
+      qc.invalidateQueries({ queryKey: ["purchase_orders"] }); void qc.invalidateQueries({queryKey:["department_dashboard","procurement"]});
       onCreated?.(res.po_id);
       onOpenChange(false);
       setVendorId("");

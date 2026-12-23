@@ -1,3 +1,4 @@
+import { reviewStatuses } from "@/lib/purchase-queues";
 import { useAuth } from "@/hooks/useAuth";
 import { readInventoryPages } from "@/lib/assignment-pages";
 import { TaskSourceDetail } from "@/components/tasks/TaskSourceDetail";
@@ -43,7 +44,8 @@ import { toast } from "sonner";
 import { Link } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_authenticated/procurement/requests")({
-  validateSearch: (search: Record<string, unknown>): { request?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { request?: string; queue?: "review" } => ({
+    queue: z.literal("review").optional().catch(undefined).parse(search.queue),
     request: z.string().uuid().optional().parse(search.request),
   }),
   component: SourceRoute,
@@ -66,7 +68,7 @@ export const Route = createFileRoute("/_authenticated/procurement/requests")({
   }),
 });
 
-export function PurchaseRequestsPage({ actorId }: { actorId: string }) {
+export function PurchaseRequestsPage({ actorId, reviewOnly = false }: { actorId: string; reviewOnly?: boolean }) {
   const [open, setOpen] = useState(false);
   const qc = useQueryClient();
   const {
@@ -92,6 +94,7 @@ export function PurchaseRequestsPage({ actorId }: { actorId: string }) {
       }),
   });
   function refreshRequests() {
+    void qc.invalidateQueries({queryKey:["department_dashboard","procurement"]});
     for (const key of [
       "purchase_requests",
       "approved_purchase_requests",
@@ -100,6 +103,8 @@ export function PurchaseRequestsPage({ actorId }: { actorId: string }) {
       void qc.invalidateQueries({ queryKey: [key] });
     }
   }
+  const awaiting = requests.filter(r => reviewStatuses.includes(r.status));
+  const visible = reviewOnly ? awaiting : requests;
   const active = useMemo(
     () =>
       requests.filter((request) => !["CONVERTED", "CANCELLED", "REJECTED"].includes(request.status))
@@ -151,7 +156,7 @@ export function PurchaseRequestsPage({ actorId }: { actorId: string }) {
             <Stat
               label="Awaiting review"
               value={
-                requests.filter((r) => ["SUBMITTED", "UNDER_REVIEW"].includes(r.status)).length
+                awaiting.length
               }
             />
             <Stat
@@ -159,6 +164,7 @@ export function PurchaseRequestsPage({ actorId }: { actorId: string }) {
               value={requests.filter((r) => r.source_type === "BOM_SHORTAGE").length}
             />
           </div>
+          {reviewOnly && <p role="status">Showing requests awaiting review. <Link className="underline" to="/procurement/requests" search={{}}>Show all requests</Link></p>}
           <Card className="overflow-x-auto">
             <Table>
               <TableHeader>
@@ -174,14 +180,14 @@ export function PurchaseRequestsPage({ actorId }: { actorId: string }) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {requests.length === 0 ? (
+                {visible.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
-                      No purchase requests yet
+                      {reviewOnly ? "No requests awaiting review" : "No purchase requests yet"}
                     </TableCell>
                   </TableRow>
                 ) : (
-                  requests.map((r) => (
+                  visible.map((r) => (
                     <TableRow key={r.id}>
                       <TableCell className="font-medium">
                         <Link
@@ -366,7 +372,7 @@ function RequestDialog({
   );
 }
 function SourceRoute() {
-  const { request } = Route.useSearch();
+  const { request, queue } = Route.useSearch();
   const { user } = useAuth();
   if (!user) return null;
   return (
@@ -374,7 +380,7 @@ function SourceRoute() {
       {request ? (
         <TaskSourceDetail kind="request" id={request} />
       ) : (
-        <PurchaseRequestsPage key={user.id} actorId={user.id} />
+        <PurchaseRequestsPage key={user.id} actorId={user.id} reviewOnly={queue === "review"} />
       )}
     </PermissionGate>
   );

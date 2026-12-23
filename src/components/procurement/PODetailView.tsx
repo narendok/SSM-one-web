@@ -61,7 +61,7 @@ export function PODetailView({
   }, [po?.id]);
 
   function refresh() {
-    qc.invalidateQueries({ queryKey: ["purchase_orders"] });
+    qc.invalidateQueries({ queryKey: ["purchase_orders"] }); void qc.invalidateQueries({queryKey:["department_dashboard","procurement"]});
     qc.invalidateQueries({queryKey:["po-dispatch"]});
   }
 

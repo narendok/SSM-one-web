@@ -1,3 +1,4 @@
+import { matchesOrderQueue } from "@/lib/purchase-queues";
 import {DeliveryOwner} from "@/components/procurement/DeliveryOwner";
 import {useAuth} from "@/hooks/useAuth";
 import { z } from "zod";
@@ -29,7 +30,7 @@ import {
 } from "@/lib/procurement";
 
 export const Route = createFileRoute("/_authenticated/procurement/orders")({
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (search: Record<string, unknown>): {order:string|undefined;queue?:"open"|"receiving"} => ({ queue:z.enum(["open","receiving"]).optional().catch(undefined).parse(search.queue),
     order: z.string().uuid().optional().catch(undefined).parse(search.order),
   }),
   component: () => <PermissionGate permission="procurement.view"><OrdersPage /></PermissionGate>,
@@ -48,10 +49,10 @@ export const Route = createFileRoute("/_authenticated/procurement/orders")({
 function OrdersPage(){const {user}=useAuth();return user?<Register key={user.id} actor={user.id}/>:null}
 function Register({actor}:{actor:string}){
  const {data:today=purchaseDay()}=useQuery({queryKey:["purchase-calendar"],queryFn:async()=>purchaseDay(),refetchInterval:60000});
-  const { order } = Route.useSearch();
+  const { order, queue } = Route.useSearch();
   const navigate = Route.useNavigate();
   const [q, setQ] = useState("");
-  const [status, setStatus] = useState("all");
+  const [localStatus, setStatus] = useState("all"); const status = queue ?? localStatus;
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [creating, setCreating] = useState(false);
@@ -69,8 +70,8 @@ function Register({actor}:{actor:string}){
   const { data: orders = [], isLoading, isError, refetch } = useQuery({ queryKey: ["purchase_orders", actor], queryFn: fetchPurchaseOrders,refetchInterval:300000 });
 
   const stats = useMemo(() => {
-    const open = orders.filter((o) => o.status === "DRAFT" || o.status === "SENT" || o.status === "PARTIALLY_RECEIVED");
-    const pendingInward = orders.filter((o) => o.status === "SENT" || o.status === "PARTIALLY_RECEIVED");
+    const open = orders.filter((o) => matchesOrderQueue(o.status,"open"));
+    const pendingInward = orders.filter((o) => matchesOrderQueue(o.status,"receiving"));
     const values = new Map<string, number>();
     for (const order of open) {
       values.set(order.currency, (values.get(order.currency) ?? 0) + Number(order.total_amount ?? 0));
@@ -84,7 +85,7 @@ function Register({actor}:{actor:string}){
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
     return orders.filter((o) => {
-      if (status !== "all" && o.status !== status) return false;
+      if (!matchesOrderQueue(o.status,status)) return false;
       if (pendingOnly && poPendingQty(o) <= 0) return false;
       if (s && !(o.po_number.toLowerCase().includes(s) || (o.vendor?.name ?? "").toLowerCase().includes(s))) return false;
       const d = o.created_at.slice(0, 10);
@@ -126,10 +127,10 @@ function Register({actor}:{actor:string}){
           <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input className="pl-8" placeholder="Search PO number or vendor…" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        <Select value={status} onValueChange={setStatus}>
+        <Select value={status} onValueChange={v => { setStatus(v); if(queue) void navigate({search:{order},replace:true}); }}>
           <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All statuses</SelectItem>
+            <SelectItem value="all">All statuses</SelectItem><SelectItem value="open">Open orders</SelectItem><SelectItem value="receiving">Awaiting receipt</SelectItem>
             {PO_STATUSES.map((s) => <SelectItem key={s} value={s}>{statusLabel(s)}</SelectItem>)}
           </SelectContent>
         </Select>
@@ -192,9 +193,9 @@ function Register({actor}:{actor:string}){
         onOpenChange={(v) => {
           if (v) return;
           setDetailId(null);
-          if (order) void navigate({ search: { order: undefined }, replace: true });
+          if (order) void navigate({ search: { order: undefined, queue }, replace: true });
         }}
-        onReceive={(po) => { setDetailId(null); if (order) void navigate({ search: { order: undefined }, replace: true }); setGrnFor(po.id); }}
+        onReceive={(po) => { setDetailId(null); if (order) void navigate({ search: { order: undefined, queue }, replace: true }); setGrnFor(po.id); }}
       />
       <CreateGRNDialog
         open={!!grnFor}
