@@ -13,6 +13,7 @@ const interviewSchema = z.object({
 });
 
 const feedbackSchema = z.object({
+  previous: z.object({ id: z.string().uuid(), submitted_at: z.string().datetime({offset:true}).nullable() }).nullable(),
   roundId: z.string().uuid(),
   rating: z.number().min(1).max(5).nullable(),
   recommendation: z.enum(["strong_yes", "yes", "mixed", "no"]).nullable(),
@@ -263,7 +264,7 @@ export const submitInterviewFeedback = createServerFn({ method: "POST" })
     if (!recruitmentManager && round.interviewer_user_id !== context.userId) throw new Error("You can only submit feedback for your own interview.");
     if (["cancelled", "canceled"].includes(round.status.toLowerCase()))
       throw new Error("This interview was cancelled. Refresh the candidate journey.");
-    const { data: feedback, error } = await sb.from("hr_interview_feedback").upsert({
+    const values = {
       round_id: data.roundId,
       interviewer_user_id: context.userId,
       rating: data.rating,
@@ -271,8 +272,21 @@ export const submitInterviewFeedback = createServerFn({ method: "POST" })
       strengths: data.strengths,
       concerns: data.concerns,
       submitted_at: new Date().toISOString(),
-    }, { onConflict: "round_id,interviewer_user_id" }).select("id").single();
-    if (error || !feedback) throw new Error(error?.message ?? "Could not save interview feedback.");
+    };
+    const table = sb.from("hr_interview_feedback");
+    let write;
+    if (data.previous) {
+      const update = table.update(values).eq("id", data.previous.id)
+        .eq("round_id", data.roundId).eq("interviewer_user_id", context.userId);
+      write = data.previous.submitted_at === null ? update.is("submitted_at", null)
+        : update.eq("submitted_at", data.previous.submitted_at);
+    } else {
+      write = table.insert(values);
+    }
+    const { data: feedback, error } = await write.select("id").maybeSingle();
+    if (error?.code === "23505" || (!error && !feedback))
+      throw new Error("Feedback changed or is unavailable. Reload your feedback before saving.");
+    if (error || !feedback) throw new Error("Could not save interview feedback.");
     // The feedback has committed. Report each subsequent outcome without repeating the write.
     let completed = round.status === "completed";
     if (!completed) {
