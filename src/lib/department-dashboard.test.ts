@@ -41,7 +41,7 @@ describe("department dashboard readback", () => {
   });
 
   it("uses service complaint queues for the Client Service workspace", async () => {
-    const eq = vi.fn().mockResolvedValue({count: 1, error:null});
+    const eq = vi.fn(async (column:string) => ({count: column === "owner_user_id" ? 1 : column === "response_due_date" ? 2 : 3, error:null}));
     const is = vi.fn().mockResolvedValue({count: 3, error:null});
     const filters = { eq, is, count: 4, error: null, lt: vi.fn().mockResolvedValue({ count: 2 }), or: vi.fn() };
     filters.or.mockReturnValue(filters);
@@ -54,8 +54,12 @@ describe("department dashboard readback", () => {
     const dashboard = await fetchDepartmentDashboard("service", "service-user");
     expect(eq).toHaveBeenCalledWith("owner_user_id","service-user");
     expect(is).toHaveBeenCalledWith("owner_user_id",null);
-    expect(dashboard.metrics.map(m => m.complaintQueue)).toEqual(["active", "response", "mine", "unassigned", "overdue"]);
-    expect(dashboard.metrics.map(m => m.value)).toEqual([4, 2, 1, 3, 2]);
+    const today = new Date().toISOString().slice(0,10);
+    expect(eq).toHaveBeenCalledWith("response_due_date",today);
+    expect(eq).toHaveBeenCalledWith("closure_due_date",today);
+    expect(filters.or).toHaveBeenCalledTimes(2);
+    expect(dashboard.metrics.map(m => m.complaintQueue)).toEqual(["active", "response", "mine", "unassigned", "responseToday", "closureToday", "overdue"]);
+    expect(dashboard.metrics.map(m => m.value)).toEqual([4, 2, 1, 3, 2, 3, 2]);
     expect(dashboard.actions.some(a => a.to === "/customer-service/warranty")).toBe(true);
   });
 

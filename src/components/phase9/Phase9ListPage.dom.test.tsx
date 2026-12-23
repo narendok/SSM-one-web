@@ -115,6 +115,7 @@ vi.mock("@/integrations/supabase/client", () => ({
             ].filter((item) => field === "status" && status.includes(item.status)),
             eq: (key: string, value: string) => mock.queue(field, status, key, value),
             or: (filter: string) => ({
+              eq: (key: string, value: string) => mock.queue(field, status, filter, "eq", key, value),
               lt: (key: string, value: string) => mock.queue(field, status, filter, key, value),
             }),
             lt: (key: string, value: string) => mock.queue(field, status, key, value),
@@ -608,6 +609,12 @@ it("filters open complaints by authenticated owner or an unassigned owner on the
       <Phase9ListPage config={{ ...config, table: "customer_complaints" }} />
     </QueryClientProvider>,
   );
+  const today = new Date().toISOString().slice(0,10);
+  fireEvent.click(screen.getByRole("button", {name:"Response due today"}));
+  await waitFor(() => expect(mock.queue).toHaveBeenCalledWith("status", ["OPEN", "INVESTIGATING", "PENDING_CUSTOMER"],
+    'customer_visible_update.is.null,customer_visible_update.eq.""', "eq", "response_due_date", today));
+  fireEvent.click(screen.getByRole("button", {name:"Closure due today"}));
+  await waitFor(() => expect(mock.queue).toHaveBeenCalledWith("status", ["OPEN", "INVESTIGATING", "PENDING_CUSTOMER"], "closure_due_date", today));
   fireEvent.click(screen.getByRole("button", {name:"Response overdue"}));
   await waitFor(() => expect(mock.queue).toHaveBeenCalledWith("status", ["OPEN", "INVESTIGATING", "PENDING_CUSTOMER"],
     'customer_visible_update.is.null,customer_visible_update.eq.""', "response_due_date", new Date().toISOString().slice(0,10)));

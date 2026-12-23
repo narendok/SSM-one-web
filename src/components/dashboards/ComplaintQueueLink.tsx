@@ -4,6 +4,8 @@ import { PermissionGate } from "@/components/PermissionGate";
 
 const queueLabels: Record<DashboardComplaintQueue, string> = {
   active: "View open complaints",
+  responseToday: "View responses due today",
+  closureToday: "View closures due today",
   response: "View overdue responses",
   overdue: "View overdue closures",
   mine: "View my open complaints",

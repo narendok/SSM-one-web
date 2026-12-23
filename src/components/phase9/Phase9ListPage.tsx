@@ -140,7 +140,7 @@ export function Phase9ListPage({
     config.columns.length + (isComplaintRegister || isWarrantyRegister || isReturnRegister ? 1 : 0);
   const [localQueue, setLocalQueue] = useState<ComplaintQueue>("all");
   const queue = singleTicket ? "all" : routeQueue ?? localQueue;
-  const cutoff = isComplaintRegister && (queue === "overdue" || queue === "response") ? complaintDay() : null;
+  const cutoff = isComplaintRegister && (queue === "overdue" || queue === "response" || queue === "responseToday" || queue === "closureToday") ? complaintDay() : null;
   const setQueue = onQueueChange ?? setLocalQueue;
   const queryClient = useQueryClient();
   const {
@@ -169,7 +169,9 @@ export function Phase9ListPage({
           }
           if (queue !== "all") {
             query = query.in("status", [...activeComplaintStates]);
-            if (cutoff) query = queue === "response"
+            if (cutoff && queue === "responseToday") query = query.or(noRecordedResponse).eq("response_due_date", cutoff);
+            else if (cutoff && queue === "closureToday") query = query.eq("closure_due_date", cutoff);
+            else if (cutoff) query = queue === "response"
               ? query.or(noRecordedResponse).lt("response_due_date", cutoff)
               : query.lt("closure_due_date", cutoff);
             if (queue === "mine") query = query.eq("owner_user_id", user!.id);
@@ -296,7 +298,10 @@ export function Phase9ListPage({
           ))}
         </div>
       )}
-      {cutoff && <p className="text-sm text-muted-foreground">{queue === "response"
+      {cutoff && <p className="text-sm text-muted-foreground">{queue === "responseToday"
+        ? "Open complaints with no customer update recorded and response due on " + cutoff + " UTC."
+        : queue === "closureToday" ? "Open complaints with closure due on " + cutoff + " UTC."
+        : queue === "response"
         ? "Open complaints with no customer update recorded and response due before " + cutoff + " UTC."
         : "Open complaints due before " + cutoff + " UTC. Records without a closure date are excluded."}</p>}
       <Card className="overflow-x-auto">

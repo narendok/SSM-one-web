@@ -11,6 +11,8 @@ export function canAdvanceComplaint(from: ActiveComplaintState, to: ComplaintAct
 export const complaintQueues = {
   all: "All complaints",
   active: "All open",
+  responseToday: "Response due today",
+  closureToday: "Closure due today",
   response: "Response overdue",
   overdue: "Closure overdue",
   mine: "My open",
