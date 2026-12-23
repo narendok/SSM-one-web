@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { DispatchHandoffs } from "./DispatchHandoffs";
 const read = vi.hoisted(() => vi.fn());
@@ -32,4 +32,19 @@ it("shows basic handoffs when snapshot columns are unavailable", async () => {
   expect(await screen.findByText(/D-2/)).toBeTruthy();
   expect(screen.getByText(/SN2 · HW not recorded · FW not recorded/)).toBeTruthy();
   expect(read).toHaveBeenCalledTimes(2);
+});
+
+it("filters handoffs by shipped serial and restores the list when cleared", async () => {
+  read.mockResolvedValue({ count: 2, error: null, data: [
+    { id: "d1", dispatch_number: "D-1", customer: null, units: [{ production_unit_id: "u1", unit: { serial_number: "SN-100" } }] },
+    { id: "d2", dispatch_number: "D-2", customer: null, units: [{ production_unit_id: "u2", unit: { serial_number: "SN-200" } }] },
+  ] });
+  render(<QueryClientProvider client={new QueryClient()}><DispatchHandoffs /></QueryClientProvider>);
+  await screen.findByText(/D-1/);
+  const search = screen.getByRole("searchbox", { name: "Search dispatch handoffs" });
+  fireEvent.change(search, { target: { value: "sn-200" } });
+  expect(screen.queryByText(/D-1/)).toBeNull();
+  expect(screen.getByText(/D-2/)).toBeTruthy();
+  fireEvent.change(search, { target: { value: "" } });
+  expect(screen.getByText(/D-1/)).toBeTruthy();
 });

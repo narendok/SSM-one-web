@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { Input } from "@/components/ui/input";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useAuth } from "@/hooks/useAuth";
@@ -18,6 +20,7 @@ type Handoff = {
 
 export function DispatchHandoffs() {
   const { user } = useAuth();
+  const [search, setSearch] = useState("");
   const query = useQuery({
     queryKey: ["service-dispatch-handoffs", user?.id],
     enabled: Boolean(user?.id),
@@ -40,15 +43,21 @@ export function DispatchHandoffs() {
       }
     },
   });
+  const term = search.trim().toLowerCase();
+  const visible = (query.data ?? []).filter(item => !term || [item.dispatch_number, item.customer_id,
+    item.customer?.legal_name, item.customer?.display_name, item.customer?.customer_code, item.tracking_reference,
+    ...item.units.map(line => line.unit?.serial_number)].some(value => value?.toLowerCase().includes(term)));
   return <Card>
     <CardHeader><CardTitle>Production dispatch handoffs</CardTitle>
       <CardDescription>Dispatched units and their recorded build details. Dispatch does not confirm customer receipt.</CardDescription>
     </CardHeader>
     <CardContent className="space-y-3">
+      <Input type="search" aria-label="Search dispatch handoffs" placeholder="Search dispatch, customer, tracking or serial" value={search} onChange={event => setSearch(event.target.value)} />
       {query.isPending ? <p role="status">Loading dispatches…</p> : query.isError ?
         <p role="alert">Dispatch handoffs unavailable. <Button variant="link" onClick={() => void query.refetch()}>Retry</Button></p> :
         !query.data?.length ? <p>No dispatched shipments are visible.</p> :
-        query.data.map(item => <section key={item.id} className="space-y-2 border-t pt-3">
+        !visible.length ? <p role="status">No handoffs match your search.</p> :
+        visible.map(item => <section key={item.id} className="space-y-2 border-t pt-3">
           <h3 className="font-medium">{item.dispatch_number} · {productionCustomerLabel(item.customer, item.customer_id)}</h3>
           <p className="text-sm text-muted-foreground">{item.dispatched_at?.slice(0, 10) ?? "Date unavailable"} · {item.carrier_name ?? "Carrier not recorded"} · {item.tracking_reference ?? "Tracking not recorded"}</p>
           <ul className="space-y-1 text-sm">{item.units?.map(line => <li key={line.production_unit_id}>
