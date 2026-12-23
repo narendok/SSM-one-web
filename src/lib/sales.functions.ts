@@ -134,3 +134,34 @@ export const initiateSalesHandover = createServerFn({ method: "POST" })
     void data;
     throw new Error(salesProjectStartAvailability.reason);
   });
+export const linkEnquiryCustomer = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(input => z.object({
+    enquiryId: z.string().uuid(),
+    customerId: z.string().uuid(),
+    updatedAt: z.string().datetime({ offset: true }),
+  }).strict().parse(input))
+  .handler(async ({ data, context }) => {
+    const sb = context.supabase;
+    await requireSales(sb, context.userId);
+    const customer = await sb.from("customers").select("id,status,is_sample").eq("id", data.customerId).single();
+    if (customer.error || customer.data?.id !== data.customerId || customer.data.is_sample || customer.data.status !== "active")
+      throw new Error("Select an active non-sample customer.");
+    const existing = await sb.from("sales_opportunities").select("id").eq("enquiry_id", data.enquiryId).limit(1);
+    if (existing.error || !existing.data || existing.data.length)
+      throw new Error("Check existing proposals before linking this enquiry.");
+    const { data: saved, error } = await sb.from("sales_enquiries")
+      .update({ customer_id: data.customerId })
+      .eq("id", data.enquiryId).eq("updated_at", data.updatedAt).eq("status", "draft")
+      .is("customer_id", null).is("contact_id", null)
+      .select("id,customer_id").maybeSingle();
+    if (error || saved?.id !== data.enquiryId || saved.customer_id !== data.customerId)
+      throw new Error("Customer link could not be confirmed. Refresh and check the draft.");
+    try {
+      await logSalesActivity(sb, context.userId, "sales_enquiry", saved.id, "customer_linked",
+        "Linked customer " + data.customerId);
+      return { activityConfirmed: true };
+    } catch {
+      return { activityConfirmed: false };
+    }
+  });

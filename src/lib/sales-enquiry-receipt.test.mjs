@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createSalesEnquiry, createSalesOpportunity } from "./sales.functions";
+import { linkEnquiryCustomer, createSalesEnquiry, createSalesOpportunity } from "./sales.functions";
 
 vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth: {} }));
 vi.mock("@tanstack/react-start", () => ({
@@ -112,4 +112,37 @@ it("rejects a contact reassigned before enquiry save", async () => {
   const { result, insert } = propose({ customer_contacts: { customer_id: "other", is_active: true } }, "person", undefined, true);
   await expect(result).rejects.toThrow(/active contact/);
   expect(insert).not.toHaveBeenCalled();
+});
+
+function linkDraft(block) {
+  const update = vi.fn().mockReturnThis();
+  const row = {
+    update, eq:vi.fn().mockReturnThis(), is:vi.fn().mockReturnThis(), select:vi.fn().mockReturnThis(),
+    maybeSingle:async () => ({data:block === "stale" ? null : {id:"draft",customer_id:"buyer"}}),
+  };
+  const audit = vi.fn().mockResolvedValue({error:block === "audit" ? { message:"offline" } : null});
+  const supabase = {
+    rpc: async () => ({data:block !== "permission"}),
+    from: table => ({
+      customers: {select:()=>({eq:()=>({single:async()=>({data:{id:"buyer",status:"active",is_sample:block === "sample"}})})})},
+      sales_opportunities: {select:()=>({eq:()=>({limit:async()=>({data:block === "proposal" ? [{}] : []})})})},
+      sales_enquiries:row, activity_log:{insert:audit},
+    })[table],
+  };
+  const result = linkEnquiryCustomer({data:{customerId:"buyer",enquiryId:"draft",updatedAt:"revision"},context:{supabase,userId:"seller"}});
+  return {result,row,audit};
+}
+it.each(["sample","permission","proposal","stale"])("does not confirm an invalid customer link: %s",async block=>{
+  const {result,row,audit}=linkDraft(block);
+  await expect(result).rejects.toThrow();
+  if(block!=="stale") expect(row.update).not.toHaveBeenCalled();
+  expect(audit).not.toHaveBeenCalled();
+});
+it("only links the unchanged empty draft and keeps the receipt on activity failure",async()=>{
+  const {result,row,audit}=linkDraft("audit");
+  await expect(result).resolves.toEqual({activityConfirmed:false});
+  expect(row.update).toHaveBeenCalledExactlyOnceWith({customer_id:"buyer"});
+  expect(row.is.mock.calls).toEqual([["customer_id",null],["contact_id",null]]);
+  expect(row.eq.mock.calls).toEqual([["id","draft"],["updated_at","revision"],["status","draft"]]);
+  expect(audit).toHaveBeenCalledOnce();
 });

@@ -1,3 +1,6 @@
+import { useServerFn } from "@tanstack/react-start";
+import { linkEnquiryCustomer } from "@/lib/sales.functions";
+import { toast } from "sonner";
 import { getStoredTestSession } from "@/lib/demo-auth";
 import { linkDemoCustomer } from "@/lib/demo-enquiries";
 import { useState } from "react";
@@ -140,6 +143,9 @@ export function EnquiryDetail({
                 <Button type="submit">Link demo customer</Button>
                 {linkError && <p role="alert">Reopen this enquiry to check its customer.</p>}
               </form>
+            ) : onLinked && !getStoredTestSession() && enquiry.status === "draft" &&
+              !enquiry.contact_id && !linkedOpportunities.length && realId.test(enquiry.id) ? (
+              <LinkDraftCustomer key={enquiry.id + enquiry.updated_at} enquiry={enquiry} customers={customers} refresh={onLinked} />
             ) : <p className="text-sm">A linked customer is required to start a proposal from this enquiry.</p>
           )}
           {enquiry?.customer && onStartProposal && (
@@ -154,4 +160,42 @@ export function EnquiryDetail({
       </DialogContent>
     </Dialog>
   );
+}
+
+const realId = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+function LinkDraftCustomer({ enquiry, customers, refresh }: {
+  enquiry: SalesEnquiry; customers: SalesCustomer[]; refresh: () => void;
+}) {
+  const link = useServerFn(linkEnquiryCustomer);
+  const [state, setState] = useState<"ready" | "saving" | "check">("ready");
+  const available = customers.filter(item => realId.test(item.id) && item.status === "active" && !item.is_sample);
+  if (state === "check") return <div role="status">
+    Check the refreshed customer before starting a proposal.
+    <Button type="button" variant="outline" onClick={refresh}>Refresh enquiry</Button>
+  </div>;
+  return <form className="grid gap-2" onSubmit={async event => {
+    event.preventDefault();
+    const customerId = new FormData(event.currentTarget).get("customer");
+    if (state !== "ready" || typeof customerId !== "string" || !available.some(item => item.id === customerId)) return;
+    setState("saving");
+    try {
+      const receipt = await link({data:{customerId, enquiryId: enquiry.id, updatedAt: enquiry.updated_at}});
+      if (!receipt.activityConfirmed) toast.warning("Customer linked. Verify the activity log separately.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Check the customer link before retrying.");
+    } finally {
+      setState("check");
+      refresh();
+    }
+  }}>
+    <select aria-label="Existing customer" name="customer" required defaultValue="" disabled={state === "saving"}
+      className="min-w-0 max-w-full rounded-md border bg-background p-2">
+      <option value="">Choose an active customer</option>
+      {available.map(item => <option key={item.id} value={item.id}>{item.customer_code} · {item.legal_name}</option>)}
+    </select>
+    <Button type="submit" disabled={!available.length || state === "saving"}>
+      {state === "saving" ? "Linking…" : "Link customer to draft"}
+    </Button>
+  </form>;
 }

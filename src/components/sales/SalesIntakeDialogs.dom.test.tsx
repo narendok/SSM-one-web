@@ -12,16 +12,17 @@ import { EnquiryDialog, OpportunityDialog } from "./SalesIntakeDialogs";
 
 const verify = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/verify-saved-proposal", () => ({ verifySavedProposal: verify }));
+const linkCustomer = vi.fn();
 const createEnquiry = vi.fn();
 const createOpportunity = vi.fn();
 const saveSpecification = vi.fn();
 const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
 
-vi.mock("@/lib/sales.functions", () => ({ createCustomer: "createCustomer", createSalesEnquiry: "createSalesEnquiry", createSalesOpportunity: "createSalesOpportunity" }));
+vi.mock("@/lib/sales.functions", () => ({ linkEnquiryCustomer:"linkCustomer", createCustomer: "createCustomer", createSalesEnquiry: "createSalesEnquiry", createSalesOpportunity: "createSalesOpportunity" }));
 vi.mock("@/lib/master-specifications.functions", () => ({ saveMasterSpecification: "saveMasterSpecification" }));
 vi.mock("@tanstack/react-start", async () => {
   const actual = await vi.importActual<typeof import("@tanstack/react-start")>("@tanstack/react-start");
-  return { ...actual, useServerFn: (operation: string) => operation === "createSalesEnquiry" ? createEnquiry : operation === "createSalesOpportunity" ? createOpportunity : saveSpecification };
+  return { ...actual, useServerFn: (operation: string) => operation === "linkCustomer" ? linkCustomer : operation === "createSalesEnquiry" ? createEnquiry : operation === "createSalesOpportunity" ? createOpportunity : saveSpecification };
 });
 
 const customer = { id: "customer-1", customer_code: "CUST-001", legal_name: "Northwind", display_name: null, customer_type: "prospect", industry: null, primary_email: null, primary_phone: null, account_owner_user_id: null, status: "active", created_at: "2026-10-09T00:00:00Z", updated_at: "2026-10-09T00:00:00Z" };
@@ -778,3 +779,21 @@ function confirmRestore(frame: HTMLIFrameElement) {
     data: { type: "SSM_GUIDED_SELECTIONS_RESTORED", bridgeId: new URL(frame.src).searchParams.get("bridge") },
   }));
 }
+
+it("links an active customer to the original enquiry and refreshes without replaying the write",async()=>{
+  const { EnquiryDetail } = await import("./EnquiryDetail");
+  const buyer = {...customer,id:"11111111-1111-4111-8111-111111111111"};
+  const draft = {id:"22222222-2222-4222-8222-222222222222", status:"draft", requirement_summary:"Reviewed intake",
+    enquiry_number:"E-1",updated_at:"2026-09-01T00:00:00Z"} as import("@/lib/sales").SalesEnquiry;
+  const refresh=vi.fn();
+  linkCustomer.mockResolvedValue({activityConfirmed:true});
+  render(<EnquiryDetail enquiry={draft} customers={[buyer,{...buyer,id:draft.id,is_sample:true,legal_name:"Sample buyer"}]}
+    onLinked={refresh} onStartProposal={vi.fn()} onOpenChange={vi.fn()} />);
+  expect(screen.queryByText(/Sample buyer/)).toBeNull();
+  fireEvent.change(screen.getByLabelText("Existing customer"),{target:{value:buyer.id}});
+  fireEvent.click(screen.getByText("Link customer to draft"));
+  fireEvent.click(await screen.findByText("Refresh enquiry"));
+  expect(refresh).toHaveBeenCalledTimes(2);
+  expect(linkCustomer).toHaveBeenCalledExactlyOnceWith({data:{customerId:buyer.id,enquiryId:draft.id,updatedAt:draft.updated_at}});
+  expect(screen.getByText("Reviewed intake")).toBeTruthy();
+});
