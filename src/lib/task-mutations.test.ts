@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ from: vi.fn(), getUser: vi.fn() }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { from: mocks.from, auth: { getUser: mocks.getUser } } }));
-import { createTask, updateTask, fetchTaskMembers, fetchTasks } from './tasks';
+import { createTask, updateTask, fetchTaskMembers, fetchTasks, fetchOpenTaskCount } from './tasks';
 const result = vi.fn();
 const select = vi.fn(() => ({ single: result, maybeSingle: result }));
 const eq = vi.fn(() => ({ select }));
@@ -56,17 +56,47 @@ describe('task member catalogue', () => {
 });
 describe('department task reads', () => {
  it('binds project and canonical department to the existing caller query', async () => {
-   const query: any = { order: vi.fn(), eq: vi.fn(), then: (resolve: any) => resolve({ data: [], error: null }) };
+   const query: any = { order: vi.fn(), eq: vi.fn(), range: async () => ({ data: [], count: 0, error: null }) };
    query.order.mockReturnValue(query); query.eq.mockReturnValue(query);
    mocks.from.mockReturnValue({ select: () => query });
    await expect(fetchTasks('project-1', 'department-1')).resolves.toEqual([]);
    expect(query.eq.mock.calls).toEqual([['project_id', 'project-1'], ['department_id', 'department-1']]);
  });
  it('preserves common task reads without inventing a department', async () => {
-   const query: any = { order: vi.fn(), eq: vi.fn(), then: (resolve: any) => resolve({ data: [], error: null }) };
+   const query: any = { order: vi.fn(), eq: vi.fn(), range: async () => ({ data: [], count: 0, error: null }) };
    query.order.mockReturnValue(query); query.eq.mockReturnValue(query);
    mocks.from.mockReturnValue({ select: () => query });
    await fetchTasks('project-1');
    expect(query.eq.mock.calls).toEqual([['project_id', 'project-1']]);
  });
+});
+
+it("loads later task pages with stable ordering and the original scope on every request", async () => {
+  const rows = Array.from({length:1003}, (_, i) => ({id:String(i)}));
+  const query = {
+    order: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
+    range: vi.fn(async (from:number) => ({data:rows.slice(from,from+100),count:rows.length,error:null})),
+  };
+  const select = vi.fn(() => query);
+  mocks.from.mockReturnValue({select});
+  expect(await fetchTasks("p", "d")).toEqual(rows);
+  expect(query.range).toHaveBeenLastCalledWith(1000,1249);
+  expect(query.eq).toHaveBeenCalledTimes(22);
+  expect(query.order).toHaveBeenLastCalledWith("id");
+  expect(select).toHaveBeenLastCalledWith(expect.any(String), {count:"exact"});
+});
+it("does not return a partial board when a later page fails", async () => {
+  const query = { order:vi.fn().mockReturnThis(), range:vi.fn()
+    .mockResolvedValueOnce({data:[{id:"first"}],count:2,error:null})
+    .mockResolvedValueOnce({data:null,count:null,error:"denied"}) };
+  mocks.from.mockReturnValue({select:()=>query});
+  await expect(fetchTasks()).rejects.toThrow(/Incomplete task list/);
+});
+it("distinguishes zero open tasks from an unavailable count", async () => {
+  const read = vi.fn().mockResolvedValueOnce({count:0,error:null})
+    .mockResolvedValueOnce({count:null,error:null}).mockResolvedValueOnce({count:0,error:"denied"});
+  mocks.from.mockReturnValue({select:()=>({in:read})});
+  await expect(fetchOpenTaskCount()).resolves.toBe(0);
+  await expect(fetchOpenTaskCount()).rejects.toThrow(/unavailable/);
+  await expect(fetchOpenTaskCount()).rejects.toThrow(/unavailable/);
 });

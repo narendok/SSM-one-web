@@ -177,3 +177,10 @@ it("counts only open tasks assigned to the signed-in account", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Clear daily task filter" }));
   expect(screen.getAllByRole("row")).toHaveLength(5);
 });
+it("explains missing task links and opens the requested task after retry", async () => {
+  const user = userEvent.setup();
+  renderBoard("/tasks?task=task-1", false, () => fetchTasks.mockResolvedValueOnce([]).mockResolvedValue(tasks));
+  await user.click(await screen.findByRole("button",{name:"Retry task"}));
+  expect((await screen.findByRole("dialog")).textContent).toContain(tasks[0].title);
+  expect(screen.queryByText(/linked task is unavailable/)).toBeNull();
+});

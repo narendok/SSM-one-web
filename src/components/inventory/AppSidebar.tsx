@@ -57,7 +57,7 @@ export function AppSidebar() {
     refetchInterval: 60_000,
   });
 
-  const { data: openTaskCount = 0 } = useQuery({
+  const { data: openTaskCount = 0, isError: taskCountFailed } = useQuery({
     queryKey: ["open_task_count"],
     queryFn: fetchOpenTaskCount,
     refetchInterval: 60_000,
@@ -221,7 +221,8 @@ export function AppSidebar() {
                   <Link to="/tasks" search={{ assignee: undefined, task: undefined }}>
                     <ListChecks className="h-4 w-4" />
                     <span className="flex-1">Task board</span>
-                    {openTaskCount > 0 && !collapsed && (
+                    {taskCountFailed && !collapsed && <span role="status" aria-label="Open task count unavailable" title="Open task count unavailable">—</span>}
+                    {!taskCountFailed && openTaskCount > 0 && !collapsed && (
                       <span className="ml-auto rounded-full bg-primary text-primary-foreground text-[10px] font-semibold px-1.5 py-0.5 min-w-[18px] text-center">
                         {openTaskCount}
                       </span>

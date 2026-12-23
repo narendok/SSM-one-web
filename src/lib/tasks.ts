@@ -1,3 +1,4 @@
+import { readRegisterPages } from "./register-pages";
 import type { RDMember } from "@/lib/inventory";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -109,12 +110,14 @@ export type { CanonicalDepartment } from "@/lib/canonical-departments";
 export { fetchCanonicalDepartments } from "@/lib/canonical-departments";
 
 export async function fetchTasks(projectId?: string, departmentId?: string): Promise<ProjectTask[]> {
-  let q = sb.from("project_tasks").select(SELECT).order("sort_order").order("created_at", { ascending: false });
-  if (projectId) q = q.eq("project_id", projectId);
-  if (departmentId) q = q.eq("department_id", departmentId);
-  const { data, error } = await q;
-  if (error) throw error;
-  return (data ?? []) as ProjectTask[];
+  const { data } = await readRegisterPages<ProjectTask>("task list", (start, end) => {
+    let q = sb.from("project_tasks").select(SELECT, { count: "exact" })
+      .order("sort_order").order("created_at", { ascending: false }).order("id");
+    if (projectId) q = q.eq("project_id", projectId);
+    if (departmentId) q = q.eq("department_id", departmentId);
+    return q.range(start, end);
+  });
+  return data;
 }
 
 export async function fetchOpenTaskCount(): Promise<number> {
@@ -122,8 +125,8 @@ export async function fetchOpenTaskCount(): Promise<number> {
     .from("project_tasks")
     .select("id", { count: "exact", head: true })
     .in("status", OPEN_TASK_STATUSES);
-  if (error) return 0;
-  return count ?? 0;
+  if (error || !Number.isSafeInteger(count) || count < 0) throw new Error("Open task count unavailable.");
+  return count;
 }
 
 export type TaskInput = Partial<Omit<ProjectTask, "assignee" | "project">> & { title: string };

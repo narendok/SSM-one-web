@@ -140,6 +140,13 @@ export function TaskBoard({ projectId, compact = false, assigneeId, taskId, onTa
 
   return (
     <div className="space-y-4">
+      {activeTaskId && hasTaskData && !isError && !openTask && (
+        <div role="status" className="flex flex-wrap items-center gap-2 rounded-md border p-3 text-sm">
+          The linked task is unavailable in this view.
+          <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>Retry task</Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedTask(undefined)}>Dismiss</Button>
+        </div>
+      )}
       {accountEmail && hasTaskData && (
         <Card className="space-y-2 p-4">
           <h2 className="text-sm font-semibold">My daily task summary</h2>
