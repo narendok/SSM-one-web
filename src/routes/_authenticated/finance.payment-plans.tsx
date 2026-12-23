@@ -1,3 +1,4 @@
+import { FinanceMatchPreview } from "@/components/phase6/FinanceMatchPreview";
 import { AcceptedReceipts } from "@/components/phase6/AcceptedReceipts";
 import { ReceiptReview } from "@/components/phase6/ReceiptReview";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -48,6 +49,7 @@ function PaymentMilestonesPage() {
         </nav>
       )}
       {!order && import.meta.env.VITE_AP_RESERVATIONS_ENABLED === "true" && <AcceptedReceipts />}
+      {!order && import.meta.env.VITE_FINANCE_PREVIEW_ENABLED === "true" && <PermissionGate permission="finance.edit"><FinanceMatchPreview /></PermissionGate>}
       {order && <ReceiptReview order={order} />}
       <OperationalListPage
         purchaseOrderId={order}
