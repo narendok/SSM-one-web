@@ -1,3 +1,4 @@
+import { personalWorkPulse } from "@/lib/personal-work-pulse";
 import { refreshTaskViews } from "@/lib/refresh-task-views";
 import { ComplaintQueueLink } from "./ComplaintQueueLink";
 import { useEffect, useState } from "react";
@@ -45,6 +46,8 @@ export function CommandCenter() {
   const workspaceKind = workspace?.id as DashboardDepartment | undefined;
   const dashboard = useQuery({ queryKey: departmentDashboardKey(workspaceKind, user?.id), queryFn: () => fetchDepartmentDashboard(workspaceKind!), enabled: Boolean(workspaceKind && user?.id) });
   const availability = useQuery({ queryKey: ["workspace-availability", selectedDepartmentId, user?.id], queryFn: () => fetchDepartmentAvailability(selectedDepartmentId!), enabled: Boolean(selectedDepartmentId && user?.id) });
+  const personal = personalWorkPulse(liveTasks, user?.email_confirmed_at ? user.email : undefined,
+    new Intl.DateTimeFormat("sv-SE").format(new Date()));
   const conciseChecklist = groupedTasks.today.slice(0, 5);
   const quickView = {
     today: groupedTasks.today.length,
@@ -60,6 +63,19 @@ export function CommandCenter() {
       </div>
     </section>
 
+    {user && <section className="space-y-3">
+      <div><h2 className="text-lg font-semibold">My daily work</h2>
+        <p className="text-sm text-muted-foreground">Your assigned tasks across visible departments.</p></div>
+      {!user.email_confirmed_at ? <p className="text-sm">A confirmed account email is required to identify your tasks.</p> :
+        tasks.isError ? <p role="alert">Personal tasks could not be loaded.</p> : tasks.isPending ? <p role="status">Loading your tasks…</p> : <>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {[["Due today",personal.dueToday],["Overdue",personal.overdue],["Blocked",personal.blocked]].map(([label,count]) =>
+            <Card key={label}><CardContent className="p-4"><p className="text-sm text-muted-foreground">{label}</p><p className="text-2xl font-semibold">{count}</p></CardContent></Card>)}
+        </div>
+        <TaskChecklist title="My priorities" description="Your overdue, due-today, blocked and high-priority work." tasks={personal.today} />
+        {personal.assigned[0]?.assignee_id && <Button asChild variant="outline"><Link to="/tasks" search={{assignee:personal.assigned[0].assignee_id,task:undefined}}>Open my tasks</Link></Button>}
+      </>}
+    </section>}
     {selectedDepartment && workspace && <>
       <section className="border-y py-5"><div className="mb-3 flex items-center justify-between gap-4"><div><h2 className="text-lg font-semibold">{workspace.label} work</h2><p className="mt-1 text-sm text-muted-foreground">Only the areas relevant to this workspace are shown here. Access remains enforced separately.</p></div><Button asChild variant="outline" size="sm"><Link to="/dashboards" search={{ department: workspace.id }}>Open lead workspace</Link></Button></div><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{workspace.items.map((item) => <Button key={item.to + item.label} asChild variant="outline" className="h-auto justify-start gap-3 px-3 py-3 text-left"><Link to={item.to}><item.icon className="size-4 shrink-0 text-primary" /><span className="min-w-0"><span className="block text-sm font-medium">{item.label}</span></span></Link></Button>)}</div></section>
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{dashboard.data?.metrics.map((metric) => <Card key={metric.label} className={metric.tone === "critical" ? "border-destructive/50" : metric.tone === "attention" ? "border-amber-500/50" : undefined}><CardContent className="p-4"><p className="text-sm text-muted-foreground">{metric.label}</p><p className="mt-1 text-3xl font-semibold">{metric.value ?? "Unavailable"}</p><p className="mt-1 text-xs text-muted-foreground">{metric.detail}</p>{metric.complaintQueue && <ComplaintQueueLink queue={metric.complaintQueue} />}</CardContent></Card>)}</section>
