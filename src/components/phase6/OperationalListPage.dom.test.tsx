@@ -41,13 +41,16 @@ vi.mock("@/integrations/supabase/client", () => ({
           const actor = state.actor;
           if (table === "payment_milestones") state.reads.push(actor);
           if (table === "supplier_ncrs") return {
-            eq: async (column: string, id: string) => {
-              state.receiptReads.push([column, id]);
-              return { data: [
-                { id, grn_id: id, receipt: { grn_number: id } },
-                { id: id + "-second", grn_id: id, receipt: { grn_number: id }, root_cause: "Damage", corrective_action: "Repack" },
-              ], error: null };
-            },
+            order: () => ({
+              eq: (column: string, id: string) => {
+                state.receiptReads.push([column, id]);
+                return { range: (from: number) => ({ abortSignal: async () => ({
+                  count: 2, error: null, data: [from === 0
+                    ? { id, grn_id: id, receipt: { grn_number: id } }
+                    : { id: id + "-second", grn_id: id, receipt: { grn_number: id }, root_cause: "Damage", corrective_action: "Repack" }],
+                }) }) };
+              },
+            }),
           };
           const query = {
             order: () => query, range: () => query, eq: () => query,
@@ -201,15 +204,19 @@ it("queries supplier NCRs by receipt and refreshes when the receipt changes", as
   );
   state.receiptReads.length = 0;
   const view = render(page("GRN-A"));
-  await waitFor(() => expect(state.receiptReads).toEqual([["grn_id", "GRN-A"]]));
+  await waitFor(() => expect(state.receiptReads).toEqual([["grn_id", "GRN-A"], ["grn_id", "GRN-A"]]));
   const filter = await screen.findByLabelText("Supplier follow-up");
   await screen.findByText("Awaiting response details (1)");
   expect(screen.getByText("Awaiting QA verification")).toBeTruthy();
   fireEvent.change(filter, { target: { value: "Awaiting response details" } });
   expect(screen.queryByText("Awaiting QA verification")).toBeNull();
   expect(screen.getByText("Awaiting response details")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "QA verification (1)" }));
+  expect(screen.queryByText("Awaiting response details")).toBeNull();
+  expect(screen.getByText("Awaiting QA verification")).toBeTruthy();
   view.rerender(page("GRN-B"));
-  await waitFor(() => expect(state.receiptReads).toEqual([["grn_id", "GRN-A"], ["grn_id", "GRN-B"]]));
+  await screen.findByText("Awaiting response details");
+  await waitFor(() => expect(state.receiptReads).toEqual([["grn_id", "GRN-A"], ["grn_id", "GRN-A"], ["grn_id", "GRN-B"], ["grn_id", "GRN-B"]]));
 });
 
 it("filters the register and restores the original selection",async()=>{

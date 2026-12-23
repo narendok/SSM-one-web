@@ -11,8 +11,13 @@ export function supplierFollowUp(row: Row, now: number) {
   if (row.verified_at || row.verified_by || row.status === "CLOSED" || row.status === "VERIFIED")
     return "Check verification evidence";
   if (cause && action) return "Awaiting QA verification";
-  if (typeof row.response_due_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.response_due_date) &&
-      row.response_due_date < new Date(now).toISOString().slice(0, 10)) return "Past due · incomplete response";
+  const due = row.response_due_date;
+  if (typeof due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(due) &&
+      Number.isFinite(Date.parse(due)) && new Date(due).toISOString().slice(0, 10) === due) {
+    const today = new Date(now).toISOString().slice(0, 10);
+    if (due < today) return "Past due · incomplete response";
+    if (due === today) return "Awaiting response · due today";
+  }
   if (typeof row.created_at === "string" && now - Date.parse(row.created_at) > 7 * 86400000)
     return "Review with Purchase and QA";
   return "Awaiting response details";

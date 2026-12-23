@@ -1,3 +1,4 @@
+import { readInventoryPages } from "@/lib/assignment-pages";
 import { SupplierMetrics } from "./SupplierMetrics";
 import { readMilestones } from "./readMilestones";
 import { PaymentSummary, paymentBucket, usePaymentDay } from "./PaymentSummary";
@@ -71,7 +72,7 @@ export function OperationalListPage({
   const { user } = useAuth();
   return user ? (
     <OperationalRegister
-      key={user.id}
+      key={JSON.stringify([user.id, config.table, receiptId])}
       config={config}
       status={status}
       purchaseOrderId={purchaseOrderId}
@@ -120,11 +121,15 @@ function OperationalRegister({
         }));
       }
       if (config.table === "supplier_ncrs") {
-        const query = supabase.from("supplier_ncrs")
-          .select("id,ncr_number,vendor_id,grn_id,inspection_id,issue_summary,status,response_due_date,created_at,updated_at,root_cause,corrective_action,verified_at,verified_by,receipt:goods_receipt_notes!supplier_ncrs_grn_id_fkey(grn_number)")
-          .order("created_at", { ascending: false });
-        const { data, error } = await (receiptId ? query.eq("grn_id", receiptId) : query);
-        if (error) throw error;
+        const data = await readInventoryPages(async (from, to) => {
+          let query = supabase.from("supplier_ncrs")
+            .select("id,ncr_number,vendor_id,grn_id,inspection_id,issue_summary,status,response_due_date,created_at,updated_at,root_cause,corrective_action,verified_at,verified_by,receipt:goods_receipt_notes!supplier_ncrs_grn_id_fkey(grn_number)", { count: "exact" })
+            .order("created_at", { ascending: false }).order("id");
+          if (receiptId) query = query.eq("grn_id", receiptId);
+          const { data, count, error } = await query.range(from, to).abortSignal(signal);
+          if (error) throw error;
+          return { data, count };
+        });
         return (data ?? []).map((record): Record<string, unknown> => ({
           ...record,
           grn_number: record.receipt?.grn_number ?? (record.grn_id ? "Unavailable" : null),
@@ -153,7 +158,21 @@ function OperationalRegister({
   };
   const [followUp, setFollowUp] = useState("");
   const isSupplier = config.table === "supplier_ncrs";
+  const [, tick] = useState(0);
   const now = Date.now();
+  useEffect(() => {
+    if (!isSupplier) return;
+    const timer = window.setInterval(() => tick(n => n + 1), 60000);
+    return () => window.clearInterval(timer);
+  }, [isSupplier]);
+  const followCounts = new Map<string, number>();
+  if (isSupplier) {
+    for (const row of data) {
+      const label = supplierFollowUp(row, now);
+      followCounts.set(label, (followCounts.get(label) ?? 0) + 1);
+    }
+    if (followUp && !followCounts.has(followUp)) followCounts.set(followUp, 0);
+  }
   const payments = config.table === "payment_milestones";
   const today = usePaymentDay(payments);
   const [schedule,setSchedule] = useState("");
@@ -203,12 +222,26 @@ function OperationalRegister({
       {isSupplier && !isError && !isLoading && (
         <div className="space-y-2">
           {!receiptId && import.meta.env.VITE_SUPPLIER_RESPONSE_ENABLED === "true" && <SupplierMetrics actorId={actorId} />}
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Supplier response deadlines (UTC)">
+            {Object.entries({
+              "Due today": "Awaiting response · due today",
+              "Past due": "Past due · incomplete response",
+              "QA verification": "Awaiting QA verification",
+              "Check evidence": "Check verification evidence",
+            }).map(([title, label]) => (
+              <Button key={label} size="sm" variant={followUp === label ? "default" : "outline"}
+                aria-pressed={followUp === label} onClick={() => setFollowUp(followUp === label ? "" : label)}>
+                {title} ({followCounts.get(label) ?? 0})
+              </Button>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">Response deadlines use UTC. Select the same filter again to clear it.</p>
           <Label htmlFor="supplier-followup">Supplier follow-up</Label>
           <select id="supplier-followup" className="block rounded-md border bg-background p-2 text-sm"
             value={followUp} onChange={event => setFollowUp(event.target.value)}>
-            <option value="">All loaded NCRs ({data.length})</option>
-            {Array.from(new Set([...data.map(row => supplierFollowUp(row, now)), ...(followUp ? [followUp] : [])])).map(label =>
-              <option key={label} value={label}>{label} ({data.filter(row => supplierFollowUp(row, now) === label).length})</option>)}
+            <option value="">All NCRs ({data.length})</option>
+            {Array.from(followCounts).map(([label, count]) =>
+              <option key={label} value={label}>{label} ({count})</option>)}
           </select>
           <p className="text-xs text-muted-foreground">Due dates use UTC. Review incomplete responses with Purchase and QA after seven days from NCR creation. Confirm supplier contact and containment before escalating.</p>
         </div>
