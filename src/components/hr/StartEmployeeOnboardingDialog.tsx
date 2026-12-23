@@ -51,7 +51,7 @@ export function StartEmployeeOnboardingDialog({ application, plans, reportingMan
       if (checklistIncomplete) toast.error("Employee setup was saved, but checklist creation could not be confirmed.");
       else toast.success(result.existing ? "Existing onboarding loaded" : "Employee profile and onboarding created");
       setSaved({ id: result.onboardingId, invitationStatus: result.invitationStatus, existing: result.existing, checklistIncomplete });
-      await Promise.all([queryClient.invalidateQueries({ queryKey: ["hr_recruitment_snapshot"] }), queryClient.invalidateQueries({ queryKey: ["hr_employee_onboarding"] })]);
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ["hr_recruitment_snapshot"] }), queryClient.invalidateQueries({ queryKey: ["hr_employee_onboarding"] }), queryClient.invalidateQueries({ queryKey: ["hr_onboarding"] }), queryClient.invalidateQueries({ queryKey: ["hr_dashboard"] })]);
     } catch (error: any) { toast.error(error?.message ?? "Could not begin employee onboarding."); } finally { submitting.current = false; setPending(false); }
   }
 
