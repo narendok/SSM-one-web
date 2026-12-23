@@ -942,3 +942,32 @@ it("opens only the linked ticket, including closed complaints, and never falls b
   fireEvent.click(screen.getByRole("button", { name: "Show all records" }));
   expect(clear).toHaveBeenCalledOnce();
 });
+
+it("isolates unit history within a dispatch, including closed complaints, and keeps both IDs for creation", async () => {
+  const clear = vi.fn();
+  const byStatus = vi.fn().mockReturnValue({range: () => ({data:[], count:0, error:null})});
+  const byUnit = vi.fn((_column:string, unit:string) => ({
+    range: () => ({ data:[{id:unit,complaint_code:"CMP-"+unit,status:"CLOSED"}],count:1,error:null }),
+    in: byStatus,
+  }));
+  mock.filter.mockReturnValue({eq:byUnit});
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  const view = (unit:string) => <QueryClientProvider client={client}>
+    <Phase9ListPage config={{...config,table:"customer_complaints",columns:[{key:"complaint_code",label:"Code"}]}}
+      shipmentFilter="shipment-a" unitFilter={unit} clearUnitFilter={clear} />
+  </QueryClientProvider>;
+  const {rerender} = render(view("u1"));
+  expect(await screen.findByText("CMP-u1")).toBeTruthy();
+  expect(mock.filter).toHaveBeenCalledWith("customer_complaints","dispatch_id","shipment-a");
+  expect(byUnit).toHaveBeenCalledWith("production_unit_id","u1");
+  rerender(view("u2"));
+  expect(await screen.findByText("CMP-u2")).toBeTruthy();
+  expect(screen.queryByText("CMP-u1")).toBeNull();
+  expect(screen.getByRole("link",{name:"Register complaint for this unit"}).getAttribute("href"))
+    .toBe("/customer-service?dispatch=shipment-a&unit=u2");
+  fireEvent.click(screen.getByRole("button",{name:"All open"}));
+  expect(await screen.findByText("No accessible complaints match this unit, dispatch and queue.")).toBeTruthy();
+  expect(byUnit).toHaveBeenLastCalledWith("production_unit_id","u2");
+  fireEvent.click(screen.getByRole("button",{name:"Show all units on dispatch"}));
+  expect(clear).toHaveBeenCalledOnce();
+});

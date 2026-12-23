@@ -4,11 +4,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PermissionGate } from "@/components/PermissionGate";
 import { Phase9ListPage } from "@/components/phase9/Phase9ListPage";
 export const Route = createFileRoute("/_authenticated/customer-service/complaints")({
-  validateSearch: (search: Record<string, unknown>): { queue?: ComplaintQueue; shipment?: string; complaint?: string } => {
+  validateSearch: (search: Record<string, unknown>): { queue?: ComplaintQueue; shipment?: string; unit?: string; complaint?: string } => {
     const complaint = z.string().uuid().optional().parse(search.complaint);
     if (complaint) return { complaint };
     return {
-      shipment: z.string().uuid().optional().parse(search.shipment),
+      shipment: search.unit === undefined ? z.string().uuid().optional().parse(search.shipment) : z.string().uuid().parse(search.shipment),
+      unit: z.string().uuid().optional().parse(search.unit),
       queue: parseComplaintQueue(search.queue),
     };
   },
@@ -16,18 +17,20 @@ export const Route = createFileRoute("/_authenticated/customer-service/complaint
 });
 
 function Complaints() {
-  const { queue, shipment, complaint } = Route.useSearch();
+  const { queue, shipment, unit, complaint } = Route.useSearch();
   const navigate = Route.useNavigate();
   return (
     <PermissionGate permission="customer_service.view">
       <Phase9ListPage
-        key={complaint ?? shipment ?? "all"}
+        key={JSON.stringify([complaint, shipment, unit])}
         complaintFilter={complaint}
         clearComplaintFilter={() => void navigate({ search: {} })}
         shipmentFilter={shipment}
+        unitFilter={unit}
+        clearUnitFilter={() => void navigate({ search: { queue, shipment } })}
         clearShipmentFilter={() => void navigate({ search: { queue } })}
         queue={queue ?? "all"}
-        onQueueChange={(next) => void navigate({ search: { queue: next, shipment } })}
+        onQueueChange={(next) => void navigate({ search: { queue: next, shipment, unit } })}
         config={{
           eyebrow: "Customer service",
           title: "Customer complaints",

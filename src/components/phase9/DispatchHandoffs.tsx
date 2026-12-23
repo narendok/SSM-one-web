@@ -63,6 +63,10 @@ export function DispatchHandoffs() {
           <ul className="space-y-1 text-sm">{item.units?.map(line => <li key={line.production_unit_id}>
             {line.unit?.serial_number ?? "Serial unavailable"} · HW {line.shipped_hw_revision || "not recorded"} · FW {line.shipped_fw_revision || "not recorded"}
             {!line.shipped_eol_id && " · EOL snapshot not recorded"}
+            {line.unit?.serial_number && <Button asChild variant="link" size="sm">
+              <Link to="/customer-service/complaints" search={{ queue: "all", shipment: item.id, unit: line.production_unit_id }}
+                aria-label={"Complaint history for " + line.unit.serial_number}>Unit history</Link>
+            </Button>}
             {line.unit?.serial_number && <PermissionGate permission="customer_service.edit">
               <Button asChild variant="link" size="sm">
                 <Link to="/customer-service" search={{ dispatch: item.id, unit: line.production_unit_id }}

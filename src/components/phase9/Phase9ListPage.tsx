@@ -107,7 +107,7 @@ function complaintShipment(complaint: {
 export function Phase9ListPage({
   config,
   complaintFilter, clearComplaintFilter,
-  shipmentFilter, clearShipmentFilter,
+  shipmentFilter, clearShipmentFilter, unitFilter, clearUnitFilter,
   queue: routeQueue,
   onQueueChange,
   dispatchHandoffId,
@@ -116,6 +116,8 @@ export function Phase9ListPage({
 }: {
   config: Phase9Config;
   shipmentFilter?: string;
+  unitFilter?: string;
+  clearUnitFilter?: () => void;
   clearShipmentFilter?: () => void;
   complaintFilter?: string;
   clearComplaintFilter?: () => void;
@@ -148,7 +150,7 @@ export function Phase9ListPage({
     isError,
     refetch,
   } = useQuery({
-    queryKey: [config.table, user?.id, queue, cutoff, complaintFilter, shipmentFilter],
+    queryKey: [config.table, user?.id, queue, cutoff, complaintFilter, shipmentFilter, unitFilter],
     queryFn: async () => {
       if (config.table === "customer_complaints") {
         if (queue !== "all" && !user) return [];
@@ -161,7 +163,10 @@ export function Phase9ListPage({
             )
             .order("created_at", { ascending: false }).order("id");
           if (complaintFilter) query = query.eq("id", complaintFilter);
-          else if (shipmentFilter) query = query.eq("dispatch_id", shipmentFilter);
+          else if (shipmentFilter) {
+            query = query.eq("dispatch_id", shipmentFilter);
+            if (unitFilter) query = query.eq("production_unit_id", unitFilter);
+          }
           if (queue !== "all") {
             query = query.in("status", [...activeComplaintStates]);
             if (cutoff) query = queue === "response"
@@ -258,17 +263,20 @@ export function Phase9ListPage({
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{config.description}</p>
         </div>
         {complaintFilter && <Button variant="outline" onClick={clearComplaintFilter}>Show all records</Button>}
+        {unitFilter && <Button variant="outline" onClick={clearUnitFilter}>Show all units on dispatch</Button>}
         {shipmentFilter && <Button variant="outline" onClick={clearShipmentFilter}>Clear dispatch filter</Button>}
         {!singleTicket && <PermissionGate permission={phase9WritePermissions[config.table]}>
           {shipmentFilter ? <Button asChild>
-            <Link to="/customer-service" search={{ dispatch: shipmentFilter }}>Register complaint for this dispatch</Link>
+            <Link to="/customer-service" search={unitFilter ? { dispatch: shipmentFilter, unit: unitFilter } : { dispatch: shipmentFilter }}>
+              {unitFilter ? "Register complaint for this unit" : "Register complaint for this dispatch"}
+            </Link>
           </Button> : <Button onClick={() => setOpen(true)}>
             <Plus />
             {config.createLabel ?? "New record"}
           </Button>}
         </PermissionGate>}
       </div>
-      {shipmentFilter && <p role="status">Showing complaints for the selected dispatch only. Queue filters apply within this dispatch.</p>}
+      {shipmentFilter && <p role="status">{unitFilter ? "Showing this unit on the selected dispatch only." : "Showing complaints for the selected dispatch only."} Queue filters apply within this dispatch.</p>}
       {complaintFilter && <p role="status">Showing records for the selected complaint only.</p>}
       {isComplaintRegister && !singleTicket && (
         <div role="group" aria-label="Complaint queue" className="flex flex-wrap gap-2">
@@ -478,7 +486,7 @@ export function Phase9ListPage({
                   className="py-10 text-center text-muted-foreground"
                   colSpan={columnCount}
                 >
-                  {singleTicket ? "The selected complaint is unavailable." : shipmentFilter ? "No accessible complaints match this dispatch and queue." : "No records yet."}
+                  {singleTicket ? "The selected complaint is unavailable." : unitFilter ? "No accessible complaints match this unit, dispatch and queue." : shipmentFilter ? "No accessible complaints match this dispatch and queue." : "No records yet."}
                 </TableCell>
               </TableRow>
             )}
