@@ -8,7 +8,7 @@ import { getStoredTestSession } from "@/lib/demo-auth";
 import { originalIntake } from "@/lib/intake-policy";
 import { saveDemoProposal, saveDemoEnquiry } from "@/lib/demo-enquiries";
 import { useIntakePolicy } from "./useIntakePolicy";
-import { ParameterLabel } from "./EnquiryRequirements";
+import { EnquiryRequirements, ParameterLabel } from "./EnquiryRequirements";
 import { useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -38,6 +38,7 @@ export function EnquiryDialog({ demoActor, open, onOpenChange, customers, contac
   const [source, setSource] = useState<"manual" | "website" | "email" | "gmail" | "referral" | "existing_customer" | "marketing" | "other">("manual");
   const [priority, setPriority] = useState<"low" | "medium" | "high" | "urgent">("medium");
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [summaryPreview, setSummaryPreview] = useState("");
   const enquiryForm = useRef<HTMLFormElement>(null);
   const appliedEnquiryDraft = useRef<{ field: HTMLTextAreaElement; text: string } | null>(null);
   const [customerOpen, setCustomerOpen] = useState(false);
@@ -62,6 +63,7 @@ export function EnquiryDialog({ demoActor, open, onOpenChange, customers, contac
       return "The enquiry parameter list changed. Reopen the wizard before removing it.";
     }
     field.value = field.value.replace(/^Selected Master Parameters \(\d+\):(?:\nINT-\d{4}: .+)+/m, "").trim();
+    setSummaryPreview(field.value);
     appliedEnquiryDraft.current = null;
     toast.success("Parameters removed from this draft. Review the summary before saving.");
   }
@@ -103,6 +105,7 @@ export function EnquiryDialog({ demoActor, open, onOpenChange, customers, contac
         return "The enquiry summary is too long. Select fewer requirements and send again, or shorten the enquiry summary.";
       }
       summary.value = combined;
+      setSummaryPreview(combined);
       appliedEnquiryDraft.current = !header.test(combined) && combined.endsWith(guidedSummary) ? { field: summary, text: guidedSummary } : null;
     }
     if (application instanceof HTMLInputElement && !application.value.trim() &&
@@ -174,7 +177,7 @@ export function EnquiryDialog({ demoActor, open, onOpenChange, customers, contac
       const selected = contactsForCustomer.find(contact => contact.id === id);
       if (selected && customerId === NONE) setCustomerId(selected.customer_id);
       setContactId(id);
-    }} options={[{ value: NONE, label: "Unknown / not linked yet" }, ...contactsForCustomer.map((contact) => ({ value: contact.id, label: customerId === NONE ? contact.full_name + " · " + customers.find(item => item.id === contact.customer_id)?.customer_code : contact.full_name }))]} /><div className="grid gap-3 sm:grid-cols-3"><FieldSelect label="Source" value={source} onValueChange={(value) => setSource(value as typeof source)} options={["manual", "website", "email", "gmail", "referral", "existing_customer", "marketing", "other"].map((value) => ({ value, label: value.replaceAll("_", " ") }))} /><FieldSelect label="Priority" value={priority} onValueChange={(value) => setPriority(value as typeof priority)} options={["low", "medium", "high", "urgent"].map((value) => ({ value, label: value }))} /><div><Label>Enquiry date</Label><Input name="enquiryDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required /></div></div><div><Label>Requirement summary</Label><Textarea name="requirementSummary" maxLength={4000} required placeholder="What is being requested? Use Unknown or To be confirmed where details are not available." /></div><div className="grid gap-3 sm:grid-cols-2"><div><Label>Industry / application</Label><Input name="application" maxLength={240} placeholder="Unknown / To be confirmed" /></div><div><Label>Product family</Label><Input name="productFamily" maxLength={240} placeholder="Distinct from delivery project type" /></div><div><Label>Estimated volume</Label><Input name="estimatedVolume" maxLength={240} placeholder="Unknown / To be confirmed" /></div><div><Label>Expected timeline</Label><Input name="expectedTimeline" maxLength={240} placeholder="Unknown / To be confirmed" /></div></div><div><Label>Next action</Label><Input name="nextAction" maxLength={1000} placeholder="Optional" /></div><div><Label>Next action date</Label><Input name="nextActionDate" type="date" /></div><div className="border p-3 text-sm text-muted-foreground">Save this enquiry, link a customer and create a proposed project. Department review uses the saved specification revision.</div><DialogFooter><Button type="submit" disabled={isSubmitting}>{isSubmitting ? "Saving…" : demoActor ? "Save demo draft" : "Save draft"}</Button></DialogFooter></form></DialogContent></Dialog><CreateCustomerDialog open={customerOpen} onOpenChange={setCustomerOpen} employees={employees} onCreated={(customer) => { setCustomerId(customer.id); setContactId(NONE); }} /><GuidedRequirementWizardDialog policy={policy} open={open && wizardOpen} onOpenChange={setWizardOpen} readSelections={readEnquirySelections} onClearSelections={clearEnquirySelections} onApplyDraft={applyEnquiryDraft} /></>;
+    }} options={[{ value: NONE, label: "Unknown / not linked yet" }, ...contactsForCustomer.map((contact) => ({ value: contact.id, label: customerId === NONE ? contact.full_name + " · " + customers.find(item => item.id === contact.customer_id)?.customer_code : contact.full_name }))]} /><div className="grid gap-3 sm:grid-cols-3"><FieldSelect label="Source" value={source} onValueChange={(value) => setSource(value as typeof source)} options={["manual", "website", "email", "gmail", "referral", "existing_customer", "marketing", "other"].map((value) => ({ value, label: value.replaceAll("_", " ") }))} /><FieldSelect label="Priority" value={priority} onValueChange={(value) => setPriority(value as typeof priority)} options={["low", "medium", "high", "urgent"].map((value) => ({ value, label: value }))} /><div><Label>Enquiry date</Label><Input name="enquiryDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required /></div></div><div><Label>Requirement summary</Label><Textarea name="requirementSummary" onChange={event => setSummaryPreview(event.target.value)} maxLength={4000} required placeholder="What is being requested? Use Unknown or To be confirmed where details are not available." /></div>{readEnquiryGuidedParameters(summaryPreview).length > 0 && <details open className="rounded-md border p-3"><summary className="cursor-pointer font-medium">Review selected parameters</summary><EnquiryRequirements summary={summaryPreview} /></details>}<div className="grid gap-3 sm:grid-cols-2"><div><Label>Industry / application</Label><Input name="application" maxLength={240} placeholder="Unknown / To be confirmed" /></div><div><Label>Product family</Label><Input name="productFamily" maxLength={240} placeholder="Distinct from delivery project type" /></div><div><Label>Estimated volume</Label><Input name="estimatedVolume" maxLength={240} placeholder="Unknown / To be confirmed" /></div><div><Label>Expected timeline</Label><Input name="expectedTimeline" maxLength={240} placeholder="Unknown / To be confirmed" /></div></div><div><Label>Next action</Label><Input name="nextAction" maxLength={1000} placeholder="Optional" /></div><div><Label>Next action date</Label><Input name="nextActionDate" type="date" /></div><div className="border p-3 text-sm text-muted-foreground">Save this enquiry, link a customer and create a proposed project. Department review uses the saved specification revision.</div><DialogFooter><Button type="submit" disabled={isSubmitting}>{isSubmitting ? "Saving…" : demoActor ? "Save demo draft" : "Save draft"}</Button></DialogFooter></form></DialogContent></Dialog><CreateCustomerDialog open={customerOpen} onOpenChange={setCustomerOpen} employees={employees} onCreated={(customer) => { setCustomerId(customer.id); setContactId(NONE); }} /><GuidedRequirementWizardDialog policy={policy} open={open && wizardOpen} onOpenChange={setWizardOpen} readSelections={readEnquirySelections} onClearSelections={clearEnquirySelections} onApplyDraft={applyEnquiryDraft} /></>;
 }
 
 function enquiryDraftFields(enquiry?: SalesEnquiry | null): Record<string, string> {
