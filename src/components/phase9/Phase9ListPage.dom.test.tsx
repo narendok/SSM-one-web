@@ -7,6 +7,7 @@ import { Phase9ListPage, type Phase9Config } from "./Phase9ListPage";
 const returnFixture = vi.hoisted(() => ({ status: "", disposition: "" }));
 const mock = vi.hoisted(() => ({
   stage: "OPEN",
+  filter: vi.fn(),
   advance: vi.fn(),
   pages: vi.fn(),
   queue: vi.fn(),
@@ -30,6 +31,10 @@ const mock = vi.hoisted(() => ({
   dispatchByNumber: vi.fn(),
   build: vi.fn(),
   shippedUnits: vi.fn(),
+}));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ to, search, children }: { to: string; search: Record<string, string>; children: React.ReactNode }) =>
+    <a href={to + "?" + new URLSearchParams(search)}>{children}</a>,
 }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "service-reviewer" } }) }));
 vi.mock("@/components/PermissionGate", () => ({
@@ -91,6 +96,7 @@ vi.mock("@/integrations/supabase/client", () => ({
         }),
         order: () => ({
           order: () => ({
+          eq: (field: string, value: string) => mock.filter(table, field, value),
           range(start: number) {
             mock.pages(table, start);
             return { data: this.data.slice(start, start + 1), count: this.data.length, error: null };
@@ -113,6 +119,8 @@ vi.mock("@/integrations/supabase/client", () => ({
             table === "customer_complaints"
               ? [
                   ...(mock.complaintSaved ? [{
+                    returns: [{ return_code: "RMA-A", status: "RECEIVED" }, { return_code: "RMA-B", status: "CLOSED" }],
+                    claims: [{ claim_code: "WAR-A", eligibility_status: "REVIEW_REQUIRED" }, { claim_code: "WAR-B", eligibility_status: "IN_WARRANTY" }],
                     id: "complaint", complaint_code: "CMP-123", status: mock.stage, updated_at: "2026-09-01T00:00:00Z", owner_user_id: mock.owner, dispatch_id: "dispatch-1",
                     dispatch: { dispatch_number: "DSP-1" }, production_unit_id: mock.savedUnit,
                     unit: { serial_number: "SER-1", firmware_reference: "FW-R1" },
@@ -748,4 +756,27 @@ it.each(["matched", "unavailable", "different unit"])("shows linked RMA warranty
     expect(screen.getByText(scenario === "matched" ? "IN WARRANTY" : "Check claim links")).toBeTruthy();
   }
   if (scenario !== "matched") expect(screen.queryByText("IN WARRANTY")).toBeNull();
+});
+
+it("links only pending warranty and return work from the complaint", async () => {
+  mock.complaintSaved = true;
+  render(<QueryClientProvider client={new QueryClient()}>
+    <Phase9ListPage config={{ ...config, table: "customer_complaints" }} />
+  </QueryClientProvider>);
+  expect((await screen.findByRole("link", {name:"Review warranty · WAR-A"})).getAttribute("href"))
+    .toBe("/customer-service/warranty?complaint=complaint");
+  expect(screen.getByRole("link", {name:"Open returns · RMA-A"}).getAttribute("href"))
+    .toBe("/customer-service/returns?complaint=complaint");
+});
+
+it.each(["customer_warranty_claims", "customer_returns"] as const)("scopes %s to the source complaint", async table => {
+  mock.filter.mockReturnValue({ range: () => ({ data: [], count: 0, error: null }) });
+  const clear = vi.fn();
+  render(<QueryClientProvider client={new QueryClient()}>
+    <Phase9ListPage config={{ ...config, table }} complaintFilter="ticket" clearComplaintFilter={clear} />
+  </QueryClientProvider>);
+  await screen.findByText("No records yet.");
+  expect(mock.filter).toHaveBeenCalledWith(table, "complaint_id", "ticket");
+  fireEvent.click(screen.getByRole("button", { name: "Show all records" }));
+  expect(clear).toHaveBeenCalledOnce();
 });

@@ -79,12 +79,15 @@ function serviceRows<T extends { id: string }>(query: () => {
 
 export function Phase9ListPage({
   config,
+  complaintFilter, clearComplaintFilter,
   queue: routeQueue,
   onQueueChange,
   dispatchHandoffId,
   onDispatchHandoffClosed,
 }: {
   config: Phase9Config;
+  complaintFilter?: string;
+  clearComplaintFilter?: () => void;
   queue?: ComplaintQueue;
   onQueueChange?: (next: ComplaintQueue) => void;
   dispatchHandoffId?: string;
@@ -112,7 +115,7 @@ export function Phase9ListPage({
     isError,
     refetch,
   } = useQuery({
-    queryKey: [config.table, user?.id, queue, cutoff],
+    queryKey: [config.table, user?.id, queue, cutoff, complaintFilter],
     queryFn: async () => {
       if (config.table === "customer_complaints") {
         if (queue !== "all" && !user) return [];
@@ -120,7 +123,7 @@ export function Phase9ListPage({
           let query = supabase
             .from("customer_complaints")
             .select(
-              "id,complaint_code,title,severity,status,owner_user_id,updated_at,customer_visible_update,description,response_due_date,closure_due_date,dispatch_id,production_unit_id,unit:production_units!customer_complaints_production_unit_id_fkey(serial_number,firmware_reference),dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number)",
+              "returns:customer_returns!customer_returns_complaint_id_fkey(return_code,status),claims:customer_warranty_claims!customer_warranty_claims_complaint_id_fkey(claim_code,eligibility_status),id,complaint_code,title,severity,status,owner_user_id,updated_at,customer_visible_update,description,response_due_date,closure_due_date,dispatch_id,production_unit_id,unit:production_units!customer_complaints_production_unit_id_fkey(serial_number,firmware_reference),dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number)",
               { count: "exact" },
             )
             .order("created_at", { ascending: false }).order("id");
@@ -134,6 +137,8 @@ export function Phase9ListPage({
         });
         return (data ?? []).map((record): Record<string, unknown> => ({
           ...record,
+          pendingReturns: record.returns?.filter(item => item.status !== "CLOSED").map(item => item.return_code) ?? [],
+          pendingClaims: record.claims?.filter(item => item.eligibility_status === "REVIEW_REQUIRED").map(item => item.claim_code) ?? [],
           build_dispatch_id: record.dispatch_id,
           dispatch_number:
             record.dispatch?.dispatch_number ?? (record.dispatch_id ? "Unavailable" : null),
@@ -144,13 +149,16 @@ export function Phase9ListPage({
         }));
       }
       if (config.table === "customer_warranty_claims") {
-        const data = await serviceRows(() => supabase
+        const data = await serviceRows(() => {
+          const query = supabase
           .from("customer_warranty_claims")
           .select(
             "id,claim_code,claim_summary,complaint_id,production_unit_id,eligibility_status,eligibility_notes,status,unit:production_units!customer_warranty_claims_production_unit_id_fkey(serial_number,firmware_reference),complaint:customer_complaints!customer_warranty_claims_complaint_id_fkey(complaint_code,dispatch_id,production_unit_id,dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number,dispatched_at,status))",
             { count: "exact" },
           )
-          .order("created_at", { ascending: false }).order("id"));
+          .order("created_at", { ascending: false }).order("id");
+          return complaintFilter ? query.eq("complaint_id", complaintFilter) : query;
+        });
         return (data ?? []).map((claim): Record<string, unknown> => ({
           ...claim,
           build_dispatch_id: claim.complaint?.production_unit_id === claim.production_unit_id ? claim.complaint?.dispatch_id : null,
@@ -163,13 +171,16 @@ export function Phase9ListPage({
         }));
       }
       if (config.table === "customer_returns") {
-        const data = await serviceRows(() => supabase
+        const data = await serviceRows(() => {
+          const query = supabase
           .from("customer_returns")
           .select(
             "id,return_code,received_date,return_reason,status,disposition,production_unit_id,unit:production_units!customer_returns_production_unit_id_fkey(serial_number,firmware_reference),warranty_claim_id,warranty:customer_warranty_claims!customer_returns_warranty_claim_id_fkey(claim_code,eligibility_status,production_unit_id,complaint_id),complaint_id,complaint:customer_complaints!customer_returns_complaint_id_fkey(complaint_code,dispatch_id,production_unit_id)",
             { count: "exact" },
           )
-          .order("created_at", { ascending: false }).order("id"));
+          .order("created_at", { ascending: false }).order("id");
+          return complaintFilter ? query.eq("complaint_id", complaintFilter) : query;
+        });
         return (data ?? []).map((record): Record<string, unknown> => ({
           ...record,
           claim_code: record.warranty?.claim_code ?? (record.warranty_claim_id ? "Unavailable" : null),
@@ -208,13 +219,15 @@ export function Phase9ListPage({
           <h1 className="mt-1 text-2xl font-semibold">{config.title}</h1>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{config.description}</p>
         </div>
+        {complaintFilter ? <Button variant="outline" onClick={clearComplaintFilter}>Show all records</Button> :
         <PermissionGate permission={phase9WritePermissions[config.table]}>
           <Button onClick={() => setOpen(true)}>
             <Plus />
             {config.createLabel ?? "New record"}
           </Button>
-        </PermissionGate>
+        </PermissionGate>}
       </div>
+      {complaintFilter && <p role="status">Showing records for the selected complaint only.</p>}
       {isComplaintRegister && (
         <div role="group" aria-label="Complaint queue" className="flex flex-wrap gap-2">
           {(Object.keys(complaintQueues) as ComplaintQueue[]).map((key) => (
@@ -287,6 +300,14 @@ export function Phase9ListPage({
                   ))}
                   {isComplaintRegister && (
                     <TableCell>
+                      {Array.isArray(record.pendingClaims) && record.pendingClaims.length > 0 &&
+                        <Link className="block text-primary underline" to="/customer-service/warranty" search={{ complaint: String(record.id) }}>
+                          Review warranty · {record.pendingClaims.join(", ")}
+                        </Link>}
+                      {Array.isArray(record.pendingReturns) && record.pendingReturns.length > 0 &&
+                        <Link className="block text-primary underline" to="/customer-service/returns" search={{ complaint: String(record.id) }}>
+                          Open returns · {record.pendingReturns.join(", ")}
+                        </Link>}
                       {record.owner_user_id ? (
                         record.owner_user_id === user?.id ? "Assigned to me" : "Assigned"
                       ) : (
@@ -406,7 +427,10 @@ export function Phase9ListPage({
             key={activeReturn.id}
             record={activeReturn}
             onClose={() => setActiveReturn(null)}
-            onSaved={() => void queryClient.invalidateQueries({ queryKey: [config.table] })}
+            onSaved={() => {
+              void queryClient.invalidateQueries({ queryKey: [config.table] });
+              void queryClient.invalidateQueries({ queryKey: ["customer_complaints"] });
+            }}
           />
         )}
         {warrantyClaim && (
@@ -415,7 +439,7 @@ export function Phase9ListPage({
             claim={warrantyClaim}
             onClose={() => setWarrantyClaim(null)}
             onSaved={() => {
-              for (const key of [config.table, "customer_returns", "return-warranty-claims"])
+              for (const key of [config.table, "customer_complaints", "customer_returns", "return-warranty-claims"])
                 void queryClient.invalidateQueries({ queryKey: [key] });
             }}
           />
@@ -445,6 +469,7 @@ export function Phase9ListPage({
             if (isComplaintRegister || isWarrantyRegister || isReturnRegister) {
               setReceipt({id, actor: user?.id, table: config.table, links});
             }
+            if (isWarrantyRegister || isReturnRegister) void queryClient.invalidateQueries({queryKey: ["customer_complaints"]});
             if (isComplaintRegister) void queryClient.invalidateQueries({queryKey: ["warranty-complaints"]});
             if (isWarrantyRegister) void queryClient.invalidateQueries({queryKey: ["return-warranty-claims"]});
             if (config.table === "customer_complaints") {

@@ -2,9 +2,22 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PermissionGate } from "@/components/PermissionGate";
 import { Phase9ListPage } from "@/components/phase9/Phase9ListPage";
 export const Route = createFileRoute("/_authenticated/customer-service/warranty")({
-  component: () => (
+  validateSearch: (search: Record<string, unknown>): { complaint?: string } => ({
+    complaint: typeof search.complaint === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(search.complaint)
+      ? search.complaint : undefined,
+  }),
+  component: Register,
+});
+
+function Register() {
+  const { complaint } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  return (
     <PermissionGate permission="customer_service.view">
       <Phase9ListPage
+        key={complaint ?? "all"}
+        complaintFilter={complaint}
+        clearComplaintFilter={() => void navigate({ search: {} })}
         config={{
           eyebrow: "Customer service",
           title: "Warranty claims",
@@ -29,5 +42,5 @@ export const Route = createFileRoute("/_authenticated/customer-service/warranty"
         }}
       />
     </PermissionGate>
-  ),
-});
+  );
+}
