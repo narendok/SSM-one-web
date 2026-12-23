@@ -23,7 +23,7 @@ type QueueItem = {
 function useDepartmentQueues(department: DashboardDepartment) {
   const { user } = useAuth();
   const tasks = useQuery({
-    queryKey: ["department_workspace_tasks", department, user?.id],
+    queryKey: ["project_tasks", "department_workspace_tasks", department, user?.id],
     queryFn: () => fetchTasks(),
     enabled: Boolean(user?.id),
   });
@@ -82,12 +82,17 @@ function useDepartmentQueues(department: DashboardDepartment) {
     approvalQuery: department === "procurement" ? purchaseRequests : gates,
     todayPriorities: departmentTaskFocus(departmentTasks, "today"),
     overdueTasks: departmentTaskFocus(departmentTasks, "overdue"),
+    leadQueues: [
+      { name: "Awaiting review", rows: departmentTaskFocus(departmentTasks.filter(t => t.status === "in_review"), "pending") },
+      { name: "Unassigned", rows: departmentTaskFocus(departmentTasks.filter(t => !t.assignee_id), "pending") },
+      { name: "Blocked", rows: departmentTaskFocus(departmentTasks.filter(t => t.status === "blocked"), "pending") },
+    ],
     approvals,
   };
 }
 
 export function DepartmentWorkspaceQueues({ department }: { department: DashboardDepartment }) {
-  const { taskQuery, approvalQuery, todayPriorities, overdueTasks, approvals } = useDepartmentQueues(department);
+  const { taskQuery, approvalQuery, todayPriorities, overdueTasks, leadQueues, approvals } = useDepartmentQueues(department);
 
   return (
     <div className="grid gap-4 xl:grid-cols-[1.2fr_0.8fr]">
@@ -121,7 +126,34 @@ export function DepartmentWorkspaceQueues({ department }: { department: Dashboar
         </CardContent>
       </Card>
 
-      <Card className="xl:col-span-2">
+      {taskQuery.isSuccess && (
+        <Card className="xl:col-span-2">
+          <CardHeader>
+            <CardTitle>Department follow-up</CardTitle>
+            <CardDescription>Open tasks can appear in more than one list. Select a task to review its details.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3 md:grid-cols-3">
+            {leadQueues.map(({ name, rows }) => (
+              <section key={name} aria-label={name} className="min-w-0">
+                <h3 className="flex items-center gap-2 text-sm font-medium">{name} <Badge variant="outline">{rows.length}</Badge></h3>
+                <div className="mt-2 max-h-64 overflow-y-auto">
+                  {rows.map(task => (
+                    <Link key={task.id} to="/tasks" search={{ assignee: undefined, task: task.id }}
+                      className="block border-t py-2 text-sm hover:text-primary">
+                      <p className="break-words font-medium">{task.title}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {task.assigneeName ?? "Unassigned"} · {task.dueDate ? "Due " + task.dueDate : "No due date"}
+                      </p>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      {approvalQuery.isEnabled && <Card className="xl:col-span-2">
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><ClipboardCheck className="size-5 text-primary" /> Approval queue</CardTitle>
           <CardDescription>Review each item in its established controlled workflow.</CardDescription>
@@ -136,7 +168,7 @@ export function DepartmentWorkspaceQueues({ department }: { department: Dashboar
           ))}
           <Button asChild variant="outline" className="w-full"><Link to={department === "procurement" ? "/procurement/requests" : "/projects"}>Open approval work <ExternalLink className="size-4" /></Link></Button>
         </CardContent>
-      </Card>
+      </Card>}
 
     </div>
   );

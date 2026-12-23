@@ -1,6 +1,7 @@
+import { workspaceForDepartment } from "./department-workspace-navigation";
 import { activeComplaintStates, complaintDay, noRecordedResponse, type DashboardComplaintQueue } from "./service-complaint";
 import { supabase } from "@/integrations/supabase/client";
-import { fetchTasks, OPEN_TASK_STATUSES, type ProjectTask } from "@/lib/tasks";
+import { taskAssigneeLabel, fetchTasks, OPEN_TASK_STATUSES, type ProjectTask } from "@/lib/tasks";
 
 import { isTodayTask, sortWorkspaceTasks } from "@/lib/task-workspace";
 
@@ -94,7 +95,7 @@ const departmentTaskMap: Record<DashboardDepartment, string[]> = {
 };
 
 function taskPulse(tasks: ProjectTask[]) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Intl.DateTimeFormat("sv-SE").format(new Date());
   const open = tasks.filter((task) => OPEN_TASK_STATUSES.includes(task.status));
   return {
     open,
@@ -106,7 +107,12 @@ function taskPulse(tasks: ProjectTask[]) {
 
 export function tasksForDepartment(tasks: ProjectTask[], department: DashboardDepartment) {
   const taskDepartments = departmentTaskMap[department];
-  return taskDepartments.length ? tasks.filter((task) => taskDepartments.includes(task.department)) : [];
+  return tasks.filter(task => {
+    if (!task.department_id) return taskDepartments.includes(task.department);
+    const record = task.department_record;
+    if (!record || record.id !== task.department_id) return false;
+    return workspaceForDepartment({ ...record, aliases: [] })?.id === department;
+  });
 }
 
 const departmentMatches: Record<DashboardDepartment, string[]> = {
@@ -143,7 +149,7 @@ async function documentSummary(departmentId: string | null) {
   };
 }
 
-export function departmentTaskFocus(tasks: ProjectTask[], focus: DepartmentTaskFocus, today = new Date().toISOString().slice(0, 10)): DepartmentTaskItem[] {
+export function departmentTaskFocus(tasks: ProjectTask[], focus: DepartmentTaskFocus, today = new Intl.DateTimeFormat("sv-SE").format(new Date())): DepartmentTaskItem[] {
   const openTasks = tasks.filter((task) => OPEN_TASK_STATUSES.includes(task.status));
   const filtered = openTasks.filter((task) => {
     if (focus === "today") return isTodayTask(task, today);
@@ -158,12 +164,12 @@ export function departmentTaskFocus(tasks: ProjectTask[], focus: DepartmentTaskF
       priority: task.priority,
       status: task.status,
       dueDate: task.due_date,
-      assigneeName: task.assignee?.name ?? null,
+      assigneeName: task.assignee_id ? taskAssigneeLabel(task) : null,
       projectCode: task.project?.code ?? null,
     }));
 }
 
-export function departmentQuickView(tasks: ProjectTask[], department: DashboardDepartment, today = new Date().toISOString().slice(0, 10)): DepartmentQuickView {
+export function departmentQuickView(tasks: ProjectTask[], department: DashboardDepartment, today = new Intl.DateTimeFormat("sv-SE").format(new Date())): DepartmentQuickView {
   const scopedTasks = tasksForDepartment(tasks, department).filter((task) => OPEN_TASK_STATUSES.includes(task.status));
   return {
     today: scopedTasks.filter((task) => isTodayTask(task, today)).length,
