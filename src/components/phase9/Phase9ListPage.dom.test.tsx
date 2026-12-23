@@ -126,6 +126,8 @@ vi.mock("@/integrations/supabase/client", () => ({
                   {
                     id: "return",
                     return_code: "RMA-1",
+                    warranty: mock.returnClaim === "claim" ? { claim_code: "WAR_1", eligibility_status: mock.eligibility,
+                      production_unit_id: mock.claimUnit, complaint_id: "complaint" } : null,
                     ...(mock.returnClaim ? { warranty_claim_id: mock.returnClaim, complaint_id: "complaint", production_unit_id: "unit-1" } : {}),
                     ...(mock.serializedReturn ? { production_unit_id: "rma-unit", received_date: "2026-09-26" } : {}),
                     status: returnFixture.status,
@@ -520,6 +522,7 @@ it.each([true, false])("previews claim-linked return evidence before saving (uni
   }
   await screen.findByText("DSP-1");
   expect(screen.getByText("SER-1")).toBeTruthy();
+  if (matches) expect(screen.getByText("Warranty review · REVIEW REQUIRED")).toBeTruthy();
   const save = screen.getByRole("button", { name: "Save" });
   if (!matches) {
     expect(screen.getByText(/identify different units/)).toBeTruthy();
@@ -728,4 +731,21 @@ it.each(["serial", "number", "date", "missing unit"])("keeps manual review avail
   expect(screen.queryByLabelText(/Calculate from dispatch/)).toBeNull();
   fireEvent.change(screen.getByLabelText("Decision evidence"), { target: { value: "Checked signed contract" } });
   expect(screen.getByRole("button", { name: "In warranty" }).hasAttribute("disabled")).toBe(false);
+});
+
+it.each(["matched", "unavailable", "different unit"])("shows linked RMA warranty evidence: %s", async scenario => {
+  mock.returnClaim = scenario === "unavailable" ? "hidden" : "claim";
+  mock.claimUnit = scenario === "different unit" ? "other" : "unit-1";
+  mock.eligibility = "IN_WARRANTY";
+  render(<QueryClientProvider client={new QueryClient()}>
+    <Phase9ListPage config={{ ...config, table: "customer_returns", columns: [
+      { key: "claim_code", label: "Claim" }, { key: "warranty_review", label: "Review" },
+    ] }} />
+  </QueryClientProvider>);
+  if (scenario === "unavailable") expect(await screen.findAllByText("Unavailable")).toHaveLength(2);
+  else {
+    await screen.findByText("WAR_1");
+    expect(screen.getByText(scenario === "matched" ? "IN WARRANTY" : "Check claim links")).toBeTruthy();
+  }
+  if (scenario !== "matched") expect(screen.queryByText("IN WARRANTY")).toBeNull();
 });

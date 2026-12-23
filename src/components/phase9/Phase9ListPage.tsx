@@ -166,12 +166,17 @@ export function Phase9ListPage({
         const data = await serviceRows(() => supabase
           .from("customer_returns")
           .select(
-            "id,return_code,received_date,return_reason,status,disposition,production_unit_id,unit:production_units!customer_returns_production_unit_id_fkey(serial_number,firmware_reference),warranty_claim_id,warranty:customer_warranty_claims!customer_returns_warranty_claim_id_fkey(claim_code),complaint_id,complaint:customer_complaints!customer_returns_complaint_id_fkey(complaint_code,dispatch_id,production_unit_id)",
+            "id,return_code,received_date,return_reason,status,disposition,production_unit_id,unit:production_units!customer_returns_production_unit_id_fkey(serial_number,firmware_reference),warranty_claim_id,warranty:customer_warranty_claims!customer_returns_warranty_claim_id_fkey(claim_code,eligibility_status,production_unit_id,complaint_id),complaint_id,complaint:customer_complaints!customer_returns_complaint_id_fkey(complaint_code,dispatch_id,production_unit_id)",
             { count: "exact" },
           )
           .order("created_at", { ascending: false }).order("id"));
         return (data ?? []).map((record): Record<string, unknown> => ({
           ...record,
+          claim_code: record.warranty?.claim_code ?? (record.warranty_claim_id ? "Unavailable" : null),
+          warranty_review: record.warranty?.production_unit_id && record.warranty.production_unit_id !== record.production_unit_id ||
+            record.warranty?.complaint_id && record.warranty.complaint_id !== record.complaint_id
+            ? "Check claim links"
+            : record.warranty?.eligibility_status ?? (record.warranty_claim_id ? "Unavailable" : null),
           build_dispatch_id: record.complaint?.production_unit_id === record.production_unit_id ? record.complaint?.dispatch_id : null,
           complaint_code:
             record.complaint?.complaint_code ?? (record.complaint_id ? "Unavailable" : null),
@@ -271,7 +276,7 @@ export function Phase9ListPage({
                             {record.dispatch_number}
                           </Link>
                         </PermissionGate>
-                        : column.key === "dispatch_number" || column.key === "shipped_serial"
+                        : ["dispatch_number", "shipped_serial", "claim_code", "disposition"].includes(column.key)
                         ? String(record[column.key] ?? "—")
                         : column.key === "firmware_reference" ? <>
                           {String(record.firmware_reference ?? "—")}
@@ -409,7 +414,10 @@ export function Phase9ListPage({
             key={warrantyClaim.id}
             claim={warrantyClaim}
             onClose={() => setWarrantyClaim(null)}
-            onSaved={() => void queryClient.invalidateQueries({ queryKey: [config.table] })}
+            onSaved={() => {
+              for (const key of [config.table, "customer_returns", "return-warranty-claims"])
+                void queryClient.invalidateQueries({ queryKey: [key] });
+            }}
           />
         )}
         {savedId && (
@@ -524,7 +532,7 @@ function CreateDialog({
     queryFn: () => serviceRows(() => supabase
         .from("customer_warranty_claims")
         .select(
-          "id,claim_code,complaint_id,production_unit_id,unit:production_units!customer_warranty_claims_production_unit_id_fkey(serial_number)",
+          "id,claim_code,eligibility_status,complaint_id,production_unit_id,unit:production_units!customer_warranty_claims_production_unit_id_fkey(serial_number)",
           { count: "exact" },
         )
         .order("created_at", { ascending: false }).order("id")),
@@ -604,6 +612,9 @@ function CreateDialog({
                       ))}
                     </SelectContent>
                   </Select>
+                  {selectedClaim && !conflictingUnits && (
+                    <p className="text-sm">Warranty review · {selectedClaim.eligibility_status?.replaceAll("_", " ") || "Unavailable"}</p>
+                  )}
                   {conflictingUnits && (
                     <p role="alert" className="text-destructive">
                       This claim and complaint identify different units. Verify the source records.
