@@ -54,7 +54,8 @@ export const updateIncomingInspection = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => z.object({
     id: z.string().uuid(),
-    status: z.enum(["ACCEPTED", "ACCEPTED_WITH_DEVIATION", "HOLD", "REJECTED", "REINSPECTION_REQUIRED"]),
+    status: z.enum(["ACCEPTED", "HOLD", "REJECTED"]),
+    expected: z.string().datetime({ offset: true }),
     findings: z.string().trim().max(2000).nullish(),
   }).parse(input))
   .handler(async ({ data, context }) => {
@@ -62,11 +63,15 @@ export const updateIncomingInspection = createServerFn({ method: "POST" })
     if (data.status === "REJECTED" && !data.findings?.trim()) {
       throw new Error("Enter the observed defect before rejecting this lot.");
     }
-    const { error } = await context.supabase.rpc("decide_incoming_inspection", {
-      _inspection_id: data.id,
-      _status: data.status,
-      _findings: data.findings ?? undefined,
+    const { data: visible, error: accessError } = await context.supabase.from("incoming_inspections")
+      .select("id").eq("id", data.id).maybeSingle();
+    if (accessError || visible?.id !== data.id) throw new Error("Inspection unavailable. Refresh the queue.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await (supabaseAdmin as any).rpc("record_iqc_disposition", {
+      p_actor: context.userId, p_id: data.id, p_expected: data.expected,
+      p_status: data.status, p_findings: data.findings || null,
     });
+    if (error?.code === "P0004") throw new Error("This inspection changed. Review the refreshed decision before retrying.");
     if (error?.code === "42501") {
       throw new Error("The inspection service denied this decision. Ask the portal administrator to verify Quality access.");
     }

@@ -1,9 +1,10 @@
 -- Only in the in-memory sourcing_to_receipt.mjs harness. No external services.
 create schema auth;
-create function auth.uid() returns uuid language sql as $$select current_setting('test.uid')::uuid$$;
+create function auth.uid() returns uuid language sql as $$select nullif(current_setting('test.uid',true),'')::uuid$$;
 create function can_inward(uuid) returns boolean language sql as $$select true$$;
 create function next_document_number(text) returns text language sql as $$select gen_random_uuid()::text$$;
-create or replace function next_business_number(text,text,text) returns text language sql as $$
+drop function next_business_number(text,text,text);
+create function next_business_number(_entity_type text,_department_code text,_other text default null) returns text language sql as $$
 select case when $1='purchase_order' then 'HLPL-PO-2026-0001' else $1||gen_random_uuid()::text end$$;
 create schema storage;
 create table storage.objects(bucket_id text,name text);

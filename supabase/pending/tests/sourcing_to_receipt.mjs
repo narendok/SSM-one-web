@@ -10,10 +10,12 @@ try {
  await db.exec(setup);
  const grn=read("grn_storage_location_acceptance");
  await db.exec(grn.slice(grn.indexOf("CREATE TABLE locations"),grn.indexOf("\\ir")));
- for(const migration of ["20261107_supplier_sourcing","20261108_supplier_quote_original","20261109_supplier_quote_decisions","20261110_quote_order","20261111_quote_release","20261112_po_delivery_alerts","20261113_po_dispatch","20261220_inward_component","20261221_require_grn_storage_location"]){
+ await db.exec(read("iqc_fixture"));
+ for(const migration of ["20261107_supplier_sourcing","20261108_supplier_quote_original","20261109_supplier_quote_decisions","20261110_quote_order","20261111_quote_release","20261112_po_delivery_alerts","20261113_po_dispatch","20261220_inward_component","20261221_require_grn_storage_location","20261225_incoming_rejection_ncr","20261226_iqc"]){
   await db.exec(read("../"+migration));
  }
  await db.exec(checks);
- console.log("PASS: PR, RFQ, quote, Vault, lead reviews, draft, release, dispatch, delivery, inventory and IQC hold");
+ await db.exec(read("iqc_decisions"));
+ console.log("PASS: PR, RFQ, quote, Vault, lead reviews, draft, release, dispatch, delivery, inventory and IQC hold, release and supplier NCR");
 } catch(e){console.error(e.message,e.where,e.internalQuery);process.exitCode=1}
 finally{await db.close()}

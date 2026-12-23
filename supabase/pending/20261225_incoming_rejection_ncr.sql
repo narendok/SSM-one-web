@@ -13,6 +13,12 @@ BEGIN
   IF OLD.status IS NOT DISTINCT FROM NEW.status THEN RETURN NULL; END IF;
   SELECT * INTO STRICT inspection FROM public.incoming_inspections WHERE id = NEW.id FOR UPDATE;
   IF inspection.status IS DISTINCT FROM 'REJECTED' THEN RETURN NULL; END IF;
+  -- Only a server-authored decision may supply the actor for a service transaction.
+  IF actor IS NULL AND current_setting('role',true)='service_role' THEN
+    SELECT reviewer INTO STRICT actor FROM public.iqc_decisions
+      WHERE inspection_id=inspection.id AND decided_at=inspection.disposition_at
+        AND outcome='REJECTED' AND findings IS NOT DISTINCT FROM inspection.findings;
+  END IF;
   IF actor IS NULL OR actor IS DISTINCT FROM inspection.disposition_by
      OR NOT coalesce(public.has_permission(actor,'quality.edit'),false)
      OR inspection.disposition_at IS NULL THEN

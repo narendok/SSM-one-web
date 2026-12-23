@@ -47,7 +47,7 @@ function IncomingQualityPage({ actorId, grn, inspection }: { actorId: string; gr
     refetchInterval: overdueOnly ? 60000 : false,
     queryFn: async () => {
       const query = supabase.from("incoming_inspections")
-        .select("id,created_at,grn_id,vendor_id,status,findings,disposition_at,grn:goods_receipt_notes(id,grn_number),grn_item:goods_receipt_items(lot_number,quantity_received,location:locations(label),component:components(part_number))")
+        .select("id,updated_at,created_at,grn_id,vendor_id,status,findings,disposition_at,grn:goods_receipt_notes(id,grn_number),grn_item:goods_receipt_items(lot_number,quantity_received,location:locations(label),component:components(part_number))")
         .order("created_at", { ascending: overdueOnly });
       const { data, error } = await iqcQueue(query, grn, inspection, overdueOnly ? iqcCutoff(Date.now()) : undefined);
       if (error) throw error;
@@ -68,7 +68,7 @@ function IncomingQualityPage({ actorId, grn, inspection }: { actorId: string; gr
   }
 
   const mutation = useMutation({
-    mutationFn: (input: { id: string; status: "HOLD" | "ACCEPTED" | "REJECTED"; findings: string | null }) =>
+    mutationFn: (input: { id: string; expected: string; status: "HOLD" | "ACCEPTED" | "REJECTED"; findings: string | null }) =>
       updateIncomingInspection({ data: input }),
     onSuccess: async (_, { id }) => {
       setFindings((previous) => ({ ...previous, [id]: "" }));
@@ -141,7 +141,7 @@ function IncomingQualityPage({ actorId, grn, inspection }: { actorId: string; gr
                     {item.findings && <p className="mt-1 max-w-64 whitespace-pre-wrap text-sm">{item.findings}</p>}
                   </TableCell>
                   <TableCell>
-                    <PermissionGate permission="quality.edit">
+                    {["PENDING", "HOLD", "REINSPECTION_REQUIRED"].includes(item.status) ? <PermissionGate permission="quality.edit">
                       <div className="min-w-56 space-y-2">
                         <Label htmlFor={`findings-${item.id}`}>Inspection findings (required to reject)</Label>
                         <Textarea id={`findings-${item.id}`} rows={2} maxLength={2000} value={note}
@@ -152,13 +152,13 @@ function IncomingQualityPage({ actorId, grn, inspection }: { actorId: string; gr
                             { status: "ACCEPTED", label: "Accept", variant: "default" },
                             { status: "REJECTED", label: "Reject", variant: "destructive" }] as const).map((decision) => (
                             <Button key={decision.status} size="sm" variant={decision.variant} disabled={mutation.isPending || (decision.status === "REJECTED" && !note.trim())}
-                              onClick={() => mutation.mutate({ id: item.id, status: decision.status, findings: note.trim() || null })}>
+                              onClick={() => mutation.mutate({ id: item.id, expected: item.updated_at, status: decision.status, findings: note.trim() || null })}>
                               {decision.label}
                             </Button>
                           ))}
                         </div>
                       </div>
-                    </PermissionGate>
+                    </PermissionGate> : "Reviewed"}
                   </TableCell>
                 </TableRow>
               );

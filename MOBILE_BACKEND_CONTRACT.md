@@ -415,7 +415,7 @@
 | `create_phase7_work_order` | Controlled work-order creation; server-side only. |
 | `create_purchase_order` | Atomic PO header and line creation via a security-definer RPC; service-side only. |
 | `create_purchase_request_from_bom_shortage` | See generated type signature; server/database function. |
-| `decide_incoming_inspection` | Incoming inspection decision; server-side only. |
+| `record_iqc_disposition` | Pending server-only IQC. Submit inspection ID, unchanged updated_at as expected, HOLD/ACCEPTED/REJECTED and findings to the authenticated server. Refresh on conflict. Legacy decide_incoming_inspection stays restricted. |
 | `decide_phase7_finished_goods_release` | See generated type signature; server/database function. |
 | `decide_phase7_ppap_package` | See generated type signature; server/database function. |
 | `disposition_phase7_ncr` | See generated type signature; server/database function. |

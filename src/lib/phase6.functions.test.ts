@@ -27,28 +27,35 @@ it.each([
   const id = "00000000-0000-4000-8000-000000000050";
   const saved = actual ? { id, status: actual, findings: "Verified lot", disposition_at: dispositionAt, disposition_by: reviewer } : null;
   const eq = vi.fn(() => ({ maybeSingle: async () => ({ data: saved, error: null }) }));
+  eq.mockReturnValueOnce({ maybeSingle: async () => ({ data: { id } as typeof saved, error: null }) });
+  write.mockReset().mockResolvedValue({error:null});
   const rpc = vi.fn(async (name: string) => ({ data: name === "has_permission" ? true : null, error: null }));
   const handler = updateIncomingInspection as unknown as (input: unknown) => Promise<unknown>;
   const result = handler({
-    data: { id, status: "ACCEPTED", findings: "Verified lot" },
+    data: { id, expected: "2026-09-26T01:00:00Z", status: "ACCEPTED", findings: "Verified lot" },
     context: { userId: "reviewer", supabase: { rpc, from: () => ({ select: () => ({ eq }) }) } },
   });
   if (confirmed) await expect(result).resolves.toEqual(saved);
   else await expect(result).rejects.toThrow("could not be confirmed");
+  expect(write).toHaveBeenCalledWith("record_iqc_disposition", expect.objectContaining({p_actor:"reviewer",p_id:id,p_expected:"2026-09-26T01:00:00Z"}));
   expect(eq).toHaveBeenCalledWith("id", id);
 });
 
-it("reports a denied inspection service call without claiming a saved decision", async () => {
-  const rpc = vi.fn()
-    .mockResolvedValueOnce({ data: true, error: null })
-    .mockResolvedValueOnce({ data: null, error: { code: "42501" } });
-  const from = vi.fn();
+it.each([
+  [false, "42501", "Inspection unavailable"],
+  [true, "42501", "inspection service denied"],
+  [true, "P0004", "inspection changed"],
+] as const)("guards IQC visibility %s and decision errors %s", async (visible, code, message) => {
+  const id = "00000000-0000-4000-8000-000000000050";
+  const rpc = vi.fn().mockResolvedValue({data:true,error:null});
+  write.mockReset().mockResolvedValue({error:{code}});
+  const eq = () => ({maybeSingle: async () => ({data:visible ? {id} : null,error:null})});
   const handler = updateIncomingInspection as unknown as (input: unknown) => Promise<unknown>;
   await expect(handler({
-    data: { id: "00000000-0000-4000-8000-000000000050", status: "HOLD", findings: null },
-    context: { userId: "reviewer", supabase: { rpc, from } },
-  })).rejects.toThrow("inspection service denied this decision");
-  expect(from).not.toHaveBeenCalled();
+    data: { id, expected: "2026-09-26T01:00:00Z", status: "HOLD", findings: null },
+    context: { userId: "reviewer", supabase: { rpc, from: () => ({select: () => ({eq})}) } },
+  })).rejects.toThrow(message);
+  expect(write).toHaveBeenCalledTimes(visible ? 1 : 0);
 });
 it.each([true, false])("derives milestone currency and checks the selected PO vendor (%s)", async (matchesVendor) => {
   insert.mockReset().mockReturnValue({
