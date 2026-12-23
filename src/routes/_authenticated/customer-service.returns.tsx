@@ -29,6 +29,8 @@ function Register() {
             { key: "complaint_code", label: "Complaint" },
             { key: "claim_code", label: "Warranty claim" },
             { key: "warranty_review", label: "Warranty review" },
+            { key: "dispatch_number", label: "Dispatch" },
+            { key: "dispatch_customer", label: "Dispatch customer" },
             { key: "shipped_serial", label: "Shipped serial" },
             { key: "firmware_reference", label: "Firmware reference" },
             { key: "received_date", label: "Received" },

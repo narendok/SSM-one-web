@@ -78,6 +78,32 @@ function serviceRows<T extends { id: string }>(query: () => {
   });
 }
 
+function complaintShipment(complaint: {
+  dispatch_id: string | null;
+  production_unit_id: string | null;
+  dispatch: {
+    dispatch_number: string;
+    dispatched_at: string | null;
+    status: string;
+    customer_id: string | null;
+    customer: Parameters<typeof productionCustomerLabel>[0];
+  } | null;
+} | null, unitId: string | null) {
+  const shipment = complaint?.dispatch;
+  if (!complaint?.dispatch_id) return {};
+  if (complaint.production_unit_id !== unitId) return { dispatch_customer: "Check unit links" };
+  if (shipment?.status !== "DISPATCHED") return { dispatch_customer: "Unavailable" };
+  return {
+    dispatch_id: complaint.dispatch_id,
+    build_dispatch_id: unitId ? complaint.dispatch_id : null,
+    dispatch_number: shipment.dispatch_number,
+    dispatched_at: shipment.dispatched_at,
+    dispatch_customer: shipment.customer_id
+      ? productionCustomerLabel(shipment.customer, shipment.customer_id)
+      : "No customer linked",
+  };
+}
+
 export function Phase9ListPage({
   config,
   complaintFilter, clearComplaintFilter,
@@ -159,7 +185,7 @@ export function Phase9ListPage({
           const query = supabase
           .from("customer_warranty_claims")
           .select(
-            "id,claim_code,claim_summary,complaint_id,production_unit_id,eligibility_status,eligibility_notes,status,unit:production_units!customer_warranty_claims_production_unit_id_fkey(serial_number,firmware_reference),complaint:customer_complaints!customer_warranty_claims_complaint_id_fkey(complaint_code,dispatch_id,production_unit_id,dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number,dispatched_at,status))",
+            "id,claim_code,claim_summary,complaint_id,production_unit_id,eligibility_status,eligibility_notes,status,unit:production_units!customer_warranty_claims_production_unit_id_fkey(serial_number,firmware_reference),complaint:customer_complaints!customer_warranty_claims_complaint_id_fkey(complaint_code,dispatch_id,production_unit_id,dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number,dispatched_at,status,customer_id,customer:customers!production_dispatches_customer_id_fkey(id,legal_name,display_name,customer_code)))",
             { count: "exact" },
           )
           .order("created_at", { ascending: false }).order("id");
@@ -167,13 +193,11 @@ export function Phase9ListPage({
         });
         return (data ?? []).map((claim): Record<string, unknown> => ({
           ...claim,
-          build_dispatch_id: claim.complaint?.production_unit_id === claim.production_unit_id ? claim.complaint?.dispatch_id : null,
+          ...complaintShipment(claim.complaint, claim.production_unit_id),
           complaint_code:
             claim.complaint?.complaint_code ?? (claim.complaint_id ? "Unavailable" : null),
           shipped_serial: claim.unit?.serial_number ?? (claim.production_unit_id ? "Unavailable" : null),
           firmware_reference: claim.unit ? claim.unit.firmware_reference?.trim() || "Not recorded" : claim.production_unit_id ? "Unavailable" : null,
-          dispatch_number: claim.complaint?.dispatch?.status === "DISPATCHED" ? claim.complaint.dispatch.dispatch_number : null,
-          dispatched_at: claim.complaint?.dispatch?.status === "DISPATCHED" ? claim.complaint.dispatch.dispatched_at : null,
         }));
       }
       if (config.table === "customer_returns") {
@@ -181,7 +205,7 @@ export function Phase9ListPage({
           const query = supabase
           .from("customer_returns")
           .select(
-            "id,return_code,received_date,return_reason,status,disposition,production_unit_id,unit:production_units!customer_returns_production_unit_id_fkey(serial_number,firmware_reference),warranty_claim_id,warranty:customer_warranty_claims!customer_returns_warranty_claim_id_fkey(claim_code,eligibility_status,production_unit_id,complaint_id),complaint_id,complaint:customer_complaints!customer_returns_complaint_id_fkey(complaint_code,dispatch_id,production_unit_id)",
+            "id,return_code,received_date,return_reason,status,disposition,production_unit_id,unit:production_units!customer_returns_production_unit_id_fkey(serial_number,firmware_reference),warranty_claim_id,warranty:customer_warranty_claims!customer_returns_warranty_claim_id_fkey(claim_code,eligibility_status,production_unit_id,complaint_id),complaint_id,complaint:customer_complaints!customer_returns_complaint_id_fkey(complaint_code,dispatch_id,production_unit_id,dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number,dispatched_at,status,customer_id,customer:customers!production_dispatches_customer_id_fkey(id,legal_name,display_name,customer_code)))",
             { count: "exact" },
           )
           .order("created_at", { ascending: false }).order("id");
@@ -194,7 +218,7 @@ export function Phase9ListPage({
             record.warranty?.complaint_id && record.warranty.complaint_id !== record.complaint_id
             ? "Check claim links"
             : record.warranty?.eligibility_status ?? (record.warranty_claim_id ? "Unavailable" : null),
-          build_dispatch_id: record.complaint?.production_unit_id === record.production_unit_id ? record.complaint?.dispatch_id : null,
+          ...complaintShipment(record.complaint, record.production_unit_id),
           complaint_code:
             record.complaint?.complaint_code ?? (record.complaint_id ? "Unavailable" : null),
           shipped_serial: record.unit?.serial_number ?? (record.production_unit_id ? "Unavailable" : null),
@@ -297,7 +321,7 @@ export function Phase9ListPage({
                             {record.dispatch_number}
                           </Link>
                         </PermissionGate>
-                        : ["dispatch_number", "shipped_serial", "claim_code", "disposition"].includes(column.key)
+                        : ["dispatch_number", "dispatch_customer", "shipped_serial", "claim_code", "disposition"].includes(column.key)
                         ? String(record[column.key] ?? "—")
                         : column.key === "firmware_reference" ? <>
                           {String(record.firmware_reference ?? "—")}
@@ -601,12 +625,13 @@ function CreateDialog({
     queryFn: () => serviceRows(() => {
       const query = supabase
         .from("customer_complaints")
-        .select("id,complaint_code,title,status,dispatch_id,production_unit_id,unit:production_units!customer_complaints_production_unit_id_fkey(serial_number),dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number)", { count: "exact" })
+        .select("id,complaint_code,title,status,dispatch_id,production_unit_id,unit:production_units!customer_complaints_production_unit_id_fkey(serial_number),dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number,dispatched_at,status,customer_id,customer:customers!production_dispatches_customer_id_fkey(id,legal_name,display_name,customer_code))", { count: "exact" })
         .order("created_at", { ascending: false }).order("id");
       return sourceId ? query.eq("id", sourceId) : query;
     }),
   });
   const sourceComplaint = complaints.isSuccess ? complaints.data.find((item) => item.id === values.complaint_id) : undefined;
+  const sourceShipment = sourceComplaint ? complaintShipment(sourceComplaint, sourceComplaint.production_unit_id) : null;
   const conflictingUnits = Boolean(
     selectedClaim?.production_unit_id &&
       sourceComplaint?.production_unit_id &&
@@ -723,7 +748,9 @@ function CreateDialog({
                   {sourceComplaint && (
                     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-muted-foreground">
                       <dt>Source dispatch</dt>
-                      <dd>{sourceComplaint.dispatch?.dispatch_number ?? (sourceComplaint.dispatch_id ? "Unavailable" : "Not linked")}</dd>
+                      <dd>{sourceShipment?.dispatch_number ?? (sourceComplaint.dispatch_id ? "Unavailable" : "Not linked")}</dd>
+                      <dt>Dispatch customer</dt>
+                      <dd>{sourceShipment?.dispatch_customer ?? "Not linked"}</dd>
                       <dt>Shipped serial</dt>
                       <dd>{sourceComplaint.unit?.serial_number ?? (sourceComplaint.production_unit_id ? "Unavailable" : "Not linked")}</dd>
                     </dl>

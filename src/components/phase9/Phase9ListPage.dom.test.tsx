@@ -127,7 +127,7 @@ vi.mock("@/integrations/supabase/client", () => ({
                     returns: [{ return_code: "RMA-A", status: "RECEIVED" }, { return_code: "RMA-B", status: "CLOSED" }],
                     claims: [{ claim_code: "WAR-A", eligibility_status: "REVIEW_REQUIRED" }, { claim_code: "WAR-B", eligibility_status: "IN_WARRANTY" }],
                     id: "complaint", complaint_code: "CMP-123", status: mock.stage, updated_at: "2026-09-01T00:00:00Z", owner_user_id: mock.owner, dispatch_id: "dispatch-1",
-                    dispatch: { dispatch_number: "DSP-1", customer_id: "customer-1", customer: null }, production_unit_id: mock.savedUnit,
+                    dispatch: { status: "DISPATCHED", dispatch_number: "DSP-1", customer_id: "customer-1", customer: null }, production_unit_id: mock.savedUnit,
                     unit: { serial_number: "SER-1", firmware_reference: "FW-R1" },
                   }] : []),
                   { id: "recorded", production_unit_id: "unit", unit: { serial_number: "SER-04", firmware_reference: "FW-R2" } },
@@ -139,6 +139,9 @@ vi.mock("@/integrations/supabase/client", () => ({
                   {
                     id: "return",
                     return_code: "RMA-1",
+                    complaint: mock.returnClaim ? { dispatch_id: "dispatch-44", production_unit_id: "unit-1",
+                      dispatch: { status: "DISPATCHED", dispatch_number: "DSP-44", customer_id: "cust",
+                        customer: { display_name: "Demo Fleet", customer_code: "C_01" } } } : null,
                     warranty: mock.returnClaim === "claim" ? { claim_code: "WAR_1", eligibility_status: mock.eligibility,
                       production_unit_id: mock.claimUnit, complaint_id: "complaint" } : null,
                     ...(mock.returnClaim ? { warranty_claim_id: mock.returnClaim, complaint_id: "complaint", production_unit_id: "unit-1" } : {}),
@@ -154,7 +157,7 @@ vi.mock("@/integrations/supabase/client", () => ({
                     complaint_id: "complaint",
                     production_unit_id: mock.claimUnit,
                     unit: { serial_number: "SER-44", firmware_reference: "FW-R3" },
-                    complaint: { dispatch_id: "dispatch-44", production_unit_id: "unit-1", dispatch: { dispatch_number: "DSP-44", dispatched_at: "2026-09-23T01:00:00Z", status: "DISPATCHED" } },
+                    complaint: { dispatch_id: "dispatch-44", production_unit_id: "unit-1", dispatch: { customer_id: "cust", customer: { display_name: "Demo Fleet", customer_code: "C_01" }, dispatch_number: "DSP-44", dispatched_at: "2026-09-23T01:00:00Z", status: "DISPATCHED" } },
                     eligibility_status: mock.eligibility,
                     eligibility_notes: mock.notes,
                     status: "OPEN",
@@ -537,6 +540,7 @@ it.each([true, false])("previews claim-linked return evidence before saving (uni
     HTMLElement.prototype.scrollIntoView = previous;
   }
   await screen.findByText("DSP-1");
+  expect(screen.getByText("Customer unavailable")).toBeTruthy();
   expect(screen.getByText("SER-1")).toBeTruthy();
   if (matches) expect(screen.getByText("Warranty review · REVIEW REQUIRED")).toBeTruthy();
   const save = screen.getByRole("button", { name: "Save" });
@@ -853,4 +857,29 @@ it("saves a progress update without asking the customer to act or closing the ti
   await waitFor(() => expect(mock.advance).toHaveBeenLastCalledWith({data:expect.objectContaining({
     previous:"INVESTIGATING", next:"INVESTIGATING", customerUpdate:"Testing in progress",
   })}));
+});
+
+it.each(["customer_warranty_claims", "customer_returns"] as const)("links the matching shipment from %s", async table => {
+  mock.returnClaim = "claim";
+  render(<QueryClientProvider client={new QueryClient()}>
+    <Phase9ListPage config={{ ...config, table, columns: [
+      { key: "dispatch_number", label: "Dispatch" }, { key: "dispatch_customer", label: "Dispatch customer" },
+    ] }} />
+  </QueryClientProvider>);
+  expect((await screen.findByRole("link", { name: "DSP-44" })).getAttribute("href")).toBe("/production/dispatch?shipment=dispatch-44");
+  expect(screen.getByText("Demo Fleet · C_01")).toBeTruthy();
+});
+
+it.each(["customer_warranty_claims", "customer_returns"] as const)("withholds shipment details for a different unit on %s", async table => {
+  mock.claimUnit = "other";
+  mock.returnClaim = "claim";
+  mock.serializedReturn = true;
+  render(<QueryClientProvider client={new QueryClient()}>
+    <Phase9ListPage config={{ ...config, table, columns: [
+      { key: "dispatch_number", label: "Dispatch" }, { key: "dispatch_customer", label: "Dispatch customer" },
+    ] }} />
+  </QueryClientProvider>);
+  expect(await screen.findByText("Check unit links")).toBeTruthy();
+  expect(screen.queryByText("DSP-44")).toBeNull();
+  expect(screen.queryByText("Demo Fleet · C_01")).toBeNull();
 });
