@@ -11,6 +11,12 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({ ...await importOri
 vi.mock("@/lib/master-specifications.functions", () => ({ saveMasterSpecification: saveRevision }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from, rpc: async () => ({data:{revision: 4, groups:[2,6]}}) } }));
 
+const handover = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/sales-handover.functions", () => ({
+  readSalesHandoverEnquiry: async () => "2026-10-10T00:00:00Z",
+  submitSalesFeasibilityHandover: handover,
+}));
+
 const opportunity = {
   id: "opportunity-id",
   opportunity_number: "OPPORTUNITY-2026-0013",
@@ -476,4 +482,57 @@ it("retries membership lookup, filters by department and resets reviewer when sw
   await user.selectOptions(department,"qa");
   expect(screen.getByText(/No active reviewers/)).toBeTruthy();
   expect(screen.getByRole("button",{name:"Send for feasibility"}).hasAttribute("disabled")).toBe(true);
+});
+
+it("retries only Sales refresh after confirmed reviewer assignment", async () => {
+  const user = userEvent.setup();
+  const client = new QueryClient({defaultOptions:{queries:{retry:false,staleTime:Infinity}}});
+    client.setQueryData(["opportunity-specification-version", "sales-user", "spec-id", 3], {
+      id: "version-3",
+      version_number: 3,
+      specification_data: {
+        proposedName: "Tracker controller",
+        customerOrInternalOwner: "OEM Tracker",
+        industryApplication: "Fleet tracking",
+        productFamily: "Tracker",
+        developmentScope: "Pilot",
+        workstreams: ["HARDWARE"],
+        requirementSummary: "Supply and interface requirements",
+        powerAndUnits: "12 V",
+        interfaces: "CAN",
+        connectivityAndGnss: "GNSS",
+        environmentAndIp: "To be confirmed",
+        volumes: "20",
+        schedule: "To be confirmed",
+        requestedStandards: "To be confirmed",
+        exclusions: "To be confirmed",
+        guidedParameters: [{ id: "INT-0001", value: "12 V nominal" }],
+      },
+    });
+
+
+  client.setQueryData(["sales-reviewer-directory","sales-user"], {data:[
+    {id:"employee",user_id:"member",display_name:"Reviewer",employee_departments:[{department_id:"hw"}]},
+  ]});
+  const invalidate = vi.spyOn(client,"invalidateQueries").mockRejectedValueOnce(new Error("offline")).mockResolvedValue(undefined);
+  handover.mockResolvedValue({requirement_id:"req",review_ids:["review"],replayed:false});
+  render(<QueryClientProvider client={client}><OpportunityDetail
+    actorId="sales-user" initialView="handover" opportunity={{...opportunity,enquiry_id:"enquiry"}}
+    specification={{id:"spec-id",opportunity_id:opportunity.id,customer_id:"customer-id",
+      specification_number:"SPEC-3", title:"Tracker",status:"active",current_version:3}}
+    departments={[{id:"hw",name:"Hardware",code:null}]} employees={[]} requirements={[]} reviews={[]}
+    feasibilityProvenance={{available:true,error:null}} onViewSpecification={()=>undefined} onOpenChange={()=>undefined}
+  /></QueryClientProvider>);
+  await screen.findByText("Source verified");
+  await user.selectOptions(screen.getByLabelText("Department 1"),"hw");
+  await user.selectOptions(screen.getByLabelText("Intended reviewer 1"),"member");
+  await user.click(screen.getByRole("button",{name:"Send for feasibility"}));
+  const retry = await screen.findByRole("button",{name:"Retry Sales refresh"});
+  expect(screen.getByText("Handover confirmed").hasAttribute("disabled")).toBe(true);
+  expect(screen.queryByText("Retry handover")).toBeNull();
+  await user.click(retry);
+  expect(invalidate).toHaveBeenCalledTimes(2);
+  expect(invalidate).toHaveBeenCalledWith({queryKey:["sales_overview","sales-user"]},{throwOnError:true});
+  expect(handover).toHaveBeenCalledTimes(1);
+  expect(screen.queryByLabelText("Department 1")).toBeNull();
 });

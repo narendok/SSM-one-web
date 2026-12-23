@@ -388,13 +388,19 @@ function FeasibilityHandoverDialog({
     enabled: Boolean(open && actorId && enquiryId && customerId && version && source),
     retry: false,
   });
+  const refresh = useMutation({
+    mutationFn: () => queryClient.invalidateQueries(
+      { queryKey: ["sales_overview", actorId] }, { throwOnError: true },
+    ),
+    onSuccess: () => onOpenChange(false),
+    retry: false,
+  });
   const mutation = useMutation({
     mutationFn: (data: typeof salesHandoverInputSchema._output) => send({ data }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["sales_overview"] });
-      onOpenChange(false);
-    },
+    onSuccess: () => refresh.mutate(),
+    retry: false,
   });
+  const busy = mutation.isPending || refresh.isPending;
   const directory = useQuery({
     queryKey: ["sales-reviewer-directory", actorId],
     enabled: Boolean(open && actorId && !actorId.startsWith("user-")),
@@ -416,6 +422,8 @@ function FeasibilityHandoverDialog({
     if (!open) {
       setRouting([{ departmentId: "", reviewerUserId: "" }]);
       pending.current = null;
+      mutation.reset();
+      refresh.reset();
       setLocked(false);
     }
   }, [open]);
@@ -432,7 +440,7 @@ function FeasibilityHandoverDialog({
     !directory.isFetching && validRouting && enquiry.isSuccess && !enquiry.isFetching && enquiry.data &&
     version && source && customerId && enquiryId);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={value => !busy && onOpenChange(value)}>
       <DialogContent className="max-h-[90vh] w-[calc(100%-1rem)] max-w-lg overflow-y-auto sm:w-full">
         <DialogHeader>
           <DialogTitle>Send for feasibility</DialogTitle>
@@ -547,20 +555,30 @@ function FeasibilityHandoverDialog({
                 : salesFeasibilityHandoverAvailability.detail}
             </p>
           </section>
-          {!sameSource && <p role="alert">Source changed. Check the saved handover before trying again.</p>}
+          {mutation.isSuccess && (
+            <div role="status" className="space-y-2 rounded-md border p-3 text-sm">
+              <p>Handover confirmed for {mutation.data.review_ids.length} assigned review(s).</p>
+              {refresh.isPending && <p>Refreshing Sales…</p>}
+              {refresh.isError && <>
+                <p>Sales refresh failed. The assignment was saved. Do not send it again.</p>
+                <Button type="button" variant="outline" onClick={() => refresh.mutate()}>Retry Sales refresh</Button>
+              </>}
+            </div>
+          )}
+          {!mutation.isSuccess && !sameSource && <p role="alert">Source changed. Check the saved handover before trying again.</p>}
           {mutation.isError && (
             <p role="alert" className="text-sm">
               {mutation.error.message}
             </p>
           )}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
               Close
             </Button>
             <Button
               type="button"
               disabled={
-                !ready || mutation.isPending
+                !ready || busy || mutation.isSuccess
               }
               onClick={() => {
                 if (
@@ -589,7 +607,7 @@ function FeasibilityHandoverDialog({
                 mutation.mutate(pending.current);
               }}
             >
-              {mutation.isPending
+              {mutation.isSuccess ? "Handover confirmed" : mutation.isPending
                 ? "Sending…"
                 : mutation.isError
                   ? "Retry handover"
@@ -956,7 +974,7 @@ export function OpportunityDetail({
         </DialogContent>
       </Dialog>
       <FeasibilityHandoverDialog
-        key={opportunity?.id ?? "none"}
+        key={JSON.stringify([actorId, opportunity?.id])}
         actorId={actorId}
         opportunity={opportunity}
         version={reviewSource && version.data ? version.data : null}
