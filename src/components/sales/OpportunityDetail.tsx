@@ -1,3 +1,4 @@
+import { FeasibilitySchedulePreview } from "@/components/projects/FeasibilitySchedulePreview";
 import { Link } from "@tanstack/react-router";
 import { opportunityProject } from "@/lib/opportunity-project";
 import { salesSpecificationLink } from "@/lib/sales-specification-link";
@@ -931,6 +932,7 @@ export function OpportunityDetail({
                   ) : null}
                   internalDetails={
                     <>
+                      {actorId && version.data?.id && reviewSource && <FeasibilitySchedulePreview actorId={actorId} opportunityId={opportunity.id} revisionId={version.data.id} />}
                       <section className="mt-5 rounded-lg border p-3">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <h3 className="font-medium">Assigned reviews</h3>

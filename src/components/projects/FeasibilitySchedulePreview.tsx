@@ -1,13 +1,21 @@
+import { readScheduleDraft, scheduleDraftKey, feasibilityScheduleDraftSchema } from "@/lib/feasibility-schedule-draft";
 import { useState } from "react";
 import { validateTaskSchedule } from "@/lib/feasibility-task-schedule";
 import { Button } from "@/components/ui/button";
 
-export function FeasibilitySchedulePreview() {
-  const [phaseStart,setPhaseStart]=useState("");
-  const [phaseFinish,setPhaseFinish]=useState("");
-  const [start,setStart]=useState("");
-  const [finish,setFinish]=useState("");
-  const [tasks,setTasks]=useState([{id:"1",start:"",finish:"",dependsOn:""}]);
+export function FeasibilitySchedulePreview(props: { actorId?: string; opportunityId?: string; revisionId?: string } = {}) {
+  const { actorId, opportunityId, revisionId } = props;
+  const key = actorId && opportunityId && revisionId ? scheduleDraftKey(actorId, opportunityId, revisionId) : null;
+  return <ScheduleEditor key={key ?? "preview"} storageKey={key} />;
+}
+function ScheduleEditor({storageKey}: {storageKey: string | null}) {
+  const [initial] = useState(() => storageKey && typeof window !== "undefined" ? readScheduleDraft(window.sessionStorage, storageKey) : null);
+  const [notice, setNotice] = useState("");
+  const [phaseStart,setPhaseStart]=useState(initial?.phaseStart ?? "");
+  const [phaseFinish,setPhaseFinish]=useState(initial?.phaseFinish ?? "");
+  const [start,setStart]=useState(initial?.start ?? "");
+  const [finish,setFinish]=useState(initial?.finish ?? "");
+  const [tasks,setTasks]=useState(initial?.tasks ?? [{id:"1",start:"",finish:"",dependsOn:""}]);
   let result: string[] | null = null;
   try {
     if (start && finish) {
@@ -22,7 +30,7 @@ export function FeasibilitySchedulePreview() {
   } catch (error) { result=[error instanceof Error ? error.message : "Invalid schedule"]; }
   return <section className="mt-4 space-y-3 border-t pt-4">
     <h4 className="font-medium">Feasibility schedule preview</h4>
-    <p className="text-xs text-muted-foreground">Local planning only. Enter the stage window and task dates to check boundaries and dependencies. No baseline is saved.</p>
+    <p className="text-xs text-muted-foreground">Check stage and phase boundaries and dependencies. Session drafts remain in this browser tab. Approved baselines require a separate recorded decision.</p>
     <div className="flex flex-wrap gap-3">
       <label className="grid gap-1 text-sm">Phase start<input className="rounded border bg-background p-2" type="date" value={phaseStart} onChange={e=>setPhaseStart(e.target.value)} /></label>
       <label className="grid gap-1 text-sm">Phase finish<input className="rounded border bg-background p-2" type="date" value={phaseFinish} onChange={e=>setPhaseFinish(e.target.value)} /></label>
@@ -37,6 +45,19 @@ export function FeasibilitySchedulePreview() {
       <Button type="button" variant="outline" size="sm" onClick={()=>setTasks(old=>old.filter(row=>row.id!==t.id))}>Remove</Button>
     </div>)}
     <Button type="button" variant="outline" size="sm" onClick={()=>setTasks(old=>[...old,{id:String(Math.max(0,...old.map(t=>Number(t.id)))+1),start:"",finish:"",dependsOn:""}])}>Add task</Button>
+    {storageKey && <div className="flex flex-wrap gap-2">
+      <Button type="button" variant="outline" onClick={() => {
+        const draft = feasibilityScheduleDraftSchema.safeParse({phaseStart,phaseFinish,start,finish,tasks});
+        if (!draft.success) { setNotice("Check draft fields before saving."); return; }
+        try { window.sessionStorage.setItem(storageKey, JSON.stringify(draft.data)); setNotice("Session draft saved."); }
+        catch { setNotice("Session storage is unavailable."); }
+      }}>Save session draft</Button>
+      <Button type="button" variant="outline" onClick={() => {
+        try { window.sessionStorage.removeItem(storageKey); setNotice("Saved session draft removed."); }
+        catch { setNotice("Session storage is unavailable."); }
+      }}>Remove saved draft</Button>
+    </div>}
+    {notice && <p role="status" className="text-sm">{notice}</p>}
     {Boolean(phaseStart) !== Boolean(phaseFinish) && <p role="alert">Enter both phase dates to check the phase boundary.</p>}
     {result && phaseStart && phaseFinish && (result.length ? <ul role="alert" className="text-sm text-destructive">{result.map((issue,i)=><li key={i}>{issue}</li>)}</ul> : <p role="status" className="text-sm">Task dates fit the stage window.</p>)}
   </section>;
