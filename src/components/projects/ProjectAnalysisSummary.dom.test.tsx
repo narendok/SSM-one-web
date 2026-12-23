@@ -63,3 +63,36 @@ it("keeps the internal approved source and handover out of client preview", asyn
   expect(screen.queryByText("Approved internal source")).toBeNull();
   expect(screen.queryByText("Linked baseline context")).toBeNull();
 });
+
+it("excludes private project details, task summaries and design links from client preview", async () => {
+  reads.departments.mockResolvedValue([{id:"d",name:"Private department"}]);
+  reads.tasks.mockResolvedValue([
+    {id:"t1", title:"Supplier dispute", status:"blocked", department_id:"d", due_date:"2026-10-01"},
+    {id:"t2", title:"Review internal margins", status:"in_progress", department_id:"d", due_date:"2026-10-02"},
+  ]);
+  const user = userEvent.setup();
+  const view = mount({...project, code:"PRJ-TLM-001", design_link:"https://example.org/private", revision:"confidential"});
+  await screen.findByText(/Private department/);
+  expect(screen.getAllByText("Review internal margins").length).toBeGreaterThan(2);
+  expect(screen.queryByText(/Locked · R1/)).toBeNull();
+  await user.click(screen.getByRole("button", {name:"Client preview"}));
+  expect(screen.getByText(/No approved client updates/)).toBeTruthy();
+  expect(view.container.textContent).not.toMatch(/Private department|Supplier dispute|internal margins|confidential|2026-10|OEM technical baseline/);
+  expect(screen.queryByRole("link")).toBeNull();
+  await user.click(screen.getByRole("button", {name:"Internal view"}));
+  expect(screen.getByRole("link", {name:"Open design reference"})).toBeTruthy();
+});
+
+it("keeps example highlights in the demo without internal remarks or invented task progress", async () => {
+  reads.departments.mockResolvedValue([]);
+  reads.tasks.mockResolvedValue([]);
+  const user = userEvent.setup();
+  mount({...project, id:"prj-tlm-001", code:"PRJ-TLM-001"});
+  await screen.findByText("No tasks visible");
+  expect(screen.queryByRole("progressbar")).toBeNull();
+  expect(screen.getByText("Locked · R1 Baseline")).toBeTruthy();
+  await user.click(screen.getByRole("button", {name:"Client preview"}));
+  expect(screen.getByText(/Example client highlights/)).toBeTruthy();
+  expect(screen.getByText(/OEM technical baseline/)).toBeTruthy();
+  expect(screen.queryByText(/Internal Remark/)).toBeNull();
+});

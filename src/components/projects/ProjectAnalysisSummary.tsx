@@ -9,7 +9,6 @@ import {
   AlertTriangle,
   CircuitBoard,
   ExternalLink,
-  ShieldCheck,
   Check,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -111,20 +110,22 @@ export function ProjectAnalysisSummary({ project, actorId }: { project: Project;
   const [taskStatusFilter, setTaskStatusFilter] = useState("all");
   const [taskSearch, setTaskSearch] = useState("");
 
+  const example = (project.id === "prj-tlm-001" && project.code === "PRJ-TLM-001") ||
+    (project.id === "prj-tlm-002" && project.code === "PRJ-TLM-002");
   const departments = useQuery({
     queryKey: ["canonical_departments"],
     queryFn: fetchCanonicalDepartments,
   });
 
   const tasks = useQuery({
-    queryKey: ["project_tasks", project.id, "all-departments"],
+    queryKey: ["project_tasks", project.id, "all-departments", actorId],
     queryFn: () => fetchTasks(project.id),
   });
 
-  const visibleTasks = tasks.data ?? [];
+  const visibleTasks = tasks.isSuccess ? tasks.data : [];
   const blockedTasks = visibleTasks.filter((t) => t.status === "blocked");
   const nextTask = visibleTasks
-    .filter((t) => t.status !== "done")
+    .filter((t) => t.status !== "done" && t.status !== "blocked")
     .sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999"))[0];
   const unavailable = tasks.isError || tasks.isPending;
 
@@ -151,7 +152,7 @@ export function ProjectAnalysisSummary({ project, actorId }: { project: Project;
   }, [visibleTasks, taskDeptFilter, taskStatusFilter, taskSearch]);
 
   const completionPercent = useMemo(() => {
-    if (!visibleTasks.length) return 25; // Approved illustrative baseline
+    if (!visibleTasks.length) return null;
     const completed = visibleTasks.filter((t) => t.status === "done").length;
     return Math.round((completed / visibleTasks.length) * 100);
   }, [visibleTasks]);
@@ -170,7 +171,7 @@ export function ProjectAnalysisSummary({ project, actorId }: { project: Project;
               <Badge variant="outline">{viewMode === "internal" ? "Internal view" : "Client view"}</Badge>
             </div>
             <p className="text-xs text-muted-foreground">
-              Master Plan §5 & §10 · Page 1 Cross-Department Governance & Client Alignment
+              {viewMode === "internal" ? "Project source, department work and next actions" : "Client-visible updates only"}
             </p>
           </div>
         </div>
@@ -199,28 +200,25 @@ export function ProjectAnalysisSummary({ project, actorId }: { project: Project;
         </div>
       </div>
 
-      {viewMode === "client" && (
-        <div className="flex items-center justify-between rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-600 dark:text-emerald-400">
-          <div className="flex items-center gap-2 font-medium">
-            <ShieldCheck className="size-4" />
-            <span>Client-Safe Filter Active: Internal company costing, private remarks, and confidential tasks are hidden.</span>
-          </div>
-          <Badge variant="outline" className="border-emerald-500/40 text-emerald-600">
-            OEM Portal View
-          </Badge>
-        </div>
-      )}
-
-      {/* Linked baseline context */}
-      {viewMode === "internal" && (
+      {viewMode === "client" ? (
+        <Card className="space-y-2 p-4" aria-label="Client-visible updates">
+          {example ? (
+            <>
+              <h3 className="font-semibold">Example client highlights · Demo only</h3>
+              {defaultDepartmentProfiles.map(dept => (
+                <p key={dept.code} className="text-sm">{dept.clientHighlight}</p>
+              ))}
+            </>
+          ) : (
+            <p>No approved client updates have been verified for this project.</p>
+          )}
+        </Card>
+      ) : (
         <>
           <ProjectRequirementContext projectId={project.id} baselineId={project.requirement_baseline_id} />
           {actorId && project.requirement_baseline_id && (
             <ProjectApprovedBaseline projectId={project.id} actorId={actorId} />
           )}
-        </>
-      )}
-
       {/* Recorded project context */}
       <Card className="flex flex-wrap items-center justify-between gap-2 p-3" aria-label="Recorded project context">
         <div>
@@ -247,22 +245,23 @@ export function ProjectAnalysisSummary({ project, actorId }: { project: Project;
       {/* 2. Executive KPI Strip */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card className="p-3">
-          <p className="text-xs font-medium uppercase text-muted-foreground">Workflow completion</p>
+          <p className="text-xs font-medium uppercase text-muted-foreground">Visible task completion</p>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
-              {completionPercent}%
+              {completionPercent === null ? "—" : completionPercent + "%"}
             </span>
             <span className="text-xs text-muted-foreground">
-              {visibleTasks.filter((t) => t.status === "done").length} of {visibleTasks.length || 4} steps
+              {unavailable ? "Task data unavailable" : !visibleTasks.length ? "No tasks visible" :
+                `${visibleTasks.filter(t => t.status === "done").length} of ${visibleTasks.length} tasks`}
             </span>
           </div>
-          <Progress className="mt-2 h-1.5" value={completionPercent} />
+          {completionPercent !== null && <Progress className="mt-2 h-1.5" value={completionPercent} />}
         </Card>
 
         <Card className="p-3">
           <h3 className="text-xs font-semibold uppercase text-muted-foreground">Current phase</h3>
           <p className="mt-2 text-base font-semibold capitalize">
-            {project.project_stage?.replaceAll("_", " ") || "Pilot preparation"}
+            {project.project_stage?.replaceAll("_", " ") || "Phase not recorded"}
           </p>
           <p className="text-xs text-muted-foreground">
             {project.health_status} · {project.priority} priority
@@ -295,11 +294,13 @@ export function ProjectAnalysisSummary({ project, actorId }: { project: Project;
           <p className="text-xs text-muted-foreground">
             {!unavailable && nextTask && nextTask.status !== "blocked"
               ? `${taskAssigneeLabel(nextTask)} · ${nextTask.due_date ?? "No due date"} · ${statusLabel(nextTask.status)}`
-              : "Task queue clear"}
+              : unavailable ? "Queue not verified" : blockedTasks.length ? "Review blocked tasks" : "No pending work visible"}
           </p>
         </Card>
       </div>
 
+      {example && <>
+      <Badge variant="outline">Illustrative project · Demo only</Badge>
       {/* 3. Approved Requirements & Client Change Proposal */}
       <div className="grid gap-3 md:grid-cols-3">
         <Card className="p-4 md:col-span-2">
@@ -608,6 +609,7 @@ export function ProjectAnalysisSummary({ project, actorId }: { project: Project;
         </div>
       </Card>
 
+      </>}
       {/* 7. Canonical Department Workstreams & Task Grouping */}
       <details open className="rounded-lg border bg-card p-4">
         <summary className="cursor-pointer text-sm font-semibold">
@@ -667,13 +669,14 @@ export function ProjectAnalysisSummary({ project, actorId }: { project: Project;
         )}
       </details>
 
-      {/* 8. 11-Department Workstreams & Dual Remarks Matrix */}
+      {example && <>
+      {/* 8. Example department workstreams */}
       <Card className="p-4">
         <div className="flex items-center justify-between border-b pb-3">
           <div>
             <h3 className="text-sm font-bold">11-Department Workstreams & Dual Remarks Matrix</h3>
             <p className="text-xs text-muted-foreground">
-              Synchronized cross-department remarks with strict company vs. client visibility separation
+              Example internal notes and client highlights
             </p>
           </div>
           <Badge variant="outline">
@@ -725,7 +728,7 @@ export function ProjectAnalysisSummary({ project, actorId }: { project: Project;
       </Card>
 
       {/* 9. Interactive Task Board View */}
-      {viewMode === "internal" && (
+      </>}
         <Card className="p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
             <div>
@@ -790,6 +793,7 @@ export function ProjectAnalysisSummary({ project, actorId }: { project: Project;
             ))}
           </div>
         </Card>
+        </>
       )}
     </section>
   );
