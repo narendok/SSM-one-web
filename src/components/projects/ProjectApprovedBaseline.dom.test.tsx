@@ -5,6 +5,15 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { ProjectApprovedBaseline } from "./ProjectApprovedBaseline";
 
+const access = vi.hoisted(() => ({ allowed: true }));
+vi.mock("@/components/PermissionGate", () => ({
+  PermissionGate: ({permission, children}: {permission:string; children:React.ReactNode}) =>
+    permission === "sales.view" && access.allowed ? children : null,
+}));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({to, search, children}: {to:string; search:{fromProject:string}; children:React.ReactNode}) =>
+    <a href={to + "?fromProject=" + search.fromProject}>{children}</a>,
+}));
 const { read } = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/project-approved-baseline.functions", () => ({
@@ -12,7 +21,8 @@ vi.mock("@/lib/project-approved-baseline.functions", () => ({
 }));
 afterEach(cleanup);
 
-it("shows the signed parameter values under the pinned PRS revision", async () => {
+it.each([true, false])("shows signed PRS and scopes Sales navigation to permission %s", async (allowed) => {
+  access.allowed = allowed;
   read.mockResolvedValue({
     baseline_number: "BASE-01",
     requirement_revision: 1,
@@ -35,6 +45,9 @@ it("shows the signed parameter values under the pinned PRS revision", async () =
   );
 
   expect(await screen.findByText("SPEC-01 · revision 2")).toBeTruthy();
+  const link = screen.queryByRole("link", {name: "Open Sales opportunity"});
+  if (allowed) expect(link?.getAttribute("href")).toBe("/sales/enquiries?fromProject=project");
+  else expect(link).toBeNull();
   await user.click(screen.getByText("Signed PRS parameters"));
   expect(screen.getByRole("rowheader", { name: "INT-0001" })).toBeTruthy();
   expect(screen.getByRole("cell", { name: "12 V" })).toBeTruthy();

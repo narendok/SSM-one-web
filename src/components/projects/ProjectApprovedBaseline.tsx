@@ -1,3 +1,5 @@
+import { Link } from "@tanstack/react-router";
+import { PermissionGate } from "@/components/PermissionGate";
 import { RevisionParameterLabel } from "@/components/sales/RevisionParameterLabel";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -53,6 +55,12 @@ export function ProjectApprovedBaseline({
           </div>
         ))}
       </dl>
+      <PermissionGate permission="sales.view">
+        <Link className="text-sm font-medium text-primary underline underline-offset-4"
+          to="/sales/enquiries" search={{ fromProject: projectId }}>
+          Open Sales opportunity
+        </Link>
+      </PermissionGate>
       {source.signed_parameters.length > 0 && (
         <details className="border-t pt-3">
           <summary className="cursor-pointer text-sm font-medium">Signed PRS parameters</summary>

@@ -27,3 +27,20 @@ export function opportunityProject(
       transfer.project_id !== project.id) return "unverified";
   return { project, baseline, requirement };
 }
+
+// A route parameter identifies a project to look up, never an authority to open Sales records.
+export function projectSalesSource(projectId: string, sales: {
+  opportunities: SalesOpportunity[];
+  requirements: CustomerRequirement[];
+  baselines: RequirementBaseline[];
+  handovers: SalesHandover[];
+  handoverProjects?: Project[] | null;
+}) {
+  const projects = sales.handoverProjects ?? [];
+  const matches = projects.filter(project => project.id === projectId);
+  if (matches.length !== 1) return null;
+  const opportunities = sales.opportunities.filter(row => row.id === matches[0].opportunity_id);
+  if (opportunities.length !== 1) return null;
+  const kickoff = opportunityProject(opportunities[0], sales.requirements, sales.baselines, sales.handovers, projects);
+  return kickoff && kickoff !== "unverified" && kickoff.project.id === projectId ? opportunities[0] : null;
+}

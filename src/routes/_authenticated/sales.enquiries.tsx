@@ -1,3 +1,4 @@
+import { projectSalesSource } from "@/lib/opportunity-project";
 import { SalesEnquiryWithSettings } from "@/components/sales/SalesEnquiryWithSettings";
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
@@ -12,6 +13,9 @@ import { salesOverviewQueryOptions } from "@/lib/sales-overview-query";
 import { useAuth } from "@/hooks/useAuth";
 
 export const Route = createFileRoute("/_authenticated/sales/enquiries")({
+  validateSearch: (search: Record<string, unknown>): { fromProject?: string } =>
+    typeof search.fromProject === "string" && /^[a-z0-9-]{1,80}$/i.test(search.fromProject)
+      ? { fromProject: search.fromProject } : {},
   head: () => ({
     meta: [
       { title: "Enquiries & Opportunities — SSM One" },
@@ -30,8 +34,18 @@ export const Route = createFileRoute("/_authenticated/sales/enquiries")({
 
 function EnquiriesPage() {
   const { user } = useAuth();
+  const { fromProject } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const canViewSales = usePermission("sales.view");
   const canManageSales = usePermission("sales.manage");
-  const sales = useQuery(salesOverviewQueryOptions(user?.id ?? null));
+  const sales = useQuery({
+    ...salesOverviewQueryOptions(user?.id ?? null),
+    enabled: Boolean(user?.id && canViewSales),
+    refetchOnMount: fromProject ? "always" : true,
+  });
+  const sourceReady = Boolean(fromProject && sales.isSuccess && sales.isFetchedAfterMount);
+  const linked = sourceReady && fromProject && sales.data ? projectSalesSource(fromProject, sales.data) : null;
+  const clearSource = () => void navigate({ search: {}, replace: true });
   const [newEnquiryOpen, setNewEnquiryOpen] = useState(false);
   const [newProposalOpen, setNewProposalOpen] = useState(false);
   const [proposalSource, setProposalSource] = useState<SalesEnquiry | null>(null);
@@ -44,8 +58,17 @@ function EnquiriesPage() {
     opportunity: SalesOpportunity;
     specification: MasterSpecificationSummary;
   } | null>(null);
+  const selected = opportunityDetail ?? linked;
   return (
     <PermissionGate permission="sales.view">
+      {fromProject && !opportunityDetail && !linked && !sales.isError && (
+        sourceReady ? (
+          <div role="alert" className="rounded-md border p-3 text-sm">
+            The project’s Sales handover could not be verified in your available records.{" "}
+            <button type="button" className="underline" onClick={clearSource}>Dismiss</button>
+          </div>
+        ) : <p role="status">Checking the project’s Sales handover…</p>
+      )}
       {sales.isError && (
         <div role="alert" className="rounded-md border p-3 text-sm text-destructive">
           Sales records could not be refreshed. {sales.data ? "Showing the last loaded records." : "The register is unavailable."}{" "}
@@ -107,11 +130,11 @@ function EnquiriesPage() {
         }}
         onOpenChange={(open) => !open && setSelectedEnquiryId(null)}
       />
-      {opportunityDetail && <LinkedOpportunity
-        key={JSON.stringify([user?.id, opportunityDetail.id])}
-        opportunityId={opportunityDetail.id}
-        opportunityView={opportunityView}
-        onClose={() => setOpportunityDetail(null)}
+      {selected && <LinkedOpportunity
+        key={JSON.stringify([user?.id, selected.id])}
+        opportunityId={selected.id}
+        opportunityView={opportunityDetail ? opportunityView : "overview"}
+        onClose={() => { setOpportunityDetail(null); if (fromProject) clearSource(); }}
         setSelectedEnquiryId={setSelectedEnquiryId}
         setSpecificationDetail={setSpecificationDetail}
       />}
