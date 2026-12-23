@@ -1,0 +1,47 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/integrations/supabase/client";
+import { readInventoryPages } from "@/lib/assignment-pages";
+import { productionCustomerLabel } from "@/lib/production-customers";
+import { PermissionGate } from "@/components/PermissionGate";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+
+export function DispatchHandoffs() {
+  const { user } = useAuth();
+  const query = useQuery({
+    queryKey: ["service-dispatch-handoffs", user?.id],
+    enabled: Boolean(user?.id),
+    retry: false,
+    queryFn: () => readInventoryPages(async (start, end) => {
+      const { data, count, error } = await supabase.from("production_dispatches")
+        .select("id,dispatch_number,customer_id,dispatched_at,carrier_name,tracking_reference,customer:customers(id,legal_name,display_name,customer_code),units:production_dispatch_units(production_unit_id,shipped_hw_revision,shipped_fw_revision,shipped_eol_id,unit:production_units(serial_number))", { count: "exact" })
+        .eq("status", "DISPATCHED").order("dispatched_at", { ascending: false }).order("id").range(start, end);
+      if (error) throw error;
+      return { data, count };
+    }),
+  });
+  return <Card>
+    <CardHeader><CardTitle>Production dispatch handoffs</CardTitle>
+      <CardDescription>Dispatched units and their recorded build details. Dispatch does not confirm customer receipt.</CardDescription>
+    </CardHeader>
+    <CardContent className="space-y-3">
+      {query.isPending ? <p role="status">Loading dispatches…</p> : query.isError ?
+        <p role="alert">Dispatch handoffs unavailable. <Button variant="link" onClick={() => void query.refetch()}>Retry</Button></p> :
+        !query.data?.length ? <p>No dispatched shipments are visible.</p> :
+        query.data.map(item => <section key={item.id} className="space-y-2 border-t pt-3">
+          <h3 className="font-medium">{item.dispatch_number} · {productionCustomerLabel(item.customer, item.customer_id)}</h3>
+          <p className="text-sm text-muted-foreground">{item.dispatched_at?.slice(0, 10) ?? "Date unavailable"} · {item.carrier_name ?? "Carrier not recorded"} · {item.tracking_reference ?? "Tracking not recorded"}</p>
+          <ul className="space-y-1 text-sm">{item.units?.map(line => <li key={line.production_unit_id}>
+            {line.unit?.serial_number ?? "Serial unavailable"} · HW {line.shipped_hw_revision || "not recorded"} · FW {line.shipped_fw_revision || "not recorded"}
+            {!line.shipped_eol_id && " · EOL snapshot not recorded"}
+          </li>)}</ul>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild size="sm" variant="outline"><Link to="/customer-service/complaints" search={{ queue: "all", shipment: item.id }}>View complaints</Link></Button>
+            <PermissionGate permission="customer_service.edit"><Button asChild size="sm"><Link to="/customer-service" search={{ dispatch: item.id }}>Register complaint</Link></Button></PermissionGate>
+          </div>
+        </section>)}
+    </CardContent>
+  </Card>;
+}

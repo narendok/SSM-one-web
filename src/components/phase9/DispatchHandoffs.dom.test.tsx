@@ -1,0 +1,25 @@
+/** @vitest-environment jsdom */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { DispatchHandoffs } from "./DispatchHandoffs";
+const read = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "service" } }) }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: () => ({
+  select: () => ({ eq: () => ({ order: () => ({ order: () => ({ range: read }) }) }) }),
+}) } }));
+vi.mock("@tanstack/react-router", () => ({ Link: ({ children, to, search }: {
+  children: import("react").ReactNode; to: string; search: Record<string,string>;
+}) => <a href={to + "?" + new URLSearchParams(search)}>{children}</a> }));
+vi.mock("@/components/PermissionGate", () => ({ PermissionGate: ({ children }: { children: import("react").ReactNode }) => children }));
+afterEach(() => { cleanup(); read.mockReset(); });
+it("shows dispatched build snapshots and links to the matching complaint queue", async () => {
+  read.mockResolvedValue({ count: 1, error: null, data: [{ id: "dispatch-1", dispatch_number: "D-1",
+    customer_id: "customer", customer: { legal_name: "Acme", customer_code: "C1" }, dispatched_at: "2026-10-01",
+    units: [{ production_unit_id: "u1", unit: { serial_number: "SN1" }, shipped_hw_revision: "B", shipped_fw_revision: "2" }] }] });
+  render(<QueryClientProvider client={new QueryClient()}><DispatchHandoffs /></QueryClientProvider>);
+  expect(await screen.findByText(/D-1/)).toBeTruthy();
+  expect(screen.getByText(/SN1 · HW B · FW 2/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "View complaints" }).getAttribute("href")).toContain("shipment=dispatch-1");
+  expect(screen.getByRole("link", { name: "Register complaint" }).getAttribute("href")).toContain("dispatch=dispatch-1");
+});

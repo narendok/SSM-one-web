@@ -1,3 +1,4 @@
+import { DispatchHandoffs } from "@/components/phase9/DispatchHandoffs";
 import { z } from "zod";
 import { createFileRoute } from "@tanstack/react-router";
 import { PermissionGate } from "@/components/PermissionGate";
@@ -14,6 +15,7 @@ function ServiceDesk() {
   const navigate = Route.useNavigate();
   return (
     <PermissionGate permission="customer_service.view">
+      {!dispatch && <div className="px-4 pt-4 md:px-6"><DispatchHandoffs /></div>}
       <Phase9ListPage
         dispatchHandoffId={dispatch}
         onDispatchHandoffClosed={() => void navigate({ search: { dispatch: undefined }, replace: true })}
