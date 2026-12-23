@@ -1,3 +1,4 @@
+import { requestTotals } from "@/lib/request-totals";
 import { financialYearRange } from "@/lib/financial-year";
 import { useState } from "react";
 import { z } from "zod";
@@ -59,19 +60,15 @@ function ExpenseRegister({ actorId, expenseId, projectId }: { actorId: string; e
   const [mineOnly, setMineOnly] = useState(false);
   const invalidRange = Boolean(from && through && from > through);
   const qc = useQueryClient();
-  const { data, isPending, isError, refetch } = useQuery({
-    queryKey: ["quick_expenses", actorId, expenseId ?? "all", projectId ?? "all", from, through, classification, status, mineOnly, page],
-    enabled: !invalidRange,
-    queryFn: async () => {
+  function filteredRequests<T extends string>(columns: T) {
       let query = supabase
         .from("quick_expenses")
         .select(
-          "id,expense_number,category,description,amount,currency,status,is_rd,created_at,finance_reviewed_at,project_id,department_id,project:projects!quick_expenses_project_id_fkey(code,name),department:departments!quick_expenses_department_id_fkey(code,name)",
+          columns,
           { count: "exact" },
         )
         .order("created_at", { ascending: false })
-        .order("id", { ascending: false })
-        .range(page * expensePageSize, (page + 1) * expensePageSize - 1);
+        .order("id", { ascending: false });
       if (expenseId) query = query.eq("id", expenseId);
       if (projectId) query = query.eq("project_id", projectId);
       if (mineOnly) query = query.eq("requester_id", actorId);
@@ -84,6 +81,19 @@ function ExpenseRegister({ actorId, expenseId, projectId }: { actorId: string; e
       if (classification) query = query.eq("is_rd", classification === "rd");
       const exactStatus = status.trim();
       if (exactStatus) query = query.ilike("status", exactStatus.replace(/[\\%_]/g, (character) => "\\" + character));
+      return query;
+  }
+  const totals = useQuery({
+    queryKey: ["quick_expenses", actorId, "filtered-totals", projectId, from, through, classification, status, mineOnly],
+    enabled: !invalidRange && !expenseId,
+    queryFn: () => requestTotals((start, end) =>
+      filteredRequests("id,amount,currency").range(start, end)),
+  });
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: ["quick_expenses", actorId, expenseId ?? "all", projectId ?? "all", from, through, classification, status, mineOnly, page],
+    enabled: !invalidRange,
+    queryFn: async () => {
+      const query = filteredRequests("id,expense_number,category,description,amount,currency,status,is_rd,created_at,finance_reviewed_at,project_id,department_id,project:projects!quick_expenses_project_id_fkey(code,name),department:departments!quick_expenses_department_id_fkey(code,name)").range(page * expensePageSize, (page + 1) * expensePageSize - 1);
       const { data, count, error } = await query;
       if (error) throw error;
       return { expenses: data ?? [], count };
@@ -106,14 +116,6 @@ function ExpenseRegister({ actorId, expenseId, projectId }: { actorId: string; e
   });
   const expenses = data?.expenses ?? [];
   const totalCount = data?.count;
-  const loadedTotals = new Map<string, number>();
-  for (const expense of expenses) {
-    loadedTotals.set(
-      expense.currency,
-      (loadedTotals.get(expense.currency) ?? 0) + Number(expense.amount),
-    );
-  }
-
   return (
     <div className="space-y-4 p-4 md:p-6">
       <div className="flex items-center">
@@ -251,19 +253,17 @@ function ExpenseRegister({ actorId, expenseId, projectId }: { actorId: string; e
       {!expenseId && !invalidRange && from && through && (
         <PermissionGate permission="finance.edit"><ExpensePeriodTotals actorId={actorId} from={from} through={through} /></PermissionGate>
       )}
-      {!expenseId && !invalidRange && !isPending && !isError && expenses.length > 0 && (
+      {!expenseId && !invalidRange && (
         <Card className="space-y-2 p-4">
-          <h2 className="font-medium">Page request amounts</h2>
-          <p className="text-sm text-muted-foreground">
-            {expenses.length} loaded requests matching the selected filters.
-          </p>
-          <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium">
-            {Array.from(loadedTotals)
-              .sort(([a], [b]) => a.localeCompare(b))
-              .map(([currency, amount]) => (
-                <li key={currency}>{formatMoney(amount, currency)}</li>
-              ))}
-          </ul>
+          <h2 className="font-medium">Requested amounts across all matching pages</h2>
+          <p className="text-sm text-muted-foreground">Includes every matching status, including rejected requests. These amounts do not measure payments.</p>
+          {totals.isPending ? <p role="status">Calculating totals…</p> :
+            totals.isError || (totalCount != null && totals.data.count !== totalCount) ?
+              <p role="alert">Matching totals unavailable. <Button variant="link" onClick={() => { void totals.refetch(); void refetch(); }}>Retry</Button></p> :
+              <div><p>{totals.data.count} matching requests</p>
+                <ul>{totals.data.amounts.map(([currency, value]) =>
+                  <li key={currency}>{formatMoney(value, currency)}</li>)}</ul>
+              </div>}
         </Card>
       )}
       <Card className="overflow-x-auto">
@@ -378,6 +378,7 @@ function ExpenseRegister({ actorId, expenseId, projectId }: { actorId: string; e
         onOpenChange={setOpen}
         onCreated={(id) => {
           void qc.invalidateQueries({ queryKey: ["quick_expenses"] });
+          void qc.invalidateQueries({ queryKey: ["project-expense-summary"] });
           void qc.invalidateQueries({ queryKey: departmentDashboardKey("finance") });
           void navigate({ search: { expense: id } });
         }}
@@ -534,6 +535,7 @@ function ExpenseReview({ expenseId, actorId }: { expenseId: string; actorId: str
       await Promise.all([
         review.refetch(),
         qc.invalidateQueries({ queryKey: ["my-expense-reviews"] }),
+        qc.invalidateQueries({ queryKey: ["project-expense-summary"] }),
         qc.invalidateQueries({ queryKey: ["quick_expenses"] }),
         qc.invalidateQueries({ queryKey: departmentDashboardKey("finance") }),
         qc.invalidateQueries({ queryKey: ["finance-expense-period-totals"] }),
