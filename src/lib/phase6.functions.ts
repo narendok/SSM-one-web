@@ -124,17 +124,49 @@ export const reviewPhase6Record = createServerFn({ method: "POST" })
 
 export const createRfq = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { purchaseRequestId?: string | null; projectId?: string | null; responseDueDate?: string | null; terms?: string | null; vendorIds: string[] }) => input)
+  .inputValidator(z.object({
+    purchaseRequestId: z.string().uuid().nullish(),
+    responseDueDate: z.string().date().nullish(),
+    terms: z.string().trim().nullish(),
+    vendorIds: z.array(z.string().uuid()).min(1).refine(ids => new Set(ids).size === ids.length),
+  }).strict())
   .handler(async ({ data, context }) => {
+    await requirePermission(context, "procurement.view");
     await requirePermission(context, "procurement.edit");
-    const { data: id, error } = await context.supabase.rpc("create_phase6_rfq", {
-      _purchase_request_id: data.purchaseRequestId ?? "",
-      _project_id: data.projectId ?? "",
-      _response_due_date: data.responseDueDate ?? "",
+    let projectId: string | null = null;
+    if (data.purchaseRequestId) {
+      const { data: request, error } = await context.supabase.from("purchase_requests")
+        .select("project_id").eq("id", data.purchaseRequestId).eq("status", "APPROVED").single();
+      if (error || !request) throw new Error("Request is no longer approved or accessible.");
+      projectId = request.project_id;
+    }
+    const { count, error: vendorError } = await context.supabase.from("vendors")
+      .select("id", { count: "exact", head: true }).in("id", data.vendorIds)
+      .eq("is_active", true).eq("supplier_status", "APPROVED");
+    if (vendorError || count !== data.vendorIds.length) throw new Error("Recheck approved suppliers before creating an RFQ.");
+    // PostgREST accepts SQL NULL for absent UUIDs and dates. Generated RPC args omit nullability.
+    const args = {
+      _purchase_request_id: data.purchaseRequestId ?? null,
+      _project_id: projectId,
+      _response_due_date: data.responseDueDate ?? null,
       _terms: data.terms ?? "",
       _vendor_ids: data.vendorIds,
+    };
+    const { data: id, error } = await context.supabase.rpc("create_phase6_rfq", args as typeof args & {
+      _purchase_request_id: string; _project_id: string; _response_due_date: string;
     });
+    if (error?.code === "42501") throw new Error("RFQ creation is unavailable with current database permissions.");
     if (error || !id) throw new Error("Could not create the RFQ.");
+    const { data: saved, error: readError } = await context.supabase.from("rfqs")
+      .select("purchase_request_id,project_id,response_due_date,created_by,rfq_vendors(vendor_id)")
+      .eq("id", id).single();
+    const invited = new Set(saved?.rfq_vendors?.map(row => row.vendor_id));
+    if (readError || !saved || saved.created_by !== context.userId ||
+        saved.purchase_request_id !== args._purchase_request_id || saved.project_id !== projectId ||
+        saved.response_due_date !== args._response_due_date ||
+        invited.size !== data.vendorIds.length || data.vendorIds.some(vendor => !invited.has(vendor))) {
+      throw new Error("RFQ saved but its details could not be confirmed. Check the register before retrying.");
+    }
     return id as string;
   });
 

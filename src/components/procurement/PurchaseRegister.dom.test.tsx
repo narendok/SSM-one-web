@@ -104,3 +104,15 @@ it("withholds partial totals until retry and refreshes approved RFQ options afte
     data: { recordType: "purchase_request", recordId: "a", decision: "APPROVED" },
   });
 });
+
+it("offers RFQ handoff only on approved rows", async () => {
+  state.edit = true;
+  state.range.mockResolvedValue({
+    data: [row("a"), { ...row("b"), status: "APPROVED" }],
+    count: 2,
+  });
+  setup();
+  expect((await screen.findByRole("link", { name: "Create RFQ" })).getAttribute("href")).toBe(
+    "/procurement/rfqs?request=b",
+  );
+});

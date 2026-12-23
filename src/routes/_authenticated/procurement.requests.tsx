@@ -204,6 +204,13 @@ export function PurchaseRequestsPage({ actorId }: { actorId: string }) {
                       <TableCell>{new Date(r.created_at).toLocaleDateString("en-IN")}</TableCell>
                       <TableCell className="flex gap-2">
                         <PermissionGate permission="procurement.edit" fallback="Read only">
+                          {r.status === "APPROVED" && (
+                            <Button asChild size="sm">
+                              <Link to="/procurement/rfqs" search={{ request: r.id }}>
+                                Create RFQ
+                              </Link>
+                            </Button>
+                          )}
                           <Button
                             size="sm"
                             variant="outline"

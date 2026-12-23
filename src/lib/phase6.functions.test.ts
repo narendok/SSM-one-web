@@ -15,7 +15,7 @@ vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth:
 const { insert } = vi.hoisted(() => ({ insert: vi.fn() }));
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from: () => ({ insert }) } }));
 
-import { reviewPhase6Record, savePhase6Record, updateIncomingInspection } from "./phase6.functions";
+import { createRfq, reviewPhase6Record, savePhase6Record, updateIncomingInspection } from "./phase6.functions";
 
 it.each([
   ["ACCEPTED", "2026-09-26", "reviewer", true],
@@ -154,3 +154,38 @@ it("reports a paid record without its expected reference for reconciliation", as
     context:{userId:"u",supabase:{rpc:async()=>({data:true}),from:()=>({select:()=>({eq:()=>({maybeSingle})})})}}
   })).rejects.toThrow(/Reconcile the record/);
 });
+
+it.each(["approved", "revoked", "inactive", "denied", "wrong supplier", "wrong project"])(
+  "checks RFQ approval, supplier eligibility and saved links (%s)", async (scenario) => {
+    const rpc = vi.fn(async (name: string) => {
+      if (name === "has_permission") return { data: true };
+      return scenario === "denied" ? { error: { code: "42501" } } : { data: "rfq" };
+    });
+    const from = (table: string) => ({
+      select() { return this; }, eq() { return this; }, in() { return this; },
+      count: scenario === "inactive" ? 0 : 1,
+      single: async () => table === "purchase_requests"
+        ? { data: scenario === "revoked" ? null : { project_id: "project" } }
+        : { data: {
+          purchase_request_id: "pr", created_by: "actor", response_due_date: null,
+          project_id: scenario === "wrong project" ? "other" : "project",
+          rfq_vendors: [{ vendor_id: scenario === "wrong supplier" ? "other" : "vendor" }],
+        } },
+    });
+    const handler = createRfq as unknown as (input: unknown) => Promise<unknown>;
+    const result = handler({
+      data: { purchaseRequestId: "pr", vendorIds: ["vendor"] },
+      context: { userId: "actor", supabase: { rpc, from } },
+    });
+    if (scenario === "approved") await expect(result).resolves.toBe("rfq");
+    else if (scenario === "revoked" || scenario === "inactive") {
+      await expect(result).rejects.toThrow(/approved/);
+      expect(rpc).toHaveBeenCalledTimes(2);
+      return;
+    } else await expect(result).rejects.toThrow(scenario === "denied" ? /permissions/ : /before retrying/);
+    expect(rpc).toHaveBeenCalledWith("create_phase6_rfq", {
+      _purchase_request_id: "pr", _project_id: "project", _response_due_date: null,
+      _terms: "", _vendor_ids: ["vendor"],
+    });
+  },
+);
