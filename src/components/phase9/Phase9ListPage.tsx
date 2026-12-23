@@ -549,6 +549,7 @@ export function Phase9ListPage({
             if (config.table === "customer_complaints") {
               void queryClient.invalidateQueries({ queryKey: ["sales_overview"] });
               void queryClient.invalidateQueries({ queryKey: ["department_dashboard", "operations"] });
+              void queryClient.invalidateQueries({ queryKey: ["department_dashboard", "service"] });
               setQueue("all");
 
             }
@@ -1472,6 +1473,7 @@ function TakeComplaint({ id, code }: { id: string; code: string }) {
       client.invalidateQueries({ queryKey: ["customer_complaints"] }),
       client.invalidateQueries({ queryKey: ["sales_overview"] }),
       client.invalidateQueries({ queryKey: ["department_dashboard", "operations"] }),
+      client.invalidateQueries({ queryKey: ["department_dashboard", "service"] }),
       client.invalidateQueries({ queryKey: ["warranty-complaints"] }),
     ]),
   });
@@ -1514,6 +1516,7 @@ function ComplaintReview({ record }: { record: Record<string, unknown> }) {
       client.invalidateQueries({ queryKey: ["customer_complaints"] }),
       client.invalidateQueries({ queryKey: ["sales_overview"] }),
       client.invalidateQueries({ queryKey: ["department_dashboard", "operations"] }),
+      client.invalidateQueries({ queryKey: ["department_dashboard", "service"] }),
       client.invalidateQueries({ queryKey: ["warranty-complaints"] }),
     ]),
   });

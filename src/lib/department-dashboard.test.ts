@@ -41,7 +41,9 @@ describe("department dashboard readback", () => {
   });
 
   it("uses service complaint queues for the Client Service workspace", async () => {
-    const filters = { count: 4, error: null, lt: vi.fn().mockResolvedValue({ count: 2 }), or: vi.fn() };
+    const eq = vi.fn().mockResolvedValue({count: 1, error:null});
+    const is = vi.fn().mockResolvedValue({count: 3, error:null});
+    const filters = { eq, is, count: 4, error: null, lt: vi.fn().mockResolvedValue({ count: 2 }), or: vi.fn() };
     filters.or.mockReturnValue(filters);
     from.mockImplementation((table) => ({
       select: () => ({
@@ -49,9 +51,11 @@ describe("department dashboard readback", () => {
         in: () => filters,
       }),
     }));
-    const dashboard = await fetchDepartmentDashboard("service");
-    expect(dashboard.metrics.map(m => m.complaintQueue)).toEqual(["active", "response", "overdue"]);
-    expect(dashboard.metrics.map(m => m.value)).toEqual([4, 2, 2]);
+    const dashboard = await fetchDepartmentDashboard("service", "service-user");
+    expect(eq).toHaveBeenCalledWith("owner_user_id","service-user");
+    expect(is).toHaveBeenCalledWith("owner_user_id",null);
+    expect(dashboard.metrics.map(m => m.complaintQueue)).toEqual(["active", "response", "mine", "unassigned", "overdue"]);
+    expect(dashboard.metrics.map(m => m.value)).toEqual([4, 2, 1, 3, 2]);
     expect(dashboard.actions.some(a => a.to === "/customer-service/warranty")).toBe(true);
   });
 

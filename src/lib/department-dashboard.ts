@@ -222,7 +222,7 @@ async function count(table: string, apply?: (query: any) => any) {
   return error ? null : total;
 }
 
-export async function fetchDepartmentDashboard(department: DashboardDepartment): Promise<DepartmentDashboardData> {
+export async function fetchDepartmentDashboard(department: DashboardDepartment, actorId?: string): Promise<DepartmentDashboardData> {
   const [allTasks, departmentId] = await Promise.all([fetchTasks(), resolveDepartmentId(department)]);
   const scopedTasks = tasksForDepartment(allTasks, department);
   const pulse = taskPulse(scopedTasks);
@@ -399,15 +399,19 @@ export async function fetchDepartmentDashboard(department: DashboardDepartment):
 
   if (department === "service") {
     const today = complaintDay();
-    const [open, response, closure] = await Promise.all([
+    const [open, response, closure, mine, unassigned] = await Promise.all([
       count("customer_complaints", q => q.in("status", [...activeComplaintStates])),
       count("customer_complaints", q => q.in("status", [...activeComplaintStates]).or(noRecordedResponse).lt("response_due_date", today)),
       count("customer_complaints", q => q.in("status", [...activeComplaintStates]).lt("closure_due_date", today)),
+      actorId ? count("customer_complaints", q => q.in("status", [...activeComplaintStates]).eq("owner_user_id", actorId)) : null,
+      count("customer_complaints", q => q.in("status", [...activeComplaintStates]).is("owner_user_id", null)),
     ]);
     return {
       metrics: [
         { label: "Open complaints", complaintQueue: "active", value: open, detail: "Open, investigating or waiting for customer" },
         { label: "Overdue responses", complaintQueue: "response", value: response, detail: "Response due before " + today + " UTC without a recorded update", tone: response ? "critical" : "default" },
+        { label: "My open complaints", complaintQueue: "mine", value: mine, detail: "Assigned to you and still open" },
+        { label: "Unassigned complaints", complaintQueue: "unassigned", value: unassigned, detail: "Open complaints needing an owner", tone: unassigned ? "attention" : "default" },
         { label: "Overdue closures", complaintQueue: "overdue", value: closure, detail: "Closure due before " + today + " UTC", tone: closure ? "attention" : "default" },
       ],
       actions: [

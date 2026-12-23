@@ -24,7 +24,7 @@ export function DepartmentLeadDashboard() {
   const [selectedDepartment, setSelectedDepartment] = useState<DashboardDepartment>(requestedDepartment ?? availableDepartments[0]?.id ?? "rnd");
   const activeSelection = requestedDepartment && availableDepartments.some((department) => department.id === requestedDepartment) ? requestedDepartment : selectedDepartment;
   const activeDepartment = availableDepartments.find((department) => department.id === activeSelection) ?? availableDepartments[0];
-  const dashboard = useQuery({ queryKey: departmentDashboardKey(activeDepartment?.id, user?.id), queryFn: () => fetchDepartmentDashboard(activeDepartment?.id ?? "rnd"), enabled: Boolean(activeDepartment && user?.id) });
+  const dashboard = useQuery({ queryKey: departmentDashboardKey(activeDepartment?.id, user?.id), queryFn: () => fetchDepartmentDashboard(activeDepartment?.id ?? "rnd", user?.id), enabled: Boolean(activeDepartment && user?.id) });
 
   if (!availableDepartments.length) return <section className="mx-auto max-w-lg py-20 text-center"><h1 className="text-xl font-semibold">Department access required</h1><p className="mt-2 text-sm text-muted-foreground">Your account does not currently have access to a department workspace.</p></section>;
 

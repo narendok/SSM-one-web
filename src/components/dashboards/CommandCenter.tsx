@@ -44,7 +44,7 @@ export function CommandCenter() {
   const workspaceLabel = selectedDepartment?.name ?? "All departments";
   const workspace = workspaceForDepartment(selectedDepartment);
   const workspaceKind = workspace?.id as DashboardDepartment | undefined;
-  const dashboard = useQuery({ queryKey: departmentDashboardKey(workspaceKind, user?.id), queryFn: () => fetchDepartmentDashboard(workspaceKind!), enabled: Boolean(workspaceKind && user?.id) });
+  const dashboard = useQuery({ queryKey: departmentDashboardKey(workspaceKind, user?.id), queryFn: () => fetchDepartmentDashboard(workspaceKind!, user?.id), enabled: Boolean(workspaceKind && user?.id) });
   const availability = useQuery({ queryKey: ["workspace-availability", selectedDepartmentId, user?.id], queryFn: () => fetchDepartmentAvailability(selectedDepartmentId!), enabled: Boolean(selectedDepartmentId && user?.id) });
   const personal = personalWorkPulse(liveTasks, user?.email_confirmed_at ? user.email : undefined,
     new Intl.DateTimeFormat("sv-SE").format(new Date()));

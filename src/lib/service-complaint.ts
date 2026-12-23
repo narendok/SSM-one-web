@@ -31,4 +31,4 @@ export function complaintDay(now = new Date()) {
 
 // The service workflow trims customer updates. A date is overdue only after the UTC due day.
 export const noRecordedResponse = 'customer_visible_update.is.null,customer_visible_update.eq.""';
-export type DashboardComplaintQueue = Extract<ComplaintQueue, "active" | "overdue" | "response">;
+export type DashboardComplaintQueue = Exclude<ComplaintQueue, "all">;

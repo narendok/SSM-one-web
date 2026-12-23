@@ -321,6 +321,8 @@ it("registers a complaint from verified dispatch and reads back its reference", 
   mock.shippedUnits.mockReturnValue({ order: () => ({ range }) });
   const close = vi.fn();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const serviceKey = ["department_dashboard","service","agent"];
+  client.setQueryData(serviceKey,{open:0});
   const view = (dispatchHandoffId?: string, dispatchUnitId?: string) => (
     <QueryClientProvider client={client}>
       <Phase9ListPage
@@ -387,6 +389,7 @@ it("registers a complaint from verified dispatch and reads back its reference", 
     data: { table: "customer_complaints", payload: { dispatch_id: "dispatch-1", production_unit_id: "unit-1" } },
   }));
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  expect(client.getQueryState(serviceKey)?.isInvalidated).toBe(true);
   rerender(view());
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(await screen.findByText("Customer unavailable")).toBeTruthy();
