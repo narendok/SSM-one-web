@@ -15,6 +15,7 @@ export function FinanceMatchPreview() {
     /^\d+(\.\d+)?$/.test(tax.trim()) && Number.isFinite(Number(tax)) &&
     /^[0-8]$/.test(precision);
   const comparable = [po, invoice, poTax, invoiceTax].every(v => /^\d+(\.\d+)?$/.test(v) && Number.isFinite(Number(v)));
+  const needsReview = Number(invoice) > Number(po) + Number(price) || Math.abs(Number(invoiceTax) - Number(poTax)) > Number(tax);
   return <section className="space-y-3 rounded-lg border p-4">
     <h2 className="font-semibold">Invoice tolerance preview</h2>
     <p>Preview proposed currency allowances. Values entered here do not publish a policy.</p>
@@ -37,7 +38,7 @@ export function FinanceMatchPreview() {
     <Button disabled={!valid || !comparable} onClick={() => setResult(
       "Price allowance " + Number(price).toFixed(Number(precision)) +
       " · Tax allowance " + Number(tax).toFixed(Number(precision)) +
-      " · " + ((Number(invoice) > Number(po) + Number(price) || Math.abs(Number(invoiceTax) - Number(poTax)) > Number(tax)) ? "Review required" : "Within proposed allowances")
+      " · " + (needsReview ? "Review required" : "Within proposed allowances")
     )}>Compare amounts</Button>
     {result && <p role="status">{result}</p>}
   </section>;
