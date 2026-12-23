@@ -16,3 +16,9 @@ it("counts stages and preserves unrecognized stages", () => {
   expect(screen.getByText("hired · 0")).toBeTruthy();
 });
 
+
+it("explains an empty opening without implying any hires", () => {
+  render(<HiringSummary applications={[]} />);
+  expect(screen.getByText("No applications in this opening scope yet.")).toBeTruthy();
+  expect(screen.getByText("hired · 0")).toBeTruthy();
+});
