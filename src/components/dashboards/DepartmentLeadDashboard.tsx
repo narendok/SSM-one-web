@@ -1,3 +1,4 @@
+import { InterviewQueueCard } from "./InterviewQueueCard";
 import { ExpenseReviewQueue } from "@/components/dashboards/ExpenseReviewQueue";
 import { ExpenseYearDashboard } from "./ExpenseYearDashboard";
 import { FinanceSchedule } from "./FinanceSchedule";
@@ -116,7 +117,7 @@ export function DepartmentLeadDashboard() {
 
           {activeDepartment?.id === "finance" && user?.id && <><FinanceSchedule actor={user.id} /><ExpenseYearDashboard actorId={user.id} /></>}
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {activeDepartment?.id === "operations" && user?.id && <IncomingReviewCard actorId={user.id} />}{dashboard.data.metrics.map((metric) => (
+            {activeDepartment?.id === "hr" && user?.id && <InterviewQueueCard actorId={user.id} />}{activeDepartment?.id === "operations" && user?.id && <IncomingReviewCard actorId={user.id} />}{dashboard.data.metrics.map((metric) => (
               <Card key={metric.label} className={cn("border-l-4", toneClasses[metric.tone ?? "default"])}>
                 <CardContent className="p-4">
                   <p className="text-sm text-muted-foreground">{metric.label}</p>

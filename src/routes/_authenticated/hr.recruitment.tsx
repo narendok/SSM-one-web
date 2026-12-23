@@ -16,6 +16,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { fetchJobProfiles, fetchOnboardingOverview, fetchRecruitmentSnapshot } from "@/lib/hr";
 
 export const Route = createFileRoute("/_authenticated/hr/recruitment")({
+  validateSearch: (search: Record<string, unknown>): { queue?: "interviews" } => ({
+    queue: search.queue === "interviews" ? "interviews" : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Recruitment — SSM One" },
@@ -39,6 +42,8 @@ function RecruitmentPage() {
 }
 
 function RecruitmentWorkspace({ actorId }: { actorId: string }) {
+  const { queue } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const [requisitionOpen, setRequisitionOpen] = useState(false);
@@ -210,7 +215,10 @@ function RecruitmentWorkspace({ actorId }: { actorId: string }) {
       </div>
 
       {onboardingPlans.isError && <p role="alert" className="text-sm text-muted-foreground">Onboarding plans could not be loaded. <Button variant="link" disabled={onboardingPlans.isFetching} onClick={() => void onboardingPlans.refetch()}>Retry onboarding plans</Button></p>}
-      {snapshot.isSuccess && <CandidatePipeline openingId={pipelineOpeningId} onOpeningChange={setPipelineOpeningId} selectedOpening={pipelineOpening} applications={snapshot.data?.applications ?? []} interviews={snapshot.data?.interviews ?? []} offers={snapshot.data?.offers ?? []} interviewers={snapshot.data?.employees ?? []} onboardingPlans={onboardingPlans.data ?? []} onboardingPlansReady={onboardingPlans.isSuccess} />}
+      {snapshot.isSuccess && <CandidatePipeline reviewFilter={{
+        active: queue === "interviews",
+        change: active => void navigate({search:{queue:active ? "interviews" : undefined},replace:true}),
+      }} openingId={pipelineOpeningId} onOpeningChange={setPipelineOpeningId} selectedOpening={pipelineOpening} applications={snapshot.data?.applications ?? []} interviews={snapshot.data?.interviews ?? []} offers={snapshot.data?.offers ?? []} interviewers={snapshot.data?.employees ?? []} onboardingPlans={onboardingPlans.data ?? []} onboardingPlansReady={onboardingPlans.isSuccess} />}
 
       <CreateRequisitionDialog
         open={requisitionOpen}

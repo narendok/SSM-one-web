@@ -1,5 +1,6 @@
+import { pendingRounds, terminalHiringStatuses as TERMINAL_STATUSES } from "@/lib/pending-interviews";
 import { HiringSummary } from "./HiringSummary";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ExternalLink, FileText, LoaderCircle, UserPlus, Workflow } from "lucide-react";
@@ -15,7 +16,7 @@ import { CandidateJourneyDialog } from "@/components/hr/CandidateJourneyDialog";
 import { StartEmployeeOnboardingDialog } from "@/components/hr/StartEmployeeOnboardingDialog";
 
 const STAGES = ["applied", "screening", "assessment", "interview", "offer", "hired", "rejected", "withdrawn"] as const;
-const TERMINAL_STATUSES = new Set(["hired", "rejected", "withdrawn"]);
+
 
 function displayLabel(value: string) {
   return value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -25,7 +26,7 @@ function suggestedStatus(stage: string, currentStatus: string) {
   return TERMINAL_STATUSES.has(stage) ? stage : TERMINAL_STATUSES.has(currentStatus) ? "active" : currentStatus;
 }
 
-export function CandidatePipeline({ applications, interviews, offers, interviewers, selectedOpening, openingId, onOpeningChange, onboardingPlans = [], onboardingPlansReady = true }: { applications: HrApplication[]; interviews: HrInterviewRound[]; offers: HrOffer[]; selectedOpening?: { id: string; title: string }; openingId: string; onOpeningChange: (id: string) => void; interviewers: Array<{ id: string; user_id?: string | null; display_name: string | null; official_email: string | null }>; onboardingPlans?: import("@/lib/hr").HrOnboardingPlan[]; onboardingPlansReady?: boolean }) {
+export function CandidatePipeline({ reviewFilter, applications, interviews, offers, interviewers, selectedOpening, openingId, onOpeningChange, onboardingPlans = [], onboardingPlansReady = true }: { reviewFilter?: { active: boolean; change: (value:boolean)=>void }; applications: HrApplication[]; interviews: HrInterviewRound[]; offers: HrOffer[]; selectedOpening?: { id: string; title: string }; openingId: string; onOpeningChange: (id: string) => void; interviewers: Array<{ id: string; user_id?: string | null; display_name: string | null; official_email: string | null }>; onboardingPlans?: import("@/lib/hr").HrOnboardingPlan[]; onboardingPlansReady?: boolean }) {
   const queryClient = useQueryClient();
   const updatePipeline = useServerFn(updateApplicationPipeline);
   const getResumeUrl = useServerFn(getCandidateResumeUrl);
@@ -43,15 +44,15 @@ export function CandidatePipeline({ applications, interviews, offers, interviewe
   const [search, setSearch] = useState("");
   const [stageFilter, setStageFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [pastOnly, setPastOnly] = useState(false);
-  const now = Date.now();
-  const pastRounds = new Map<string, HrInterviewRound>();
-  for (const round of interviews) {
-    if (round.status !== "scheduled" || !round.scheduled_for || !(Date.parse(round.scheduled_for) < now)) continue;
-    const previous = pastRounds.get(round.application_id);
-    if (!previous?.scheduled_for || Date.parse(previous.scheduled_for) > Date.parse(round.scheduled_for))
-      pastRounds.set(round.application_id, round);
-  }
+  const [localPast, setLocalPast] = useState(false);
+  const pastOnly = reviewFilter?.active ?? localPast;
+  const setPastOnly = reviewFilter?.change ?? setLocalPast;
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick(n => n + 1), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const pastRounds = pendingRounds(applications, interviews, Date.now());
   const scopedApplications = activeOpening === "all"
     ? applications
     : applications.filter(({ posting }) => posting?.id === activeOpening);
