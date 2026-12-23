@@ -14,3 +14,9 @@ it("rejects cycles and invalid calendar dates", () => {
   expect(validateTaskSchedule(stage,[task("a","2026-04-31","2026-05-01")])[0].reason).toBe("invalid_dates");
   expect(()=>validateTaskSchedule({start:"2026-04-10",finish:"2026-04-01"},[])).toThrow();
 });
+
+it("checks the enclosing phase as well as the stage", () => {
+  expect(validateTaskSchedule(stage,[task("a","2026-04-01","2026-04-02")],{start:"2026-04-02",finish:"2026-04-30"}))
+    .toEqual([{taskId:"a",reason:"outside_phase"}]);
+  expect(()=>validateTaskSchedule(stage,[],{start:"2026-02-30",finish:"2026-04-30"})).toThrow("Invalid phase");
+});
