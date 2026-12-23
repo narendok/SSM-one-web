@@ -88,6 +88,7 @@ export const reviewPhase6Record = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { recordType: Phase6ReviewType; recordId: string; decision: string; notes?: string | null; paymentReference?: string }) => input)
   .handler(async ({ data, context }) => {
+    if (data.recordType === "quotation") throw new Error("Use the supplier recommendation and lead approval flow.");
     const permission = data.recordType === "expense" || data.recordType === "payment_milestone" ? "finance.edit" : data.recordType === "rtv" ? "quality.edit" : "procurement.edit";
     await requirePermission(context, permission);
     let decisionNotes = data.notes ?? undefined;

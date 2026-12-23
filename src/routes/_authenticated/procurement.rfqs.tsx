@@ -1,3 +1,4 @@
+import { QuoteDecision } from "@/components/procurement/QuoteDecision";
 import { QuoteOriginal, DownloadQuoteOriginal } from "@/components/procurement/QuoteOriginal";
 import { canQuote, quotationInput } from "@/lib/quotation-input";
 import { PermissionGate } from "@/components/PermissionGate";
@@ -7,10 +8,10 @@ import { z } from "zod";
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, FileText, Plus, Send, Trash2 } from "lucide-react";
+import { FileText, Plus, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { createQuotation, createRfq, reviewPhase6Record } from "@/lib/phase6.functions";
+import { createQuotation, createRfq } from "@/lib/phase6.functions";
 import {
   QuoteComparison,
   subtotal,
@@ -162,15 +163,6 @@ function Register({ actorId, request }: { actorId: string; request?: string }) {
           throw new Error("Incomplete quote lines");
         return { data, count };
       }),
-  });
-  const review = useMutation({
-    mutationFn: ({ id, decision }: { id: string; decision: string }) =>
-      reviewPhase6Record({ data: { recordType: "quotation", recordId: id, decision } }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["quotations"] });
-      toast.success("Quotation decision recorded");
-    },
-    onError: (error: Error) => toast.error(error.message),
   });
   const totals = useMemo(
     () => ({
@@ -340,25 +332,18 @@ function Register({ actorId, request }: { actorId: string; request?: string }) {
                         {label(quote.status)}
                       </Badge>
                     </TableCell>
-                    <TableCell className="flex gap-2">
-                      <PermissionGate permission="procurement.edit" fallback="Read only">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={done || review.isPending}
-                          onClick={() => review.mutate({ id: quote.id, decision: "CONFIRMED" })}
-                        >
-                          <Check className="h-4 w-4" /> Confirm
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={done || review.isPending}
-                          onClick={() => review.mutate({ id: quote.id, decision: "REJECTED" })}
-                        >
-                          Reject
-                        </Button>
-                      </PermissionGate>
+                    <TableCell>
+                      {done ? (
+                        "Reviewed"
+                      ) : quote.status !== "NEEDS_REVIEW" ? (
+                        "Awaiting review"
+                      ) : !quote.source_file_path ? (
+                        "Original required"
+                      ) : (
+                        <PermissionGate permission="documents.view" fallback="Read only">
+                          <QuoteDecision quote={quote} actorId={actorId} />
+                        </PermissionGate>
+                      )}
                     </TableCell>
                   </TableRow>
                 );
