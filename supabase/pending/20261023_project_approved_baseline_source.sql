@@ -5,7 +5,7 @@ RETURNS TABLE (
   baseline_number text, requirement_revision integer, specification_number text,
   specification_revision integer, opportunity_number text, enquiry_number text,
   signed_at timestamptz, started_at timestamptz, start_decision text,
-  workstreams text[], parameter_count integer, signed_parameters jsonb
+  workstreams text[], parameter_count integer, signed_parameters jsonb, signed_scope jsonb
 ) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   SELECT baseline.baseline_number, baseline.revision_number, specification.specification_number,
     version.version_number, opportunity.opportunity_number, enquiry.enquiry_number,
@@ -18,6 +18,16 @@ RETURNS TABLE (
       THEN jsonb_array_length(signoff.review_scope->'guidedParameters') ELSE 0 END,
     CASE WHEN jsonb_typeof(signoff.review_scope->'guidedParameters') = 'array'
       THEN signoff.review_scope->'guidedParameters' ELSE '[]'::jsonb END
+    , jsonb_strip_nulls(jsonb_build_object(
+      'requirementSummary', signoff.review_scope->>'requirementSummary',
+      'developmentScope', signoff.review_scope->>'developmentScope',
+      'powerAndUnits', signoff.review_scope->>'powerAndUnits',
+      'interfaces', signoff.review_scope->>'interfaces',
+      'connectivityAndGnss', signoff.review_scope->>'connectivityAndGnss',
+      'environmentAndIp', signoff.review_scope->>'environmentAndIp',
+      'requestedStandards', signoff.review_scope->>'requestedStandards',
+      'exclusions', signoff.review_scope->>'exclusions'
+    ))
   FROM public.projects project
   JOIN public.requirement_baselines baseline ON baseline.id = project.requirement_baseline_id
     AND baseline.status = 'project_initiated'
@@ -43,6 +53,10 @@ RETURNS TABLE (
     AND signoff.opportunity_id = opportunity.id AND signoff.customer_id = requirement.customer_id
     AND signoff.id::text = baseline.requirement_snapshot #>> '{client_signoff,review_id}'
     AND signoff.signed_at IS NOT NULL
+    AND signoff.signed_by = signoff.recipient_user_id
+    AND signoff.contact_id::text = baseline.requirement_snapshot #>> '{client_signoff,contact_id}'
+    AND signoff.signed_by::text = baseline.requirement_snapshot #>> '{client_signoff,signed_by}'
+    AND signoff.signed_at = (baseline.requirement_snapshot #>> '{client_signoff,signed_at}')::timestamptz
   WHERE project.id = p_project AND auth.uid() IS NOT NULL
     AND public.has_permission(auth.uid(), 'projects.view')
     AND public.can_access_department_drive(auth.uid(), project.department_id, project.id)

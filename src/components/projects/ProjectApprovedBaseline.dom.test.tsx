@@ -35,6 +35,7 @@ it.each([true, false])("shows signed PRS and scopes Sales navigation to permissi
     start_decision: "RESEARCH_POC",
     workstreams: ["HARDWARE"],
     parameter_count: 2,
+    signed_scope: { requirementSummary: "Signed controller requirements", exclusions: "No harness", interfaces:" ", internalNote:"Private" },
     signed_parameters: [{ id: "INT-0001", value: "12 V" }, { id: "INT-0047", question: "Pinned question", unit: "mV", value: "24000" }],
   });
   const user = userEvent.setup();
@@ -48,6 +49,11 @@ it.each([true, false])("shows signed PRS and scopes Sales navigation to permissi
   const link = screen.queryByRole("link", {name: "Open Sales opportunity"});
   if (allowed) expect(link?.getAttribute("href")).toBe("/sales/enquiries?fromProject=project");
   else expect(link).toBeNull();
+  await user.click(screen.getByText("Signed PRS scope"));
+  expect(screen.getByText("Signed controller requirements")).toBeTruthy();
+  expect(screen.getByText("No harness")).toBeTruthy();
+  expect(screen.queryByText("Private")).toBeNull();
+  expect(screen.queryByText("Interfaces")).toBeNull();
   await user.click(screen.getByText("Signed PRS parameters"));
   expect(screen.getByRole("rowheader", { name: "INT-0001" })).toBeTruthy();
   expect(screen.getByRole("cell", { name: "12 V" })).toBeTruthy();

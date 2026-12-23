@@ -23,6 +23,17 @@ export function ProjectApprovedBaseline({
   if (query.isError) return <p role="alert">The approved project source could not be loaded.</p>;
   if (!query.isFetchedAfterMount || !query.data) return null;
   const source = query.data;
+  const scope = source.signed_scope;
+  const sections = [
+    ["Requirement summary", scope?.requirementSummary],
+    ["Development scope", scope?.developmentScope],
+    ["Power and units", scope?.powerAndUnits],
+    ["Interfaces", scope?.interfaces],
+    ["Connectivity and GNSS", scope?.connectivityAndGnss],
+    ["Environment and IP rating", scope?.environmentAndIp],
+    ["Requested standards", scope?.requestedStandards],
+    ["Exclusions", scope?.exclusions],
+  ].filter(([, value]) => value?.trim());
   const fields = [
     [
       "Approved baseline",
@@ -61,6 +72,19 @@ export function ProjectApprovedBaseline({
           Open Sales opportunity
         </Link>
       </PermissionGate>
+      {sections.length > 0 && (
+        <details className="border-t pt-3">
+          <summary className="cursor-pointer text-sm font-medium">Signed PRS scope</summary>
+          <dl className="mt-3 space-y-3 text-sm">
+            {sections.map(([label, value]) => (
+              <div key={label}>
+                <dt className="font-medium">{label}</dt>
+                <dd className="whitespace-pre-wrap break-words">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
       {source.signed_parameters.length > 0 && (
         <details className="border-t pt-3">
           <summary className="cursor-pointer text-sm font-medium">Signed PRS parameters</summary>

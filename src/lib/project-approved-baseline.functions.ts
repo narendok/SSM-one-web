@@ -17,6 +17,16 @@ const source = z.object({
   workstreams: z.array(z.string()),
   parameter_count: z.number().int().nonnegative(),
   signed_parameters: z.array(revisionParameter),
+  signed_scope: z.object({
+    requirementSummary: z.string(),
+    developmentScope: z.string(),
+    powerAndUnits: z.string(),
+    interfaces: z.string(),
+    connectivityAndGnss: z.string(),
+    environmentAndIp: z.string(),
+    requestedStandards: z.string(),
+    exclusions: z.string(),
+  }).partial().optional(),
 });
 
 export const readProjectApprovedBaselineSource = createServerFn({ method: "POST" })
