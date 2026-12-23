@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -18,6 +18,29 @@ import {
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { TaskDialog } from "./TaskDialog";
 import { TaskDrawer } from "./TaskDrawer";
+
+const localDay = () => new Intl.DateTimeFormat("sv-SE").format(new Date());
+
+function useTaskDay() {
+  const [today, setToday] = useState(localDay);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = () => {
+      clearTimeout(timer);
+      setToday(localDay());
+      const midnight = new Date();
+      midnight.setHours(24, 0, 0, 0);
+      timer = setTimeout(refresh, Math.max(1000, midnight.getTime() - Date.now()));
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
+  return today;
+}
 
 export function TaskBoard({ projectId, compact = false, assigneeId, taskId, onTaskChange, departmentId, signedInEmail, readOnly = false, initialView = "table" }: { signedInEmail?: string; readOnly?: boolean; departmentId?: string; initialView?: "board" | "table"; projectId?: string; compact?: boolean; assigneeId?: string; taskId?: string; onTaskChange?: (taskId: string | undefined) => void }) {
   const qc = useQueryClient();
@@ -41,39 +64,41 @@ export function TaskBoard({ projectId, compact = false, assigneeId, taskId, onTa
   // Presentation scope only; backend RLS remains authoritative.
   const tasks = useMemo(() => (data ?? []).filter(task => !departmentId || task.department_id === departmentId), [data, departmentId]);
   const accountEmail = signedInEmail?.trim().toLowerCase();
+  const scopedTasks = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return tasks.filter(t =>
+      (!deps.size || deps.has(t.department)) &&
+      (!activeAssigneeId || t.assignee_id === activeAssigneeId) &&
+      (!q || [t.title, t.assignee?.name, t.project?.code].some(value => value?.toLowerCase().includes(q)))
+    );
+  }, [tasks, deps, search, activeAssigneeId]);
   const myOpenTasks = accountEmail
-    ? tasks.filter((task) =>
+    ? scopedTasks.filter((task) =>
         task.assignee_id &&
         task.assignee?.id === task.assignee_id &&
         task.assignee.email?.trim().toLowerCase() === accountEmail &&
         task.status !== "done"
       )
     : [];
-  const today = new Intl.DateTimeFormat("sv-SE").format(new Date());
+  const today = useTaskDay();
   const dailyGroups = useMemo(() => [
+    { label: "Open", tasks: myOpenTasks },
     { label: "Due today", tasks: myOpenTasks.filter((task) => task.due_date === today) },
     { label: "Overdue", tasks: myOpenTasks.filter((task) => task.due_date && task.due_date < today) },
     { label: "Blocked", tasks: myOpenTasks.filter((task) => task.status === "blocked") },
+    { label: "In review", tasks: myOpenTasks.filter(task => task.status === "in_review") },
+    { label: "No due date", tasks: myOpenTasks.filter(task => !task.due_date) },
   ], [myOpenTasks, today]);
-  const focusedTasks = dailyGroups.find((group) => group.label === dailyFocus)?.tasks;
+  const queues = [
+    { label: "Unassigned", tasks: scopedTasks.filter(task => !task.assignee_id && task.status !== "done") },
+    { label: "Awaiting review", tasks: scopedTasks.filter(task => task.status === "in_review") },
+  ];
+  const focusedTasks = [...dailyGroups, ...queues].find((group) => group.label === dailyFocus)?.tasks;
   const hasTaskData = data !== undefined;
   const initialReadFailed = isError && !hasTaskData;
   const readError = error instanceof Error ? error.message : "Read unavailable";
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (focusedTasks) return focusedTasks;
-    return tasks.filter((t) => {
-      if (deps.size && !deps.has(t.department)) return false;
-      if (activeAssigneeId && t.assignee_id !== activeAssigneeId) return false;
-      if (!q) return true;
-      return (
-        t.title.toLowerCase().includes(q) ||
-        (t.assignee?.name ?? "").toLowerCase().includes(q) ||
-        (t.project?.code ?? "").toLowerCase().includes(q)
-      );
-    });
-  }, [tasks, deps, search, activeAssigneeId, focusedTasks]);
+  const filtered = focusedTasks ?? scopedTasks;
 
   const grouped = useMemo(() => {
     const m: Record<string, ProjectTask[]> = {};
@@ -88,12 +113,12 @@ export function TaskBoard({ projectId, compact = false, assigneeId, taskId, onTa
       count: tasks.filter((task) => task.status === status.value).length,
     }));
     const datedTasks = tasks
-      .filter((task) => task.due_date)
+      .filter((task) => task.status !== "done" && task.due_date)
       .sort((left, right) => (left.due_date ?? "").localeCompare(right.due_date ?? ""));
 
     return {
       statusCounts,
-      unassignedCount: tasks.filter((task) => !task.assignee_id).length,
+      unassignedCount: tasks.filter((task) => !task.assignee_id && task.status !== "done").length,
       datedTasks: datedTasks.slice(0, 3),
     };
   }, [tasks]);
@@ -151,9 +176,9 @@ export function TaskBoard({ projectId, compact = false, assigneeId, taskId, onTa
         <Card className="space-y-2 p-4">
           <h2 className="text-sm font-semibold">My daily task summary</h2>
           {myOpenTasks.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No open tasks match your account email.</p>
+            <p className="text-sm text-muted-foreground">No open tasks match your account and current filters.</p>
           ) : (
-            <dl className="grid grid-cols-3 gap-3">
+            <dl className="grid grid-cols-3 gap-3 sm:grid-cols-6">
               {dailyGroups.map(({ label, tasks: groupTasks }) => (
                 <div key={label}>
                   <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -173,17 +198,23 @@ export function TaskBoard({ projectId, compact = false, assigneeId, taskId, onTa
         </Card>
       )}
       <div className="flex flex-wrap items-center gap-2">
+        {hasTaskData && !activeAssigneeId && queues.map(queue => (
+          <Button key={queue.label} size="sm" variant={dailyFocus === queue.label ? "secondary" : "outline"}
+            aria-pressed={dailyFocus === queue.label}
+            onClick={() => setDailyFocus(current => current === queue.label ? null : queue.label)}>
+            {queue.label} · {queue.tasks.length}
+          </Button>
+        ))}
         {dailyFocus && <Button variant="outline" size="sm" onClick={() => setDailyFocus(null)}>Clear daily task filter</Button>}
         <Input
           value={search}
-          disabled={Boolean(dailyFocus)}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search tasks, people, projects…"
           className="h-9 w-full sm:max-w-xs"
         />
         <Popover>
           <PopoverTrigger asChild>
-            <Button variant="outline" size="sm" disabled={Boolean(dailyFocus)}><SlidersHorizontal className="size-4" /> Departments{deps.size ? ` (${deps.size})` : ""}<ChevronDown className="size-3.5" /></Button>
+            <Button variant="outline" size="sm" ><SlidersHorizontal className="size-4" /> Departments{deps.size ? ` (${deps.size})` : ""}<ChevronDown className="size-3.5" /></Button>
           </PopoverTrigger>
           <PopoverContent align="start" className="w-60 p-2">
             <div className="space-y-1">
@@ -397,7 +428,7 @@ function ProjectTaskSummary({
         ))}
       </div>
       <div className="mt-4 space-y-2">
-        <p className="text-xs font-medium text-muted-foreground">Upcoming due dates</p>
+        <p className="text-xs font-medium text-muted-foreground">Earliest open due dates</p>
         {summary.datedTasks.length ? (
           summary.datedTasks.map((task) => (
             <div key={task.id} className="grid gap-1 text-sm sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:gap-3">
@@ -407,7 +438,7 @@ function ProjectTaskSummary({
             </div>
           ))
         ) : (
-          <p className="text-sm text-muted-foreground">No due dates are recorded for visible project tasks.</p>
+          <p className="text-sm text-muted-foreground">No due dates are recorded for visible open tasks.</p>
         )}
       </div>
     </Card>

@@ -184,3 +184,31 @@ it("explains missing task links and opens the requested task after retry", async
   expect((await screen.findByRole("dialog")).textContent).toContain(tasks[0].title);
   expect(screen.queryByText(/linked task is unavailable/)).toBeNull();
 });
+
+it("combines personal work queues with search and preserves tasks without deadlines", async () => {
+  const base = tasks[0];
+  const user = userEvent.setup();
+  renderBoard("/tasks", false, () => fetchTasks.mockResolvedValue([
+    {...base, title:"Review circuit", status:"in_review", due_date:null},
+    {...base, id:"second", title:"Review enclosure", status:"in_review"},
+    {...base, id:"third", title:"Closed", status:"done", due_date:null},
+    {...base, id:"fourth", title:"Unassigned circuit", assignee_id:null, assignee:null, due_date:null},
+  ]), undefined, false, "ada@example.test");
+  await user.click(await screen.findByRole("button",{name:"Show my in review tasks"}));
+  expect(screen.getAllByRole("row")).toHaveLength(3);
+  await user.type(screen.getByPlaceholderText(/Search tasks/), "circuit");
+  expect(screen.getAllByRole("row")).toHaveLength(2);
+  expect(screen.getByRole("button",{name:"Show my no due date tasks"}).textContent).toBe("1");
+  await user.click(screen.getByRole("button",{name:"Unassigned · 1"}));
+  expect(screen.getByText("Unassigned circuit")).toBeTruthy();
+  expect(screen.queryByText("Review circuit")).toBeNull();
+});
+
+it("excludes completed tasks from open project dates and assignment queues", async () => {
+  renderBoard("/projects/project-123", true, () => fetchTasks.mockResolvedValue([
+    {...tasks[0], status:"done", assignee_id:null, assignee:null},
+  ]));
+  expect(await screen.findByText("No due dates are recorded for visible open tasks.")).toBeTruthy();
+  expect(screen.getByText("0 unassigned")).toBeTruthy();
+  expect(screen.getByText("Done: 1")).toBeTruthy();
+});
