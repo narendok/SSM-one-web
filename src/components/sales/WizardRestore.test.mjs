@@ -115,3 +115,53 @@ it("maps graphical choices after capture without accepting preset CAN", async ()
     expect(selected("INT-0460")).toBe(true);
   } finally { w.close(); }
 }, 20000);
+
+it("requires a decision before replacing a reviewed vehicle answer", async () => {
+  const messages = vi.fn();
+  const dom = new JSDOM(readFileSync("public/auto-guided-requirement-wizard.html", "utf8"), {
+    url: "https://example.test/auto-guided-requirement-wizard.html?bridge=demo&waitForSelections=1",
+    runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: new VirtualConsole(),
+    beforeParse(w) {
+      w.parent = { postMessage: messages };
+      w.scrollTo = vi.fn();
+      Object.defineProperty(w.HTMLElement.prototype, "innerText", {
+        get() { return this.textContent; },
+        set(value) { this.textContent = value; },
+      });
+    },
+  });
+  const w = dom.window;
+  try {
+    const tick = () => new Promise(resolve => w.setTimeout(resolve, 5));
+    await tick();
+    w.dispatchEvent(new w.MessageEvent("message", {
+      source: w.parent, origin: w.location.origin,
+      data: { type: "SSM_GUIDED_RESTORE_SELECTIONS", bridgeId: "demo",
+        rows: [{ id: "INT-0007", value: "Commercial truck", included: true }] },
+    }));
+    const apply = w.document.getElementById("btn-send-guided-draft");
+    const chooseVehicle = async id => { w.document.getElementById(id).click(); await tick(); };
+    await chooseVehicle("vcard-car");
+    expect(apply.disabled).toBe(true);
+    messages.mockClear();
+    w.sendGuidedDraftToSsm();
+    expect(messages).not.toHaveBeenCalled();
+    const chooseAnswer = async mode => {
+      const select = w.document.querySelector('[aria-label="Resolve INT-0007"]');
+      select.value = mode;
+      select.dispatchEvent(new w.Event("change", { bubbles: true }));
+      await tick();
+      expect(apply.disabled).toBe(false);
+      apply.click();
+      return messages.mock.calls.at(-1)[0].wizardConfiguration.masterRequirements["INT-0007"];
+    };
+    expect(await chooseAnswer("prior")).toBe("Commercial truck");
+    expect(await chooseAnswer("new")).toBe("Passenger car");
+    await chooseVehicle("vcard-tractor");
+    expect(apply.disabled).toBe(true);
+    await chooseVehicle("vcard-truck");
+    expect(apply.disabled).toBe(false);
+    apply.click();
+    expect(messages.mock.calls.at(-1)[0].wizardConfiguration.masterRequirements["INT-0007"]).toBe("Commercial truck");
+  } finally { w.close(); }
+}, 20000);

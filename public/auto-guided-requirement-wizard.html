@@ -8441,6 +8441,48 @@
       if (changed('hasCAN') && !changed('pins')) put('INT-0460', wizardState.hasCAN ? 'CAN selected in the graphical intake; confirm channel count and isolation.' : 'No CAN channel selected in the graphical intake; confirm applicability.');
       return suggestions;
     }
+    // Keep reviewed answers until Sales explicitly resolves each changed suggestion.
+    const reviewChoices = new Map();
+    const changesPanel = document.createElement('div');
+    changesPanel.className = 'grid gap-2 text-xs';
+    masterResults.before(changesPanel);
+    function changedAnswers() {
+      if (portalMode || !reviewedAnswers.size) return [];
+      return Object.entries(graphicParameterSuggestions()).filter(([id, suggestion]) =>
+        reviewedAnswers.has(id) && Object.hasOwn(selectedMasterRequirements, id) &&
+        reviewedAnswers.get(id) !== suggestion);
+    }
+    function unresolvedAnswers() {
+      return changedAnswers().filter(([id, value]) => reviewChoices.get(id)?.suggestion !== value);
+    }
+    function renderAnswerChoices() {
+      const changes = changedAnswers();
+      const signature = JSON.stringify(changes);
+      if (signature === changesPanel.dataset.signature) return;
+      changesPanel.dataset.signature = signature;
+      changesPanel.replaceChildren();
+      for (const [id, suggestion] of changes) {
+        const label = document.createElement('label');
+        label.className = 'grid gap-1 rounded border p-2';
+        label.textContent = id + ' · Review changed answer';
+        const select = document.createElement('select');
+        select.className = 'w-full min-w-0 rounded border bg-[var(--wizard-background)] p-2';
+        select.setAttribute('aria-label', 'Resolve ' + id);
+        const prior = reviewedAnswers.get(id);
+        select.add(new Option('Choose which value to use', ''));
+        select.add(new Option('Keep reviewed: ' + prior, 'prior'));
+        select.add(new Option('Use new: ' + suggestion, 'new'));
+        const choice = reviewChoices.get(id);
+        if (choice?.suggestion === suggestion) select.value = choice.mode;
+        select.addEventListener('change', () => {
+          if (select.value) reviewChoices.set(id, { suggestion, mode: select.value });
+          else { reviewChoices.delete(id); selectedMasterRequirements[id] = prior; }
+          syncGraphicParameterSuggestions();
+        });
+        label.append(select);
+        changesPanel.append(label);
+      }
+    }
     function updateCatalogueStatus() {
       const count = Object.keys(selectedMasterRequirements).length;
       masterStatus.textContent = count || reviewedAnswers.size
@@ -8454,11 +8496,20 @@
       const handoffButton = document.getElementById('btn-send-guided-draft');
       // Permit an empty final set when it means the user has unchecked every
       // parameter already saved from an earlier graphical shortlist.
-      if (handoffButton) handoffButton.disabled = !portalCanEdit || (waitForSelections && !receivedProposalRows) || (count === 0 && savedParameterIds.size === 0);
+      renderAnswerChoices();
+      if (handoffButton) handoffButton.disabled = unresolvedAnswers().length > 0 || !portalCanEdit || (waitForSelections && !receivedProposalRows) || (count === 0 && savedParameterIds.size === 0);
     }
     function syncGraphicParameterSuggestions() {
       if (!masterCatalogue.length) return;
       const suggestions = graphicParameterSuggestions();
+      for (const [id, choice] of reviewChoices) {
+        if (suggestions[id] !== choice.suggestion || !Object.hasOwn(selectedMasterRequirements, id)) {
+          reviewChoices.delete(id);
+          if (Object.hasOwn(selectedMasterRequirements, id)) selectedMasterRequirements[id] = reviewedAnswers.get(id);
+        } else {
+          selectedMasterRequirements[id] = choice.mode === 'new' ? choice.suggestion : reviewedAnswers.get(id);
+        }
+      }
       for (const id of [...graphicSuggestionIds]) {
         if (Object.prototype.hasOwnProperty.call(suggestions, id)) continue;
         graphicSuggestionIds.delete(id);
@@ -8675,6 +8726,10 @@
       }
       if (window.parent === window || !bridgeId || !portalCanEdit) {
         if (status) status.textContent = 'Open this wizard from Project Inputs to send a draft.';
+        return;
+      }
+      if (unresolvedAnswers().length) {
+        changesPanel.querySelector('select')?.focus();
         return;
       }
       if (status) status.textContent = 'Sending draft suggestions for review…';
