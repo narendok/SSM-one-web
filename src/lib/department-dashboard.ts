@@ -10,7 +10,7 @@ const sb = supabase as any;
 export const departmentDashboardKey = (department: DashboardDepartment | undefined, actorId?: string) =>
   actorId ? (["department_dashboard", department, actorId] as const) : (["department_dashboard", department] as const);
 
-export type DashboardDepartment = "rnd" | "mechanical" | "procurement" | "production" | "facility" | "operations" | "sales" | "hr" | "finance";
+export type DashboardDepartment = "rnd" | "mechanical" | "procurement" | "production" | "facility" | "operations" | "service" | "sales" | "hr" | "finance";
 
 export const departmentDefinitions: { id: DashboardDepartment; label: string; permission: string }[] = [
   { id: "rnd", label: "Hardware & R&D", permission: "engineering.view" },
@@ -19,6 +19,7 @@ export const departmentDefinitions: { id: DashboardDepartment; label: string; pe
   { id: "production", label: "Production", permission: "production.view" },
   { id: "facility", label: "Facility & Maintenance", permission: "facility.view" },
   { id: "operations", label: "Operations & QMS", permission: "qms.view" },
+  { id: "service", label: "Client Service", permission: "customer_service.view" },
   { id: "sales", label: "Sales", permission: "sales.view" },
   { id: "hr", label: "Human Resources", permission: "hr.view" },
   { id: "finance", label: "Finance", permission: "finance.view" },
@@ -89,6 +90,7 @@ const departmentTaskMap: Record<DashboardDepartment, string[]> = {
   production: ["production"],
   facility: [],
   operations: [],
+  service: [],
   hr: [],
   sales: ["executive"],
   finance: [],
@@ -122,6 +124,7 @@ const departmentMatches: Record<DashboardDepartment, string[]> = {
   production: ["production"],
   facility: ["facility", "maintenance"],
   operations: ["operations", "qms", "quality"],
+  service: ["customer service", "client service", "customer support"],
   sales: ["sales"],
   hr: ["hr", "human"],
   finance: ["finance"],
@@ -389,6 +392,29 @@ export async function fetchDepartmentDashboard(department: DashboardDepartment):
       actions: [
         { label: "Expense requests", detail: "Open the scoped expense register.", to: "/finance/expenses" },
         { label: "Payment milestones", detail: "Review vendor milestone status and due dates.", to: "/finance/payment-plans" },
+      ],
+      workload: sharedWorkload, ...base,
+    };
+  }
+
+  if (department === "service") {
+    const today = complaintDay();
+    const [open, response, closure] = await Promise.all([
+      count("customer_complaints", q => q.in("status", [...activeComplaintStates])),
+      count("customer_complaints", q => q.in("status", [...activeComplaintStates]).or(noRecordedResponse).lt("response_due_date", today)),
+      count("customer_complaints", q => q.in("status", [...activeComplaintStates]).lt("closure_due_date", today)),
+    ]);
+    return {
+      metrics: [
+        { label: "Open complaints", complaintQueue: "active", value: open, detail: "Open, investigating or waiting for customer" },
+        { label: "Overdue responses", complaintQueue: "response", value: response, detail: "Response due before " + today + " UTC without a recorded update", tone: response ? "critical" : "default" },
+        { label: "Overdue closures", complaintQueue: "overdue", value: closure, detail: "Closure due before " + today + " UTC", tone: closure ? "attention" : "default" },
+      ],
+      actions: [
+        { label: "Complaint register", detail: "Review customer issues and dispatch-linked complaints.", to: "/customer-service/complaints" },
+        { label: "Warranty", detail: "Review warranty records.", to: "/customer-service/warranty" },
+        { label: "Field failures", detail: "Review field failure records.", to: "/customer-service/field-failures" },
+        { label: "Returns", detail: "Review return records.", to: "/customer-service/returns" },
       ],
       workload: sharedWorkload, ...base,
     };

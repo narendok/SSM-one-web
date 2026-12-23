@@ -40,6 +40,21 @@ describe("department dashboard readback", () => {
     expect(parseComplaintQueue(["mine"])).toBeUndefined();
   });
 
+  it("uses service complaint queues for the Client Service workspace", async () => {
+    const filters = { count: 4, error: null, lt: vi.fn().mockResolvedValue({ count: 2 }), or: vi.fn() };
+    filters.or.mockReturnValue(filters);
+    from.mockImplementation((table) => ({
+      select: () => ({
+        eq: async () => ({ data: [] }),
+        in: () => filters,
+      }),
+    }));
+    const dashboard = await fetchDepartmentDashboard("service");
+    expect(dashboard.metrics.map(m => m.complaintQueue)).toEqual(["active", "response", "overdue"]);
+    expect(dashboard.metrics.map(m => m.value)).toEqual([4, 2, 2]);
+    expect(dashboard.actions.some(a => a.to === "/customer-service/warranty")).toBe(true);
+  });
+
   it("shows actual zero mechanical tasks and an unavailable CAD count", async () => {
     from.mockReturnValue({ select: () => ({ eq: async () => ({ data: [] }) }) });
 

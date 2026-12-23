@@ -6,7 +6,7 @@ import {
   Truck, Users, WalletCards, Wrench,
 } from "lucide-react";
 
-export type WorkspaceKind = "rnd" | "mechanical" | "procurement" | "production" | "facility" | "operations" | "hr" | "sales" | "finance";
+export type WorkspaceKind = "rnd" | "mechanical" | "procurement" | "production" | "facility" | "operations" | "service" | "hr" | "sales" | "finance";
 export type WorkspaceNavItem = { label: string; to: string; icon: LucideIcon; permission?: string };
 
 export type WorkspaceDefinition = {
@@ -68,6 +68,14 @@ export const workspaceDefinitions: WorkspaceDefinition[] = [
     { label: "Customer quality", to: "/customer-service", icon: Handshake, permission: "customer_service.view" },
     { label: "Governance records", to: "/records", icon: FileSearch, permission: "documents.view" },
     { label: "Quality documents", to: "/drive", icon: FileText, permission: "documents.view" },
+  ] },
+  { id: "service", terms: ["customer service", "client service", "customer support", "service"], label: "Client Service", summary: "Dispatch follow-up, complaints, warranty and field service.", items: [
+    { label: "Service workspace", to: "/dashboards?department=service", icon: Handshake, permission: "customer_service.view" },
+    { label: "Complaints", to: "/customer-service/complaints", icon: ClipboardList, permission: "customer_service.view" },
+    { label: "Warranty", to: "/customer-service/warranty", icon: ShieldCheck, permission: "customer_service.view" },
+    { label: "Field failures", to: "/customer-service/field-failures", icon: Wrench, permission: "customer_service.view" },
+    { label: "Returns", to: "/customer-service/returns", icon: PackageCheck, permission: "customer_service.view" },
+    { label: "Service documents", to: "/drive", icon: FileText, permission: "documents.view" },
   ] },
   { id: "hr", terms: ["hr", "human resources"], label: "HR", summary: "Employee, recruitment, onboarding, policy, and training documents.", items: [
     { label: "HR overview", to: "/hr", icon: Users, permission: "hr.view" },

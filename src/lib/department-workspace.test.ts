@@ -4,6 +4,14 @@ import { workspaceForDepartment, workspaceDefinitions } from "./department-works
 import { departmentDefinitions, getPermittedDepartments } from "./department-dashboard";
 
 describe("department workspace navigation and mapping", () => {
+  it("routes Client Service to its own permission-scoped workspace", () => {
+    const dept = { name: "Customer Service", code: "CS", aliases: [] };
+    expect(workspaceForDepartment(dept)?.id).toBe("service");
+    expect(departmentWorkTarget(dept)).toBe("/dashboards?department=service");
+    expect(getPermittedDepartments("member", ["customer_service.view"]).map(d => d.id)).toEqual(["service"]);
+    expect(workspaceDefinitions.find(d => d.id === "service")?.items.some(i => i.to === "/customer-service/complaints")).toBe(true);
+  });
+
   it("includes mechanical as a first-class workspace definition", () => {
     const mechanicalDef = workspaceDefinitions.find((def) => def.id === "mechanical");
     expect(mechanicalDef).toBeDefined();
