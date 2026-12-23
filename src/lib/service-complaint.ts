@@ -11,6 +11,7 @@ export function canAdvanceComplaint(from: ActiveComplaintState, to: ComplaintAct
 export const complaintQueues = {
   all: "All complaints",
   active: "All open",
+  response: "Response overdue",
   overdue: "Closure overdue",
   mine: "My open",
   unassigned: "Unassigned open",
@@ -27,3 +28,7 @@ export function parseComplaintQueue(value: unknown): ComplaintQueue | undefined 
 export function complaintDay(now = new Date()) {
   return now.toISOString().slice(0, 10);
 }
+
+// The service workflow trims customer updates. A date is overdue only after the UTC due day.
+export const noRecordedResponse = 'customer_visible_update.is.null,customer_visible_update.eq.""';
+export type DashboardComplaintQueue = Extract<ComplaintQueue, "active" | "overdue" | "response">;

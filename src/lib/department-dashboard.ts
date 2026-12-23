@@ -1,4 +1,4 @@
-import { activeComplaintStates, complaintDay } from "./service-complaint";
+import { activeComplaintStates, complaintDay, noRecordedResponse, type DashboardComplaintQueue } from "./service-complaint";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchTasks, OPEN_TASK_STATUSES, type ProjectTask } from "@/lib/tasks";
 
@@ -32,7 +32,7 @@ export function departmentAccessLabel(label: string) {
 }
 
 export type DashboardMetric = {
-  complaintQueue?: "active" | "overdue";
+  complaintQueue?: DashboardComplaintQueue;
   paymentStatus?: "APPROVED" | "BLOCKED";
   label: string;
   value: number | null;
@@ -389,17 +389,20 @@ export async function fetchDepartmentDashboard(department: DashboardDepartment):
   }
 
   const today = complaintDay();
-  const [openAudits, openCapas, complaints, overdueClosures] = await Promise.all([
+  const [openAudits, openCapas, complaints, overdueClosures, overdueResponses] = await Promise.all([
     count("qms_audits", (query) => query.in("status", ["PLANNED", "IN_PROGRESS"])),
     count("qms_capas", (query) => query.in("status", ["OPEN", "IN_PROGRESS", "PENDING_VERIFICATION"])),
     count("customer_complaints", (query) => query.in("status", [...activeComplaintStates])),
     count("customer_complaints", (query) => query.in("status", [...activeComplaintStates]).lt("closure_due_date", today)),
+    count("customer_complaints", (query) => query.in("status", [...activeComplaintStates])
+      .or(noRecordedResponse).lt("response_due_date", today)),
   ]);
   return {
     metrics: [
       { label: "Open audits", value: openAudits, detail: "Planned or in-progress audits" },
       { label: "Open CAPAs", value: openCapas, detail: "Corrective actions still active", tone: openCapas ? "attention" : "default" },
       { label: "Customer complaints", complaintQueue: "active", value: complaints, detail: "Open, investigating or waiting for the customer", tone: complaints ? "critical" : "default" },
+      { label: "Overdue responses", complaintQueue: "response", value: overdueResponses, detail: "Open complaints due before " + today + " UTC with no customer update recorded", tone: overdueResponses ? "critical" : "default" },
       { label: "Overdue complaint closures", complaintQueue: "overdue", value: overdueClosures, detail: "Open complaints with closure due before " + today + " UTC", tone: overdueClosures ? "critical" : "default" },
       { label: "Blocked quality work", value: pulse.blocked.length, detail: "Quality tasks needing a lead", tone: pulse.blocked.length ? "critical" : "default" },
     ],

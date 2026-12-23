@@ -112,6 +112,9 @@ vi.mock("@/integrations/supabase/client", () => ({
               { id: "d", complaint_code: "CMP-D", status: "CLOSED" },
             ].filter((item) => field === "status" && status.includes(item.status)),
             eq: (key: string, value: string) => mock.queue(field, status, key, value),
+            or: (filter: string) => ({
+              lt: (key: string, value: string) => mock.queue(field, status, filter, key, value),
+            }),
             lt: (key: string, value: string) => mock.queue(field, status, key, value),
             is: (key: string, value: null) => mock.queue(field, status, key, value),
           }),
@@ -586,6 +589,10 @@ it("filters open complaints by authenticated owner or an unassigned owner on the
       <Phase9ListPage config={{ ...config, table: "customer_complaints" }} />
     </QueryClientProvider>,
   );
+  fireEvent.click(screen.getByRole("button", {name:"Response overdue"}));
+  await waitFor(() => expect(mock.queue).toHaveBeenCalledWith("status", ["OPEN", "INVESTIGATING", "PENDING_CUSTOMER"],
+    'customer_visible_update.is.null,customer_visible_update.eq.""', "response_due_date", new Date().toISOString().slice(0,10)));
+  expect(screen.getByText(/no customer update recorded/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", {name:"Closure overdue"}));
   await waitFor(() => expect(mock.queue).toHaveBeenCalledWith("status", ["OPEN", "INVESTIGATING", "PENDING_CUSTOMER"], "closure_due_date", new Date().toISOString().slice(0,10)));
   expect(screen.getByText(/Records without a closure date/)).toBeTruthy();

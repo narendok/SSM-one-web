@@ -1,7 +1,7 @@
 import { warrantyEnd } from "@/lib/warranty-end";
 import { ShippedBuild, BuildDetails, useShippedBuild } from "./ShippedBuild";
 import { readInventoryPages } from "@/lib/assignment-pages";
-import { complaintDay, complaintQueues, type ComplaintQueue, activeComplaintStates, type ActiveComplaintState, type ComplaintAction } from "@/lib/service-complaint";
+import { complaintDay, noRecordedResponse, complaintQueues, type ComplaintQueue, activeComplaintStates, type ActiveComplaintState, type ComplaintAction } from "@/lib/service-complaint";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
@@ -105,7 +105,7 @@ export function Phase9ListPage({
     config.columns.length + (isComplaintRegister || isWarrantyRegister || isReturnRegister ? 1 : 0);
   const [localQueue, setLocalQueue] = useState<ComplaintQueue>("all");
   const queue = routeQueue ?? localQueue;
-  const cutoff = isComplaintRegister && queue === "overdue" ? complaintDay() : null;
+  const cutoff = isComplaintRegister && (queue === "overdue" || queue === "response") ? complaintDay() : null;
   const setQueue = onQueueChange ?? setLocalQueue;
   const queryClient = useQueryClient();
   const {
@@ -129,7 +129,9 @@ export function Phase9ListPage({
             .order("created_at", { ascending: false }).order("id");
           if (queue !== "all") {
             query = query.in("status", [...activeComplaintStates]);
-            if (cutoff) query = query.lt("closure_due_date", cutoff);
+            if (cutoff) query = queue === "response"
+              ? query.or(noRecordedResponse).lt("response_due_date", cutoff)
+              : query.lt("closure_due_date", cutoff);
             if (queue === "mine") query = query.eq("owner_user_id", user!.id);
             if (queue === "unassigned") query = query.is("owner_user_id", null);
           }
@@ -246,7 +248,9 @@ export function Phase9ListPage({
           ))}
         </div>
       )}
-      {cutoff && <p className="text-sm text-muted-foreground">Open complaints due before {cutoff} UTC. Records without a closure date are excluded.</p>}
+      {cutoff && <p className="text-sm text-muted-foreground">{queue === "response"
+        ? "Open complaints with no customer update recorded and response due before " + cutoff + " UTC."
+        : "Open complaints due before " + cutoff + " UTC. Records without a closure date are excluded."}</p>}
       <Card className="overflow-x-auto">
         <Table>
           <TableHeader>

@@ -1,7 +1,8 @@
+import type { DashboardComplaintQueue } from "@/lib/service-complaint";
 import { Link } from "@tanstack/react-router";
 import { PermissionGate } from "@/components/PermissionGate";
 
-export function ComplaintQueueLink({queue}: {queue: "active" | "overdue"}) {
+export function ComplaintQueueLink({queue}: {queue: DashboardComplaintQueue}) {
   return (
     <PermissionGate permission="customer_service.view">
       <Link
@@ -9,7 +10,7 @@ export function ComplaintQueueLink({queue}: {queue: "active" | "overdue"}) {
         search={{ queue }}
         className="mt-2 inline-block text-xs font-medium text-primary underline"
       >
-        {queue === "overdue" ? "View overdue closures" : "View open complaints"}
+        {queue === "response" ? "View overdue responses" : queue === "overdue" ? "View overdue closures" : "View open complaints"}
       </Link>
     </PermissionGate>
   );
