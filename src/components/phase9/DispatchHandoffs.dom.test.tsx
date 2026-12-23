@@ -23,3 +23,13 @@ it("shows dispatched build snapshots and links to the matching complaint queue",
   expect(screen.getByRole("link", { name: "View complaints" }).getAttribute("href")).toContain("shipment=dispatch-1");
   expect(screen.getByRole("link", { name: "Register complaint" }).getAttribute("href")).toContain("dispatch=dispatch-1");
 });
+
+it("shows basic handoffs when snapshot columns are unavailable", async () => {
+  read.mockResolvedValueOnce({ data: null, count: null, error: { code: "42703" } })
+    .mockResolvedValueOnce({ count: 1, error: null, data: [{ id: "d2", dispatch_number: "D-2",
+      customer_id: null, customer: null, units: [{ production_unit_id: "u2", unit: { serial_number: "SN2" } }] }] });
+  render(<QueryClientProvider client={new QueryClient()}><DispatchHandoffs /></QueryClientProvider>);
+  expect(await screen.findByText(/D-2/)).toBeTruthy();
+  expect(screen.getByText(/SN2 · HW not recorded · FW not recorded/)).toBeTruthy();
+  expect(read).toHaveBeenCalledTimes(2);
+});

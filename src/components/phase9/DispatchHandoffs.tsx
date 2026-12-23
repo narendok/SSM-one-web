@@ -8,19 +8,37 @@ import { PermissionGate } from "@/components/PermissionGate";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
+type Handoff = {
+  id: string; dispatch_number: string; customer_id: string | null;
+  dispatched_at: string | null; carrier_name: string | null; tracking_reference: string | null;
+  customer: { id: string; legal_name: string; display_name: string | null; customer_code: string } | null;
+  units: Array<{ production_unit_id: string; unit: { serial_number: string } | null;
+    shipped_hw_revision?: string | null; shipped_fw_revision?: string | null; shipped_eol_id?: string | null }>;
+};
+
 export function DispatchHandoffs() {
   const { user } = useAuth();
   const query = useQuery({
     queryKey: ["service-dispatch-handoffs", user?.id],
     enabled: Boolean(user?.id),
     retry: false,
-    queryFn: () => readInventoryPages(async (start, end) => {
-      const { data, count, error } = await supabase.from("production_dispatches")
-        .select("id,dispatch_number,customer_id,dispatched_at,carrier_name,tracking_reference,customer:customers(id,legal_name,display_name,customer_code),units:production_dispatch_units(production_unit_id,shipped_hw_revision,shipped_fw_revision,shipped_eol_id,unit:production_units(serial_number))", { count: "exact" })
-        .eq("status", "DISPATCHED").order("dispatched_at", { ascending: false }).order("id").range(start, end);
-      if (error) throw error;
-      return { data, count };
-    }),
+    queryFn: async () => {
+      const read = (snapshot: boolean) => readInventoryPages(async (start, end) => {
+        const columns = "id,dispatch_number,customer_id,dispatched_at,carrier_name,tracking_reference,customer:customers(id,legal_name,display_name,customer_code),units:production_dispatch_units(production_unit_id,unit:production_units(serial_number)" +
+          (snapshot ? ",shipped_hw_revision,shipped_fw_revision,shipped_eol_id" : "") + ")";
+        const { data, count, error } = await supabase.from("production_dispatches")
+          .select(columns, { count: "exact" }).eq("status", "DISPATCHED")
+          .order("dispatched_at", { ascending: false }).order("id").range(start, end);
+        if (error) throw error;
+        return { data: data as unknown as Handoff[] | null, count };
+      });
+      try { return await read(true); }
+      catch (error) {
+        const code = (error as { code?: string })?.code;
+        if (code !== "42703" && code !== "PGRST204") throw error;
+        return read(false);
+      }
+    },
   });
   return <Card>
     <CardHeader><CardTitle>Production dispatch handoffs</CardTitle>
