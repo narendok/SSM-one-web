@@ -1,3 +1,4 @@
+import { ExpensePeriodTotals } from "@/components/dashboards/ExpenseYearDashboard";
 import { requestTotals } from "@/lib/request-totals";
 import { financialYearRange } from "@/lib/financial-year";
 import { useState } from "react";
@@ -34,9 +35,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 export const Route = createFileRoute("/_authenticated/finance/expenses")({
   validateSearch: (search: Record<string, unknown>) => ({
+    fiscalMonth: z.coerce.number().int().min(1).max(12).optional().catch(undefined).parse(search.fiscalMonth),
+    yearOffset: z.union([z.literal(0),z.literal(-1)]).optional().catch(undefined).parse(search.yearOffset),
     expense: z.string().uuid().optional().catch(undefined).parse(search.expense),
     project: z.string().uuid().optional().catch(undefined).parse(search.project),
-  }) as { expense?: string; project?: string },
+  }) as { expense?: string; project?: string; fiscalMonth?: number; yearOffset?: number },
   component: ExpensesPage,
 });
 
@@ -44,17 +47,20 @@ const expensePageSize = 50;
 
 function ExpensesPage() {
   const { user } = useAuth();
-  const { expense, project } = Route.useSearch();
-  return user ? <ExpenseRegister key={`${user.id}:${expense ?? "all"}:${project ?? "all"}`} actorId={user.id} expenseId={expense} projectId={project} /> : null;
+  const { expense, project, fiscalMonth, yearOffset } = Route.useSearch();
+  return user ? <ExpenseRegister key={`${user.id}:${expense ?? "all"}:${project ?? "all"}:${fiscalMonth}:${yearOffset}`} actorId={user.id} expenseId={expense} projectId={project} /> : null;
 }
 
 function ExpenseRegister({ actorId, expenseId, projectId }: { actorId: string; expenseId?: string; projectId?: string }) {
   const navigate = Route.useNavigate();
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
-  const [fiscalMonth, setFiscalMonth] = useState(4);
-  const [from, setFrom] = useState("");
-  const [through, setThrough] = useState("");
+  const selection = Route.useSearch();
+  const [fiscalMonth, setFiscalMonth] = useState(selection.fiscalMonth ?? 4);
+  const initial = !expenseId && selection.fiscalMonth && selection.yearOffset !== undefined
+    ? financialYearRange(selection.fiscalMonth, selection.yearOffset) : undefined;
+  const [from, setFrom] = useState(initial?.from ?? "");
+  const [through, setThrough] = useState(initial?.through ?? "");
   const [classification, setClassification] = useState("");
   const [status, setStatus] = useState("");
   const [mineOnly, setMineOnly] = useState(false);
@@ -687,47 +693,6 @@ function ExpenseSettlement({ expenseId, actorId }: { expenseId: string; actorId:
           </Button>
         </div>
       )}
-    </Card>
-  );
-}
-
-function ExpensePeriodTotals({ actorId, from, through }: { actorId: string; from: string; through: string }) {
-  type Totals = {
-    currency: string; approved_count: number; approved_amount: number;
-    settled_count: number; settled_amount: number;
-  };
-  const period = useQuery({
-    queryKey: ["finance-expense-period-totals", actorId, from, through],
-    queryFn: async () => {
-      const client = supabase as unknown as {
-        rpc(name: "get_finance_expense_period_totals", args: { p_from: string; p_through: string }): PromiseLike<{
-          data: Totals[] | null; error: { message: string } | null;
-        }>;
-      };
-      const { data, error } = await client.rpc("get_finance_expense_period_totals", { p_from: from, p_through: through });
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
-  return (
-    <Card className="space-y-2 p-4">
-      <h2 className="font-medium">Expense totals for selected dates</h2>
-      <p className="text-sm text-muted-foreground">
-        Approvals use Finance review date (UTC). Settlements use recorded payment date. Totals are independent of page and register filters.
-      </p>
-      {period.isPending && <p>Loading expense totals…</p>}
-      {period.isError && <p role="alert">Expense totals could not be loaded. <Button variant="link" onClick={() => void period.refetch()}>Retry</Button></p>}
-      {period.isSuccess && !period.data.length && <p className="text-sm">No approvals or settlements in this period.</p>}
-      {!!period.data?.length && <Table>
-        <TableHeader><TableRow><TableHead>Currency</TableHead><TableHead>Approved during period</TableHead><TableHead>Paid during period</TableHead></TableRow></TableHeader>
-        <TableBody>
-          {period.data.map((row) => <TableRow key={row.currency}>
-            <TableCell>{row.currency}</TableCell>
-            <TableCell>{formatMoney(row.approved_amount, row.currency)} ({row.approved_count})</TableCell>
-            <TableCell>{formatMoney(row.settled_amount, row.currency)} ({row.settled_count})</TableCell>
-          </TableRow>)}
-        </TableBody>
-      </Table>}
     </Card>
   );
 }
