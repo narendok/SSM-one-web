@@ -1,3 +1,4 @@
+import { financialYearRange } from "@/lib/financial-year";
 import { useState } from "react";
 import { z } from "zod";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -49,6 +50,7 @@ function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: 
   const navigate = Route.useNavigate();
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
+  const [fiscalMonth, setFiscalMonth] = useState(4);
   const [from, setFrom] = useState("");
   const [through, setThrough] = useState("");
   const [classification, setClassification] = useState("");
@@ -148,6 +150,21 @@ function ExpenseRegister({ actorId, expenseId }: { actorId: string; expenseId?: 
       {!expenseId && <ExpenseReviewQueue actorId={actorId} />}
       {expenseId && !isError && expenses.length === 1 && <ExpenseReview expenseId={expenseId} actorId={actorId} />}
       {expenseId && !isError && expenses.length === 1 && <ExpenseSettlement expenseId={expenseId} actorId={actorId} /> }
+      {!expenseId && <Card className="space-y-3 p-4">
+        <h2 className="font-medium">Financial year period</h2>
+        <p className="text-sm text-muted-foreground">Choose the fiscal start month to filter the register and review approved and paid totals.</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="text-sm">Start month{" "}
+            <select className="rounded border bg-background p-2" value={fiscalMonth} onChange={event => setFiscalMonth(Number(event.target.value))}>
+              {Array.from({length:12}, (_, i) => <option key={i} value={i + 1}>{new Date(2024, i, 1).toLocaleString("en", {month:"long"})}</option>)}
+            </select>
+          </label>
+          {[0, -1].map(offset => <Button key={offset} variant="outline" onClick={() => {
+            const range = financialYearRange(fiscalMonth, offset);
+            setFrom(range.from); setThrough(range.through); setPage(0);
+          }}>{offset === 0 ? "Current financial year" : "Previous financial year"}</Button>)}
+        </div>
+      </Card>}
       {!expenseId && <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
           <Label htmlFor="expense-from">Created from</Label>
