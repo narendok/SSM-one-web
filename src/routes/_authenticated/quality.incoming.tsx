@@ -58,7 +58,7 @@ function IncomingQualityPage({ actorId, grn, inspection }: { actorId: string; gr
   async function refreshDisposition() {
     try {
       await Promise.all(
-        ["supplier-metrics", "incoming_inspections", "grns", "supplier_ncrs", "inventory_lots", "inventory_lots_summary", "assign_held_lots", "assignable_parts"]
+        ["ap-inbox", "finance-receipt-review", "supplier-metrics", "incoming_inspections", "grns", "supplier_ncrs", "inventory_lots", "inventory_lots_summary", "assign_held_lots", "assignable_parts"]
           .map((key) => qc.invalidateQueries({ queryKey: [key] }, { throwOnError: true })),
       );
     } catch {

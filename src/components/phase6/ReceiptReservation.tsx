@@ -64,6 +64,7 @@ export function ReceiptReservation({actor,order,line,item,currency,received,orde
         ? prev : {p_request:crypto.randomUUID(),p_order:order,p_item:item,p_currency:currency,p_units:units,p_price:price,p_invoice:invoice};
       last.current=request;
       const {data:id,error}=await db.rpc("reserve_ap_receipt",request);
+      await client.invalidateQueries({queryKey:["ap-inbox",actor]});
       await client.invalidateQueries({queryKey:key,exact:true,refetchType:"none"});
       const result=await ledger.refetch();
       if(error || !id || !result.isSuccess || !result.data.some(r=>r.id===id && r.actor===actor &&

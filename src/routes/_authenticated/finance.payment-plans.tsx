@@ -1,3 +1,4 @@
+import { AcceptedReceipts } from "@/components/phase6/AcceptedReceipts";
 import { ReceiptReview } from "@/components/phase6/ReceiptReview";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
@@ -46,6 +47,7 @@ function PaymentMilestonesPage() {
           </PermissionGate>
         </nav>
       )}
+      {!order && import.meta.env.VITE_AP_RESERVATIONS_ENABLED === "true" && <AcceptedReceipts />}
       {order && <ReceiptReview order={order} />}
       <OperationalListPage
         purchaseOrderId={order}
