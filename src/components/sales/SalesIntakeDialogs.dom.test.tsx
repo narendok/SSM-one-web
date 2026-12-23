@@ -851,3 +851,27 @@ it("opens only the verified proposal in the current Sales register after a read-
     expect(saveSpecification).toHaveBeenCalledTimes(1);
   } finally { policy.mockRestore(); }
 });
+
+it("includes the focused parameter value when submitting an enquiry without blur", async () => {
+  createEnquiry.mockReset().mockResolvedValue({ id: "focused-enquiry" });
+  render(<QueryClientProvider client={new QueryClient()}>
+    <EnquiryDialog open onOpenChange={vi.fn()} customers={[]} contacts={[]} employees={[]} />
+  </QueryClientProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "Guided Requirement Wizard" }));
+  const frame = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+  confirmRestore(frame);
+  fireEvent(window, new MessageEvent("message", {
+    origin: window.location.origin, source: frame.contentWindow,
+    data: { bridgeId: new URL(frame.src).searchParams.get("bridge"),
+      type: "SSM_GUIDED_REQUIREMENT_DRAFT",
+      wizardConfiguration: { masterRequirements: { "INT-0012": "Original value" } } },
+  }));
+  await waitFor(() => expect(screen.queryByTitle("Auto-Guided Requirement Wizard")).toBeNull());
+  const row = screen.getByRole("textbox", { name: "Review INT-0012" });
+  fireEvent.change(row, { target: { value: "Updated value" } });
+  fireEvent.submit(row.closest("form")!);
+  await waitFor(() => expect(createEnquiry).toHaveBeenCalledTimes(1));
+  expect(createEnquiry).toHaveBeenCalledWith({ data: expect.objectContaining({
+    requirementSummary: expect.stringContaining("INT-0012: Updated value"),
+  }) });
+});
