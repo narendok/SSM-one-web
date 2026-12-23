@@ -660,7 +660,14 @@ export function OpportunityDetail({
     enabled: Boolean(specification?.id),
     retry: false,
   });
+  const saved = refreshState?.opportunityId === opportunity?.id ? refreshState : null;
+  const confirmed = saved && specification && specification.id === saved.receipt.specificationId && version.isSuccess && version.data &&
+    version.data.version_number === specification.current_version &&
+    (version.data.version_number > saved.receipt.versionNumber ||
+      (version.data.version_number === saved.receipt.versionNumber && version.data.id === saved.receipt.versionId));
+  const specificationRefresh = confirmed ? null : saved;
   const reviewSource =
+    !specificationRefresh &&
     actorId &&
     version.isSuccess &&
     specification &&
@@ -682,11 +689,6 @@ export function OpportunityDetail({
     setHandoverOpen(Boolean(opportunity) && initialView === "handover");
     setEditingSpecification(false);
   }, [opportunity?.id, initialView]);
-  const saved = refreshState?.opportunityId === opportunity?.id ? refreshState : null;
-  const confirmed = saved && specification && specification.id === saved.receipt.specificationId && version.data &&
-    version.data.version_number === specification.current_version &&
-    (version.data.version_number > saved.receipt.versionNumber || version.data.id === saved.receipt.versionId);
-  const specificationRefresh = confirmed ? null : saved;
   const saveComplete = async (receipt: SavedRevision) => {
     if (!opportunity) return;
     const opportunityId = opportunity.id;
@@ -771,6 +773,7 @@ export function OpportunityDetail({
                       size="sm"
                       className="mt-3"
                       variant="outline"
+                      disabled={Boolean(specificationRefresh)}
                       onClick={onViewSpecification}
                     >
                       Open source view
@@ -852,11 +855,11 @@ export function OpportunityDetail({
               </TabsContent>
               <TabsContent value="feasibility" className="min-w-0">
                 <SharedFeasibilityAnalysis
-                  key={opportunity.id}
+                  key={JSON.stringify([opportunity.id, actorId, reviewSource ? version.data?.id : null])}
                   specification={specification}
-                  specificationData={version.data?.specification_data}
+                  specificationData={reviewSource ? version.data?.specification_data : undefined}
                   sourceLoading={version.isLoading}
-                  sourceError={version.isError}
+                  sourceError={version.isError || Boolean(specificationRefresh)}
                   reviews={linkedReviews.filter(row => revisionOf(row) === "current")}
                   departments={departments}
                   employees={employees}

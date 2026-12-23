@@ -309,12 +309,17 @@ it.each([
     await user.click(screen.getByRole("button", { name: "Save new revision" }));
     await screen.findByRole("button", { name: "Retry refresh" });
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Edit as new revision" }).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "PRS preview" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "DVP preview" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Open source view" })).toHaveProperty("disabled", true);
     const prior = client.getQueryData<{ specification_data: Record<string, unknown> }>(["opportunity-specification-version", "sales-user", "spec-id", 3]);
     client.setQueryData(["opportunity-specification-version", "sales-user", "spec-id", 4], {
       id: "version-4", version_number: 4,
       specification_data: { ...prior?.specification_data, guidedParameters: [{ id: "INT-0001", value: "24 V nominal" }, { id: "INT-0012", value: "India" }] },
     });
     view.rerender(workspace(4));
+    expect(screen.getByRole("cell", { name: "24 V nominal" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open source view" })).toHaveProperty("disabled", false);
     await user.click(screen.getByRole("button", { name: "Edit as new revision" }));
     expect(screen.getByLabelText("Value for INT-0001")).toHaveProperty("value", "24 V nominal");
     expect(screen.getByLabelText("Value for INT-0012")).toHaveProperty("value", "India");
