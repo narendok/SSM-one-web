@@ -514,10 +514,14 @@ it("carries Sales demo selections through customer linking and proposal review w
     const frame = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
   confirmRestore(frame);
     expect(new URL(frame.src).searchParams.get("intakeGroups")).toBe("1,2,3,4,5,6,7");
+    const graphical = {
+      "INT-0007": "Commercial truck", "INT-0012": "India",
+      "INT-0046": "Raw vehicle supply", "INT-0427": "Commercial truck",
+    };
     fireEvent(window, new MessageEvent("message", {
       origin: window.location.origin, source: frame.contentWindow,
       data: { bridgeId: new URL(frame.src).searchParams.get("bridge"), type: "SSM_GUIDED_REQUIREMENT_DRAFT",
-        wizardConfiguration: { masterRequirements: { "INT-0047": "24 V" } } },
+        wizardConfiguration: { masterRequirements: { ...graphical, "INT-0047": "24 V" } } },
     }));
     for (const [name, value] of Object.entries({
       estimatedVolume: "200 units", expectedTimeline: "Six weeks",
@@ -561,6 +565,9 @@ it("carries Sales demo selections through customer linking and proposal review w
       <OpportunityDialog actor={demo.user.id} onDemoSaved={showSaved} open onOpenChange={close}
         sourceEnquiry={start.mock.calls[0][0]} enquiries={[linked!]} customers={[customer]} contacts={[]} />
     </QueryClientProvider>);
+    for (const [key, answer] of Object.entries(graphical)) {
+      expect(screen.getByLabelText("Value for " + key)).toHaveProperty("value", answer);
+    }
     const value = screen.getByLabelText("Value for INT-0047") as HTMLTextAreaElement;
     expect(value.value).toBe("24 V");
     fireEvent.change(value, { target: { value: "12 V" } });
@@ -579,6 +586,9 @@ it("carries Sales demo selections through customer linking and proposal review w
     render(<DemoProposalDetail actor={demo.user.id} id={proposal!.id} onClose={vi.fn()} />);
     expect(screen.getByRole("rowheader", { name: /What is the nominal voltage/ })).toBeTruthy();
     expect(screen.getByRole("cell", { name: "V" })).toBeTruthy();
+    expect(screen.getAllByRole("cell", { name: "Commercial truck" })).toHaveLength(2);
+    expect(screen.getByRole("cell", { name: "India" })).toBeTruthy();
+    expect(screen.getByRole("cell", { name: "Raw vehicle supply" })).toBeTruthy();
     expect(screen.getByRole("cell", { name: "12 V" })).toBeTruthy();
     expect(screen.queryByRole("cell", { name: "24 V" })).toBeNull();
     auth.clearStoredTestSession();

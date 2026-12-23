@@ -8728,6 +8728,17 @@
     });
     const sendGuidedDraftButton = document.getElementById('btn-send-guided-draft');
     if (sendGuidedDraftButton) {
+      if (!portalMode && restoreBridge && window.parent !== window) {
+        // Sales hides the standalone header. Keep transfer beside step navigation.
+        const footer = document.getElementById('btn-next').parentElement;
+        footer.classList.add('flex-wrap', 'gap-2');
+        footer.appendChild(sendGuidedDraftButton);
+        sendGuidedDraftButton.className = 'px-4 py-1.5 rounded-lg bg-[var(--wizard-primary)] text-[var(--wizard-primary-foreground)] font-bold text-xs disabled:opacity-45 disabled:cursor-not-allowed';
+        sendGuidedDraftButton.textContent = 'Apply selected to draft';
+        sendGuidedDraftButton.title = 'Return selected requirements to Sales for review before saving';
+        footer.appendChild(document.getElementById('guided-draft-status'));
+        updateMasterSelectionSummary();
+      }
       if (settingsPreview) sendGuidedDraftButton.style.display = 'none';
       sendGuidedDraftButton.onclick = sendGuidedDraftToSsm;
       if (portalMode) sendGuidedDraftButton.disabled = true;

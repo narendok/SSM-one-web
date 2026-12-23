@@ -59,7 +59,7 @@ it.each([true, false])("restores reviewed Sales values across selection changes 
 
 it("maps graphical choices after capture without accepting preset CAN", async () => {
   const dom = new JSDOM(readFileSync("public/auto-guided-requirement-wizard.html", "utf8"), {
-    url: "https://example.test/auto-guided-requirement-wizard.html",
+    url: "https://example.test/auto-guided-requirement-wizard.html?bridge=sales",
     runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: new VirtualConsole(),
     beforeParse(w) {
       w.parent = { postMessage: vi.fn() };
@@ -80,11 +80,22 @@ it("maps graphical choices after capture without accepting preset CAN", async ()
       await new Promise(resolve => w.setTimeout(resolve, 0));
     };
     const selected = id => w.document.querySelector('input[aria-label^="Select ' + id + ' "]')?.checked;
+    const apply = w.document.getElementById("btn-send-guided-draft");
+    expect(apply.parentElement).toBe(w.document.getElementById("btn-next").parentElement);
+    expect(apply.disabled).toBe(true);
     await click("vcard-truck");
     await click("s1-ccard-india");
     await click("pwr-raw");
     for (const id of ["INT-0007", "INT-0427", "INT-0012", "INT-0046"]) expect(selected(id), id).toBe(true);
     expect(selected("INT-0460")).toBeFalsy();
+    expect(apply.disabled).toBe(false);
+    await click(apply.id);
+    const drafts = w.parent.postMessage.mock.calls.filter(([msg]) => msg.type === "SSM_GUIDED_REQUIREMENT_DRAFT");
+    expect(drafts).toHaveLength(1);
+    const [[draft, origin]] = drafts;
+    expect(origin).toBe(w.location.origin);
+    expect(draft.bridgeId).toBe("sales");
+    expect(Object.keys(draft.wizardConfiguration.masterRequirements).sort()).toEqual(["INT-0007", "INT-0012", "INT-0046", "INT-0427"]);
     await click("io_can_fd");
     expect(selected("INT-0460")).toBe(true);
   } finally { w.close(); }
