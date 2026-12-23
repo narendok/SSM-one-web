@@ -1,3 +1,4 @@
+import { replaceEnquiryAnswer } from "@/lib/guided-requirement-bridge";
 import { salesSpecificationLink } from "@/lib/sales-specification-link";
 import { salesOverviewQueryKey } from "@/lib/sales-overview-query";
 import type { SalesOpportunity, MasterSpecificationSummary } from "@/lib/sales";
@@ -53,8 +54,7 @@ export function EnquiryDialog({ demoActor, open, onOpenChange, customers, contac
     if (!(field instanceof HTMLTextAreaElement) || /[\r\n]/.test(value)) return;
     const rows = readEnquiryGuidedParameters(field.value);
     if (!rows.some(row => row.id === id)) return;
-    const line = new RegExp("^" + id + ": .*$", "m");
-    const updated = field.value.replace(line, () => id + ": " + (value.trim() || "To be confirmed"));
+    const updated = replaceEnquiryAnswer(field.value, id, value.trim() || "To be confirmed");
     if (updated.length > field.maxLength) {
       toast.error("The enquiry summary is too long. Shorten the value before saving.");
       return;
@@ -155,9 +155,7 @@ export function EnquiryDialog({ demoActor, open, onOpenChange, customers, contac
       if (!value || /[\r\n]/.test(value) || value.length > 2000) {
         return toast.error("Enter a single-line value for " + row.id + " before saving.");
       }
-      requirementSummary = requirementSummary.replace(
-        new RegExp("^" + row.id + ": .*$", "m"), () => row.id + ": " + value,
-      );
+      requirementSummary = replaceEnquiryAnswer(requirementSummary, row.id, value);
     }
     if (requirementSummary.length > 4000) return toast.error("The enquiry summary is too long. Shorten the selected values before saving.");
     if (invalidGuidedSelection(requirementSummary)) {

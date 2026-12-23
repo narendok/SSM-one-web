@@ -1,3 +1,4 @@
+import { replaceEnquiryAnswer } from "@/lib/guided-requirement-bridge";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
@@ -27,10 +28,12 @@ export function DraftEnquiryEditor({ enquiry, policy, onClose, onSaved }: {
     let result = summary;
     for (const [id, value] of Object.entries(rowEdits)) {
       if (!value.trim() || /[\r\n]/.test(value)) return null;
-      result = result.replace(new RegExp("^" + id + ": .*$", "m"), () => id + ": " + value.trim());
+      result = replaceEnquiryAnswer(result, id, value.trim());
     }
     return result.length <= 4000 ? result : null;
   }
+  const preview = currentSummary();
+  const [original] = useState(enquiry);
   function apply(fields: GuidedMasterSpecFields, restored?: string[]) {
     if (restored && (restored.length !== rows.length || rows.some((row, i) => row.id !== restored[i])))
       return "The selection changed. Reopen the wizard.";
@@ -53,7 +56,7 @@ export function DraftEnquiryEditor({ enquiry, policy, onClose, onSaved }: {
     }
     setSaving(true);
     try {
-      const result = await revise({ data: { enquiryId: enquiry.id, updatedAt: enquiry.updated_at, requirementSummary: latest.trim() } });
+      const result = await revise({ data: { enquiryId: enquiry.id, updatedAt: original.updated_at, requirementSummary: latest.trim() } });
       if (!result.activityConfirmed) toast.warning("Draft saved. Verify the activity log separately.");
       setCheck(true);
       await client.invalidateQueries({ queryKey: ["sales_overview"] }, { throwOnError: true });
@@ -70,8 +73,9 @@ export function DraftEnquiryEditor({ enquiry, policy, onClose, onSaved }: {
           <DialogDescription>Changes apply to this enquiry before a proposal is linked.</DialogDescription></DialogHeader>
         <Button type="button" variant="outline" disabled={saving || check} onClick={() => { const latest = currentSummary(); if (!latest) { toast.error("Check selected values."); return; } setSummary(latest); setRowEdits({}); setWizard(true); }}>Guided Requirement Wizard</Button>
         <label className="text-sm font-medium">Requirement summary
-          <Textarea value={summary} maxLength={4000} disabled={saving || check} onChange={event => { setSummary(event.target.value); setRowEdits({}); }} />
+          <Textarea value={preview ?? summary} maxLength={4000} disabled={saving || check || preview === null} onChange={event => { setSummary(event.target.value); setRowEdits({}); }} />
         </label>
+        {preview === null && <p role="alert">Enter a single nonblank line per answer and keep the total within 4,000 characters.</p>}
         {!!rows.length && <section aria-label="Selected parameter review" className="space-y-2">
           <h3 className="font-medium">Review selected parameters</h3>
           <table className="w-full table-fixed text-left text-sm"><thead><tr>
@@ -79,11 +83,11 @@ export function DraftEnquiryEditor({ enquiry, policy, onClose, onSaved }: {
           </tr></thead><tbody>{rows.map(row => <tr key={row.id} className="border-t align-top">
             <th scope="row" className="py-2 pr-2 font-medium"><ParameterLabel id={row.id} /></th>
             <td className="py-2"><Textarea aria-label={"Review " + row.id} value={rowEdits[row.id] ?? row.value}
-              maxLength={2000} disabled={saving || check} onChange={event => setRowEdits(current => ({ ...current, [row.id]: event.target.value }))} /></td>
+              maxLength={2000} disabled={saving || check} onChange={event => { const value = event.target.value; setRowEdits(current => ({ ...current, [row.id]: value })); }} /></td>
           </tr>)}</tbody></table>
         </section>}
         {check ? <Button onClick={async () => { await client.invalidateQueries({ queryKey: ["sales_overview"] }); onSaved(); }}>Refresh and close</Button>
-          : <Button disabled={saving || currentSummary()?.trim() === enquiry.requirement_summary.trim()} onClick={() => void save()}>{saving ? "Saving…" : "Save changes"}</Button>}
+          : <Button disabled={saving || preview === null || preview.trim() === original.requirement_summary.trim()} onClick={() => void save()}>{saving ? "Saving…" : "Save changes"}</Button>}
       </DialogContent>
     </Dialog>
     <GuidedRequirementWizardDialog open={wizard} policy={policy} onOpenChange={setWizard}

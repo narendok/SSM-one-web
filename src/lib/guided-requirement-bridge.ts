@@ -409,3 +409,10 @@ export function reviewedSummary(summary: string, original: string, hasSelectionL
   }
   return remaining || "See reviewed parameter rows.";
 }
+
+/** Restrict edits to the parsed block so matching IDs in notes stay intact. */
+export function replaceEnquiryAnswer(summary: string, id: string, value: string) {
+  return summary.replace(/^Selected Master Parameters \(\d+\):(?:\r?\nINT-\d{4}: .+)+/m,
+    block => block.replace(/^INT-\d{4}: .+$/gm, line =>
+      line.startsWith(id + ": ") ? id + ": " + value : line));
+}

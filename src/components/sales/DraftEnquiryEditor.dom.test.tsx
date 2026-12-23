@@ -57,3 +57,16 @@ it("saves an edited catalogue row while retaining surrounding notes", async () =
     requirementSummary: enquiry.requirement_summary.replace("Original", "Reviewed"),
   }) }));
 });
+
+it("keeps reviewed values when editing notes and preserves matching IDs in manual text", async () => {
+  revise.mockResolvedValue({ activityConfirmed: true });
+  open();
+  const notes = screen.getByRole("textbox", { name: "Requirement summary" }) as HTMLTextAreaElement;
+  fireEvent.change(notes, {target:{value:"INT-0012: historical note\n" + notes.value}});
+  fireEvent.change(screen.getByLabelText("Review INT-0012"), {target:{value:"Reviewed"}});
+  fireEvent.change(notes, {target:{value:notes.value.replace("Customer notes", "New notes")}});
+  fireEvent.click(screen.getByText("Save changes"));
+  await waitFor(() => expect(revise).toHaveBeenCalledWith({data:expect.objectContaining({
+    requirementSummary:"INT-0012: historical note\nNew notes\n\nSelected Master Parameters (1):\nINT-0012: Reviewed",
+  })}));
+});
