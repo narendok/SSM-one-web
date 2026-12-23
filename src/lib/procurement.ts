@@ -146,7 +146,7 @@ type WithCount<T> = T & { item_count: { count: number }[] };
 // Embedded relations can reach the API row limit independently of the parent page.
 async function completeItems<T extends { id: string }>(
   row: WithCount<{ id: string; items?: T[] }>,
-  kind: "po" | "grn",
+  kind: "po" | "grn" | "inspection",
 ): Promise<T[]> {
   const expected = row.item_count?.[0]?.count;
   const incomplete = "Incomplete purchase or receipt lines. Refresh and retry.";
@@ -155,9 +155,11 @@ async function completeItems<T extends { id: string }>(
     throw new Error(incomplete);
   if (row.items.length === expected) return row.items;
   const po = kind === "po";
+  const table = kind === "inspection" ? "incoming_inspections" : po ? "purchase_order_items" : "goods_receipt_items";
+  const fields = kind === "inspection" ? "id,status" : po ? poFields : receiptFields;
   const lines = await readInventoryPages<T>(async (from, to) => {
-    const { data, count, error } = await sb.from(po ? "purchase_order_items" : "goods_receipt_items")
-      .select(po ? poFields : receiptFields, { count: "exact" })
+    const { data, count, error } = await sb.from(table)
+      .select(fields, { count: "exact" })
       .eq(po ? "po_id" : "grn_id", row.id).order("id").range(from, to);
     if (error) throw error;
     if (count !== expected) throw new Error(incomplete);
@@ -184,13 +186,19 @@ export async function fetchPurchaseOrders(): Promise<PurchaseOrder[]> {
 export async function fetchGrns(grnId?: string, orderId?: string): Promise<GoodsReceiptNote[]> {
   return readInventoryPages<GoodsReceiptNote>(async (from, to) => {
     let query = sb.from("goods_receipt_notes")
-      .select(`*, po:purchase_orders(po_number, vendor:vendors(name)), inspections:incoming_inspections!incoming_inspections_grn_id_fkey(status), items:goods_receipt_items(${receiptFields}),item_count:goods_receipt_items(count)`, { count: "exact" })
+      .select(`*, po:purchase_orders(po_number, vendor:vendors(name)), inspections:incoming_inspections!incoming_inspections_grn_id_fkey(id,status), inspection_count:incoming_inspections!incoming_inspections_grn_id_fkey(count), items:goods_receipt_items(${receiptFields}),item_count:goods_receipt_items(count)`, { count: "exact" })
       .order("created_at", { ascending: false }).order("id");
     if (grnId) query = query.eq("id", grnId);
     if (orderId) query = query.eq("po_id", orderId);
     const { data, count, error } = await query.range(from, to);
     if (error) throw error;
-    for (const receipt of (data ?? []) as WithCount<GoodsReceiptNote>[]) {
+    for (const receipt of (data ?? []) as (WithCount<GoodsReceiptNote> & {
+      inspections: { id: string; status: string }[];
+      inspection_count: { count: number }[];
+    })[]) {
+      receipt.inspections = await completeItems({
+        id: receipt.id, items: receipt.inspections, item_count: receipt.inspection_count,
+      }, "inspection");
       receipt.items = await completeItems(receipt, "grn");
     }
     return { data, count };

@@ -10,7 +10,7 @@ beforeEach(() => {
   mock.from.mockReturnValue(query);
 });
 const line = (id: string) => ({ id, mpn: id });
-const parent = (id: string, count = 2) => ({ id, items: [line("b")], item_count: [{ count }] });
+const parent = (id: string, count = 2) => ({ id, inspections: [], inspection_count: [{ count: 0 }], items: [line("b")], item_count: [{ count }] });
 function page(row: object, count = 1) {
   mock.range.mockResolvedValueOnce({ data: [row], count });
 }
@@ -50,4 +50,15 @@ it("propagates a line access failure without returning a partial order", async (
   page(parent("po"));
   mock.range.mockResolvedValueOnce({ error: new Error("Denied") });
   await expect(fetchPurchaseOrders()).rejects.toThrow("Denied");
+});
+
+it("recovers inspection summaries only for the selected GRN", async () => {
+  const pending = { id: "a", status: "PENDING" };
+  const rejected = { id: "b", status: "REJECTED" };
+  page({ ...parent("grn",1), inspections: [pending], inspection_count: [{count:2}] });
+  page(pending, 2);
+  page(rejected, 2);
+  expect((await fetchGrns("grn"))[0].inspections).toEqual([pending,rejected]);
+  expect(mock.from).toHaveBeenLastCalledWith("incoming_inspections");
+  expect(mock.eq.mock.calls).toEqual([["id","grn"],["grn_id","grn"],["grn_id","grn"]]);
 });

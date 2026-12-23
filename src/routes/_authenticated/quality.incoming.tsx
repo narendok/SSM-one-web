@@ -1,3 +1,4 @@
+import { readInventoryPages } from "@/lib/assignment-pages";
 import { IqcSample, type IqcCounts } from "@/components/phase6/IqcSample";
 import { iqcCutoff, iqcQueue, iqcReviewHours } from "@/components/phase6/iqcQueue";
 import { useAuth } from "@/hooks/useAuth";
@@ -47,12 +48,15 @@ function IncomingQualityPage({ actorId, grn, inspection }: { actorId: string; gr
     queryKey: ["incoming_inspections", actorId, grn ?? "all", inspection ?? null, overdueOnly],
     refetchInterval: overdueOnly ? 60000 : false,
     queryFn: async () => {
-      const query = supabase.from("incoming_inspections")
-        .select("id,updated_at,created_at,grn_id,vendor_id,status,findings,disposition_at,grn:goods_receipt_notes(id,grn_number),grn_item:goods_receipt_items(lot_number,quantity_received,location:locations(label),component:components(part_number))")
-        .order("created_at", { ascending: overdueOnly });
-      const { data, error } = await iqcQueue(query, grn, inspection, overdueOnly ? iqcCutoff(Date.now()) : undefined);
-      if (error) throw error;
-      return data ?? [];
+      const cutoff = overdueOnly ? iqcCutoff(Date.now()) : undefined;
+      return readInventoryPages(async (from, to) => {
+        const query = supabase.from("incoming_inspections")
+          .select("id,updated_at,created_at,grn_id,vendor_id,status,findings,disposition_at,grn:goods_receipt_notes(id,grn_number),grn_item:goods_receipt_items(lot_number,quantity_received,location:locations(label),component:components(part_number))", { count: "exact" })
+          .order("created_at", { ascending: overdueOnly }).order("id");
+        const { data, count, error } = await iqcQueue(query, grn, inspection, cutoff).range(from, to);
+        if (error) throw error;
+        return { data, count };
+      });
     },
   });
   async function refreshDisposition() {
