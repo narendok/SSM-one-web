@@ -11,6 +11,7 @@ CREATE TABLE public.sales_client_baseline_reviews (
   recipient_user_id uuid NOT NULL,
   specification_reference text NOT NULL,
   review_scope jsonb NOT NULL CHECK (jsonb_typeof(review_scope) = 'object'),
+  discussions jsonb NOT NULL DEFAULT '[]'::jsonb,
   issued_by uuid NOT NULL,
   issued_at timestamptz NOT NULL DEFAULT now(),
   signed_by uuid,
@@ -127,16 +128,61 @@ $$;
 
 CREATE FUNCTION public.read_sales_client_baseline_reviews()
 RETURNS TABLE(id uuid, specification_version_id uuid, specification_reference text,
-  review_scope jsonb, issued_at timestamptz, signed_at timestamptz)
+  review_scope jsonb, issued_at timestamptz, signed_at timestamptz, discussions jsonb)
 LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
   SELECT review.id, review.specification_version_id, review.specification_reference,
-    review.review_scope, review.issued_at, review.signed_at
+    review.review_scope, review.issued_at, review.signed_at, review.discussions
   FROM public.sales_client_baseline_reviews review
   WHERE review.recipient_user_id = auth.uid() AND public.lock_sales_baseline_client_access(
     review.contact_id, auth.uid(), review.opportunity_id, review.customer_id
   )
   ORDER BY review.issued_at DESC
 $$;
+
+-- Only the assigned client can raise or resolve a question. Keep the issued snapshot immutable.
+CREATE FUNCTION public.discuss_sales_baseline(p_review uuid, p_expected_version uuid,
+  p_key uuid, p_parameter text, p_note text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  r public.sales_client_baseline_reviews%ROWTYPE;
+  existing jsonb;
+BEGIN
+  SELECT * INTO r FROM public.sales_client_baseline_reviews
+    WHERE id = p_review AND specification_version_id = p_expected_version
+      AND recipient_user_id = auth.uid() FOR UPDATE;
+  IF NOT FOUND OR r.signed_at IS NOT NULL OR p_key IS NULL OR
+    public.lock_sales_baseline_client_access(r.contact_id, auth.uid(), r.opportunity_id, r.customer_id) IS NOT TRUE THEN
+    RAISE EXCEPTION 'Review unavailable';
+  END IF;
+  SELECT item INTO existing FROM jsonb_array_elements(r.discussions) item WHERE item->>'id' = p_key::text;
+  IF p_note IS NULL THEN
+    IF existing IS NULL OR existing->>'parameter' IS DISTINCT FROM p_parameter THEN
+      RAISE EXCEPTION 'Question unavailable';
+    END IF;
+    IF existing->>'resolvedAt' IS NOT NULL THEN RETURN r.discussions; END IF;
+    SELECT jsonb_agg(CASE WHEN item = existing THEN item || jsonb_build_object('resolvedAt',clock_timestamp())
+      ELSE item END ORDER BY pos) INTO r.discussions FROM jsonb_array_elements(r.discussions) WITH ORDINALITY a(item,pos);
+  ELSE
+    IF length(trim(p_note)) NOT BETWEEN 1 AND 1000 OR p_note !~ '[^[:space:]]' OR
+      (SELECT count(*) FROM jsonb_array_elements(r.review_scope->'guidedParameters') param
+       WHERE param->>'id' = p_parameter) <> 1 THEN RAISE EXCEPTION 'Invalid question'; END IF;
+    IF existing IS NOT NULL THEN
+      IF existing->>'parameter' = p_parameter AND existing->>'note' = trim(p_note) THEN RETURN r.discussions; END IF;
+      RAISE EXCEPTION 'Question key already used';
+    END IF;
+    IF EXISTS (SELECT FROM jsonb_array_elements(r.discussions) q
+      WHERE q->>'parameter' = p_parameter AND q->>'resolvedAt' IS NULL) THEN
+      RAISE EXCEPTION 'Question already open';
+    END IF;
+    r.discussions := r.discussions || jsonb_build_array(jsonb_build_object('id',p_key,'parameter',p_parameter,
+      'note',trim(p_note),'askedAt',clock_timestamp(),'resolvedAt',NULL));
+  END IF;
+  UPDATE public.sales_client_baseline_reviews SET discussions = r.discussions WHERE id = r.id;
+  RETURN r.discussions;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.discuss_sales_baseline(uuid,uuid,uuid,text,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.discuss_sales_baseline(uuid,uuid,uuid,text,text) TO authenticated;
 
 CREATE FUNCTION public.sign_sales_client_baseline_review(p_review uuid, p_expected_version uuid)
 RETURNS timestamptz LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -152,6 +198,9 @@ BEGIN
     v_review.contact_id, v_actor, v_review.opportunity_id, v_review.customer_id
   ) THEN
     RAISE EXCEPTION 'This client review or revision is unavailable';
+  END IF;
+  IF EXISTS (SELECT FROM jsonb_array_elements(v_review.discussions) q WHERE q->>'resolvedAt' IS NULL) THEN
+    RAISE EXCEPTION 'Resolve questions before signing';
   END IF;
   IF v_review.signed_at IS NULL THEN
     UPDATE public.sales_client_baseline_reviews SET signed_by = v_actor, signed_at = clock_timestamp()
@@ -179,9 +228,9 @@ LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
   ORDER BY contact.full_name, contact.id
 $$;
 CREATE FUNCTION public.read_sales_baseline_review_status(p_version uuid)
-RETURNS TABLE(id uuid, contact_id uuid, contact_name text, issued_at timestamptz, signed_at timestamptz)
+RETURNS TABLE(id uuid, contact_id uuid, contact_name text, issued_at timestamptz, signed_at timestamptz, discussions jsonb)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-  SELECT review.id, review.contact_id, contact.full_name, review.issued_at, review.signed_at
+  SELECT review.id, review.contact_id, contact.full_name, review.issued_at, review.signed_at, review.discussions
   FROM public.sales_client_baseline_reviews review
   JOIN public.external_contacts contact ON contact.id = review.contact_id
   WHERE review.specification_version_id = p_version AND public.has_permission(auth.uid(), 'sales.manage')

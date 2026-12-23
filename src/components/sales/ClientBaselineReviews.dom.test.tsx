@@ -5,9 +5,10 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { ClientBaselineReviews } from "./ClientBaselineReviews";
 
-const { read, sign } = vi.hoisted(() => ({ read: vi.fn(), sign: vi.fn() }));
+const { read, sign, discuss } = vi.hoisted(() => ({ discuss: vi.fn(), read: vi.fn(), sign: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/sales-client-baseline.functions", () => ({
+  discussSalesBaseline: discuss,
   readClientBaselineReviews: read,
   signClientBaselineReview: sign,
 }));
@@ -131,4 +132,26 @@ it("keeps row questions across PRS and DVP, resets consent and copies only the f
   expect(consent.disabled).toBe(false);
   expect(submit.disabled).toBe(true);
   expect(screen.queryByLabelText("Discussion summary")).toBeNull();
+});
+
+it("sends and resolves the exact issued row before allowing revision consent", async () => {
+  const user = userEvent.setup();
+  const client = new QueryClient();
+  const review = { id:"review", specification_version_id:"version", specification_reference:"Spec 1",
+    review_scope:{guidedParameters:[{id:"INT-0047", value:"24 V"}]}, signed_at:null, discussions:[] };
+  read.mockResolvedValue([review]);
+  const item = {id:"key", parameter:"INT-0047", note:"Why 24 V?", resolvedAt:null};
+  discuss.mockResolvedValueOnce([item]).mockResolvedValueOnce([{...item,resolvedAt:"2026-01-01"}]);
+  render(<QueryClientProvider client={client}><ClientBaselineReviews actorId="client" /></QueryClientProvider>);
+  await user.click(await screen.findByLabelText("Discuss INT-0047"));
+  await user.type(screen.getByLabelText("Question for INT-0047"), item.note);
+  await user.click(screen.getByText("Send to Sales"));
+  const resolve = await screen.findByText("Mark resolved");
+  expect(discuss).toHaveBeenCalledWith({data:{reviewId:"review",versionId:"version",key:expect.any(String),parameter:item.parameter,note:item.note}});
+  expect(screen.getByRole<HTMLInputElement>("checkbox").disabled).toBe(true);
+  await user.click(resolve);
+  expect(await screen.findByText("Resolved · Why 24 V?")).toBeTruthy();
+  expect(discuss).toHaveBeenLastCalledWith({data:{reviewId:"review",versionId:"version",key:"key",parameter:item.parameter,note:null}});
+  expect(screen.getByRole<HTMLInputElement>("checkbox").disabled).toBe(false);
+  expect(sign).not.toHaveBeenCalled();
 });

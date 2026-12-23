@@ -18,6 +18,24 @@ const reviewScope = z.object({
   exclusions: fields,
   guidedParameters: z.array(revisionParameter),
 });
+const discussions = z.array(z.object({
+  id: uuid, parameter: z.string(), note: z.string(), askedAt: timestamp, resolvedAt: timestamp.nullable(),
+}));
+
+export const discussSalesBaseline = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((value) => versionInput.extend({
+    reviewId: uuid, key: uuid, parameter: z.string().min(1), note: z.string().trim().min(1).max(1000).nullable(),
+  }).parse(value))
+  .handler(async ({ data, context }) => {
+    const result = await (context.supabase as any).rpc("discuss_sales_baseline", {
+      p_review: data.reviewId, p_expected_version: data.versionId, p_key: data.key,
+      p_parameter: data.parameter, p_note: data.note,
+    });
+    if (result.error) throw new Error("Question update unconfirmed. Refresh and check this revision.");
+    return discussions.parse(result.data);
+  });
+
 const clientReviews = z.array(
   z.object({
     id: uuid,
@@ -26,6 +44,7 @@ const clientReviews = z.array(
     review_scope: reviewScope,
     issued_at: timestamp,
     signed_at: timestamp.nullable(),
+    discussions: discussions.optional(),
   }),
 );
 const recipients = z.array(z.object({ id: uuid, name: z.string(), email: z.string() }));
@@ -36,6 +55,7 @@ const statuses = z.array(
     contact_name: z.string(),
     issued_at: timestamp,
     signed_at: timestamp.nullable(),
+    discussions: discussions.optional(),
   }),
 );
 

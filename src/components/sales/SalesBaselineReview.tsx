@@ -37,28 +37,42 @@ export function SalesBaselineReview({
 
   if (status.isError) return <p role="alert">Client review status could not be loaded.</p>;
   if (!status.data) return null;
-  const recipients = status.isError ? [] : status.data?.recipients ?? [];
+  const recipients = status.isError ? [] : (status.data?.recipients ?? []);
   const eligible = recipients.some((recipient) => recipient.id === contactId);
 
   return (
     <section className="mt-4 space-y-2 rounded-md border p-3" aria-label="Client sign-off">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-medium">Client sign-off</h3>
-        <Button type="button" size="sm" variant="outline" disabled={status.isFetching || mutation.isPending}
-          onClick={() => void Promise.all([
-            status.refetch(),
-            client.invalidateQueries({ queryKey: ["sales-baseline-lock"] }),
-          ])}>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={status.isFetching || mutation.isPending}
+          onClick={() =>
+            void Promise.all([
+              status.refetch(),
+              client.invalidateQueries({ queryKey: ["sales-baseline-lock"] }),
+            ])
+          }
+        >
           {status.isFetching ? "Refreshing…" : "Refresh sign-off"}
         </Button>
       </div>
       {status.isError && <p role="alert">Client review status could not be loaded.</p>}
-      {!status.isError && status.data?.reviews.map((review) => (
-        <p className="text-sm" key={review.id}>
-          {review.contact_name} · {review.signed_at ? "Signed" : "Awaiting sign-off"}
-          {review.signed_at && <> · {new Date(review.signed_at).toLocaleString()}</>}
-        </p>
-      ))}
+      {!status.isError &&
+        status.data?.reviews.map((review) => (
+          <div className="text-sm" key={review.id}>
+            {review.contact_name} · {review.signed_at ? "Signed" : "Awaiting sign-off"}
+            {review.signed_at && <> · {new Date(review.signed_at).toLocaleString()}</>}
+            {review.discussions?.map((item) => (
+              <p key={item.id} className="break-words whitespace-pre-wrap border-l-2 pl-2">
+                {item.parameter} · {item.resolvedAt ? "Resolved by client" : "Open question"} ·{" "}
+                {item.note}
+              </p>
+            ))}
+          </div>
+        ))}
       {recipients.length ? (
         <div className="flex flex-wrap items-end gap-2">
           <label className="grid gap-1 text-sm">

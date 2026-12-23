@@ -71,6 +71,29 @@ BEGIN
     IF SQLERRM <> 'This client review or revision is unavailable' THEN RAISE; END IF;
   END;
 
+  BEGIN
+    PERFORM public.discuss_sales_baseline(v_review.id,v_review.specification_version_id,gen_random_uuid(),'INT-0999','Invalid');
+    RAISE EXCEPTION 'Unknown row accepted' USING ERRCODE = '22023';
+  EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'Invalid question' THEN RAISE; END IF; END;
+  PERFORM public.discuss_sales_baseline(v_review.id,v_review.specification_version_id,v_review.id,'INT-0047','Confirm voltage');
+  PERFORM public.discuss_sales_baseline(v_review.id,v_review.specification_version_id,v_review.id,'INT-0047','Confirm voltage');
+  IF (SELECT jsonb_array_length(discussions) FROM public.read_sales_client_baseline_reviews()) IS DISTINCT FROM 1
+    THEN RAISE EXCEPTION 'Question replay failed'; END IF;
+  BEGIN
+    PERFORM public.sign_sales_client_baseline_review(v_review.id,v_review.specification_version_id);
+    RAISE EXCEPTION 'Open question signed' USING ERRCODE = '22023';
+  EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'Resolve questions before signing' THEN RAISE; END IF; END;
+  PERFORM set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000050',true);
+  IF NOT EXISTS (SELECT FROM public.read_sales_baseline_review_status(v_review.specification_version_id)
+    WHERE id=v_review.id AND discussions->0->>'note'='Confirm voltage') THEN RAISE EXCEPTION 'Sales cannot read question'; END IF;
+  BEGIN
+    PERFORM public.discuss_sales_baseline(v_review.id,v_review.specification_version_id,v_review.id,'INT-0047',NULL);
+    RAISE EXCEPTION 'Sales resolved client question' USING ERRCODE = '22023';
+  EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'Review unavailable' THEN RAISE; END IF; END;
+  PERFORM set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
+  PERFORM public.discuss_sales_baseline(v_review.id,v_review.specification_version_id,v_review.id,'INT-0047',NULL);
+  IF (SELECT discussions->0->>'resolvedAt' FROM public.read_sales_client_baseline_reviews()) IS NULL
+    THEN RAISE EXCEPTION 'Resolution lost'; END IF;
   v_signed_at := public.sign_sales_client_baseline_review(v_review.id, v_review.specification_version_id);
   IF v_signed_at IS NULL OR v_signed_at IS DISTINCT FROM
     public.sign_sales_client_baseline_review(v_review.id, v_review.specification_version_id)
