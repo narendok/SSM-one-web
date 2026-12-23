@@ -21,14 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-export function EnquiryDetail({
-  enquiry, actorId, canEdit = false,
-  linkedOpportunities = [],
-  customers = [], onLinked,
-  onOpenOpportunity,
-  onStartProposal,
-  onOpenChange,
-}: {
+type EnquiryDetailProps = {
   enquiry: SalesEnquiry | null;
   actorId?: string;
   canEdit?: boolean;
@@ -38,7 +31,21 @@ export function EnquiryDetail({
   onOpenOpportunity?: (opportunity: SalesOpportunity) => void;
   onStartProposal?: (enquiry: SalesEnquiry) => void;
   onOpenChange: (open: boolean) => void;
-}) {
+};
+
+export function EnquiryDetail(props: EnquiryDetailProps) {
+  const { actorId, enquiry, canEdit, linkedOpportunities } = props;
+  const context = [actorId, enquiry?.id, enquiry?.status, Boolean(canEdit), Boolean(linkedOpportunities?.length)];
+  return <EnquiryDetailSession key={JSON.stringify(context)} {...props} />;
+}
+function EnquiryDetailSession({
+  enquiry, actorId, canEdit = false,
+  linkedOpportunities = [],
+  customers = [], onLinked,
+  onOpenOpportunity,
+  onStartProposal,
+  onOpenChange,
+}: EnquiryDetailProps) {
   const [linkError, setLinkError] = useState(false);
   const [editing, setEditing] = useState(false);
   const actor = getStoredTestSession()?.user.id;

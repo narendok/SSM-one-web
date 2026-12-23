@@ -91,3 +91,30 @@ it("reopens a Sales demo draft and saves reviewed rows without a server write", 
     expect(revise).not.toHaveBeenCalled();
   } finally { auth.clearStoredTestSession(); store.resetDemoEnquiries(); }
 });
+
+it("requires a fresh edit action after switching enquiry or losing permission", async () => {
+  const auth = await import("@/lib/demo-auth");
+  const store = await import("@/lib/demo-enquiries");
+  const { EnquiryDetail } = await import("./EnquiryDetail");
+  const actor = auth.loginAsTestAccount(auth.DEPARTMENT_TEST_ACCOUNTS.find(account => account.id === "sales")!).user.id;
+  try {
+    store.saveDemoEnquiry(actor, {...enquiry, status:"draft"});
+    const saved = store.demoEnquiries(actor)[0];
+    const client = new QueryClient();
+    const detail = (id: string, canEdit = true) => <QueryClientProvider client={client}>
+      <EnquiryDetail actorId={actor} canEdit={canEdit} enquiry={{...saved,id}} onOpenChange={vi.fn()} />
+    </QueryClientProvider>;
+    const view = render(detail(saved.id));
+    fireEvent.click(screen.getByText("Edit draft requirements"));
+    fireEvent.change(await screen.findByLabelText("Review INT-0012"), {target:{value:"Unsaved"}});
+    const other = saved.id + "-second";
+    view.rerender(detail(other));
+    expect(screen.queryByText("Save changes")).toBeNull();
+    fireEvent.click(screen.getByText("Edit draft requirements"));
+    expect((await screen.findByLabelText("Review INT-0012") as HTMLInputElement).value).toBe("Original");
+    view.rerender(detail(other, false));
+    view.rerender(detail(other));
+    expect(screen.getByText("Edit draft requirements")).toBeTruthy();
+    expect(revise).not.toHaveBeenCalled();
+  } finally { auth.clearStoredTestSession(); store.resetDemoEnquiries(); }
+});
