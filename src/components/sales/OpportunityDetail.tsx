@@ -1,3 +1,5 @@
+import type { salesHandoverInputSchema } from "@/lib/sales-handover-contract";
+import { readSalesRegister } from "@/lib/sales-register";
 import { reviewRevision } from "./review-revision";
 import { readbackWarning } from "@/lib/specification-readback";
 import { useIntakePolicy } from "./useIntakePolicy";
@@ -376,7 +378,7 @@ function FeasibilityHandoverDialog({
   const read = useServerFn(readSalesHandoverEnquiry);
   const send = useServerFn(submitSalesFeasibilityHandover);
   const [locked, setLocked] = useState(false);
-  const pending = useRef<NonNullable<Parameters<typeof send>[0]>["data"] | null>(null);
+  const pending = useRef<typeof salesHandoverInputSchema._output | null>(null);
   const source = draftFromSpecificationData(version?.specification_data);
   const enquiryId = opportunity?.enquiry_id;
   const customerId = opportunity?.customer?.id;
@@ -387,12 +389,28 @@ function FeasibilityHandoverDialog({
     retry: false,
   });
   const mutation = useMutation({
-    mutationFn: (data: NonNullable<Parameters<typeof send>[0]>["data"]) => send({ data }),
+    mutationFn: (data: typeof salesHandoverInputSchema._output) => send({ data }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["sales_overview"] });
       onOpenChange(false);
     },
   });
+  const directory = useQuery({
+    queryKey: ["sales-reviewer-directory", actorId],
+    enabled: Boolean(open && actorId && !actorId.startsWith("user-")),
+    retry: false,
+    queryFn: () => readSalesRegister((start, end) => supabase.from("employees")
+      .select("id,user_id,display_name,official_email,employee_departments!employee_departments_employee_id_fkey(department_id)", {count:"exact"})
+      .eq("employment_status", "ACTIVE").not("user_id", "is", null)
+      .order("display_name").order("id").range(start, end)),
+  });
+  const candidates = (departmentId: string) => {
+    if (!actorId || actorId.startsWith("user-")) return employees;
+    if (!departmentId || !directory.isSuccess) return [];
+    return directory.data.data.flatMap(person => person.user_id &&
+      person.employee_departments.some(link => link.department_id === departmentId)
+      ? [{...person,user_id:person.user_id}] : []);
+  };
   const [routing, setRouting] = useState([{ departmentId: "", reviewerUserId: "" }]);
   useEffect(() => {
     if (!open) {
@@ -402,7 +420,17 @@ function FeasibilityHandoverDialog({
     }
   }, [open]);
   const updateRouting = (index: number, field: "departmentId" | "reviewerUserId", value: string) =>
-    setRouting((rows) => rows.map((row, at) => (at === index ? { ...row, [field]: value } : row)));
+    setRouting(rows => rows.map((row, at) => at !== index ? row : field === "departmentId"
+      ? {departmentId:value, reviewerUserId:""} : {...row, reviewerUserId:value}));
+  const validRouting = routing.every(row =>
+    departments.some(team => team.id === row.departmentId) &&
+    candidates(row.departmentId).some(person => person.user_id === row.reviewerUserId));
+  const sameSource = !pending.current || (pending.current.masterSpecificationVersionId === version?.id &&
+    pending.current.expectedEnquiryUpdatedAt === enquiry.data && pending.current.customerId === customerId &&
+    pending.current.enquiryId === enquiryId);
+  const ready = Boolean(sameSource && actorId && !actorId.startsWith("user-") && directory.isSuccess &&
+    !directory.isFetching && validRouting && enquiry.isSuccess && !enquiry.isFetching && enquiry.data &&
+    version && source && customerId && enquiryId);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] w-[calc(100%-1rem)] max-w-lg overflow-y-auto sm:w-full">
@@ -416,6 +444,10 @@ function FeasibilityHandoverDialog({
           <p className="text-xs text-muted-foreground">
             The handover records the requirement and notifies the assigned reviewers.
           </p>
+          {directory.isFetching && <p role="status">Checking active department members…</p>}
+          {directory.isError && <div role="alert">Reviewer memberships unavailable.
+            <Button type="button" variant="link" onClick={() => void directory.refetch()}>Retry memberships</Button>
+          </div>}
           {routing.map((row, index) => (
             <fieldset disabled={locked} key={index} className="space-y-3 rounded-md border p-3">
               <legend className="px-1 text-sm font-medium">Team {index + 1}</legend>
@@ -449,11 +481,12 @@ function FeasibilityHandoverDialog({
                 <select
                   id={`feasibility-reviewer-${index}`}
                   className="mt-1 flex h-10 w-full rounded-md border bg-background px-3 text-sm"
-                  value={row.reviewerUserId}
+                  disabled={!row.departmentId || directory.isFetching || directory.isError}
+                  value={candidates(row.departmentId).some(person => person.user_id === row.reviewerUserId) ? row.reviewerUserId : ""}
                   onChange={(event) => updateRouting(index, "reviewerUserId", event.target.value)}
                 >
                   <option value="">Choose an intended reviewer</option>
-                  {employees.map((employee) => (
+                  {candidates(row.departmentId).map((employee) => (
                     <option
                       key={employee.user_id}
                       value={employee.user_id}
@@ -466,8 +499,9 @@ function FeasibilityHandoverDialog({
                   ))}
                 </select>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  This list is not a membership decision. The protected action must verify active
-                  department membership before it can save.
+                  {directory.isSuccess && row.departmentId && !candidates(row.departmentId).length
+                    ? "No active reviewers are visible for this department."
+                    : "Department membership is checked again when sending."}
                 </p>
               </div>
               {routing.length > 1 && (
@@ -488,9 +522,9 @@ function FeasibilityHandoverDialog({
             variant="outline"
             size="sm"
             disabled={
-              locked ||
+              locked || directory.isFetching ||
               routing.length >= departments.length ||
-              routing.some((row) => !row.departmentId || !row.reviewerUserId)
+              !validRouting
             }
             onClick={() =>
               setRouting((rows) => [...rows, { departmentId: "", reviewerUserId: "" }])
@@ -513,6 +547,7 @@ function FeasibilityHandoverDialog({
                 : salesFeasibilityHandoverAvailability.detail}
             </p>
           </section>
+          {!sameSource && <p role="alert">Source changed. Check the saved handover before trying again.</p>}
           {mutation.isError && (
             <p role="alert" className="text-sm">
               {mutation.error.message}
@@ -525,12 +560,11 @@ function FeasibilityHandoverDialog({
             <Button
               type="button"
               disabled={
-                !enquiry.data ||
-                mutation.isPending ||
-                routing.some((row) => !row.departmentId || !row.reviewerUserId)
+                !ready || mutation.isPending
               }
               onClick={() => {
                 if (
+                  !ready ||
                   !opportunity ||
                   !enquiryId ||
                   !customerId ||

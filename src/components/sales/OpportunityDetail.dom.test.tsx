@@ -442,3 +442,38 @@ it("separates historical reviews from current analysis and retains both internal
   expect(screen.queryByText("Heat 1")).toBeNull();
   expect(screen.queryByText("Revision 2 · Current")).toBeNull();
 });
+
+it("retries membership lookup, filters by department and resets reviewer when switching teams", async () => {
+  const user = userEvent.setup();
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  const range = vi.fn().mockResolvedValueOnce({data:null,count:null,error:"offline"})
+    .mockImplementation(async (start:number) => ({
+      data:[{id:String(start),user_id:"person-"+start,display_name:"Member "+start,
+        employee_departments:[{department_id:start === 0 ? "hw" : "fw"}]}],count:2,error:null,
+    }));
+  const query = {select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),not:vi.fn().mockReturnThis(),
+    order:vi.fn().mockReturnThis(),range};
+  from.mockReturnValue(query);
+  render(<QueryClientProvider client={client}>
+    <OpportunityDetail actorId="sales-actor" initialView="handover" opportunity={opportunity}
+      specification={null} requirements={[]} reviews={[]}
+      departments={["hw","fw","qa"].map(id=>({id,name:id,code:null}))}
+      employees={[{user_id:"outsider",display_name:"Other",official_email:null}]}
+      feasibilityProvenance={{available:false,error:"Unavailable"}}
+      onViewSpecification={()=>undefined} onOpenChange={()=>undefined} />
+  </QueryClientProvider>);
+  await user.click(await screen.findByText("Retry memberships"));
+  expect(query.eq).toHaveBeenCalledWith("employment_status","ACTIVE");
+  expect(range).toHaveBeenCalledTimes(3);
+  const department = screen.getByLabelText("Department 1");
+  const reviewer = screen.getByLabelText("Intended reviewer 1") as HTMLSelectElement;
+  await user.selectOptions(department,"hw");
+  expect(Array.from(reviewer.options,o=>o.value)).toEqual(["","person-0"]);
+  await user.selectOptions(reviewer,"person-0");
+  await user.selectOptions(department,"fw");
+  expect(reviewer.value).toBe("");
+  expect(Array.from(reviewer.options,o=>o.value)).toEqual(["","person-1"]);
+  await user.selectOptions(department,"qa");
+  expect(screen.getByText(/No active reviewers/)).toBeTruthy();
+  expect(screen.getByRole("button",{name:"Send for feasibility"}).hasAttribute("disabled")).toBe(true);
+});
