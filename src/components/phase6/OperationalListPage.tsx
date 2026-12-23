@@ -61,12 +61,14 @@ export function OperationalListPage({
   status,
   purchaseOrderId,
   receiptId,
+  scheduleFilter,
   onStatusChange,
 }: {
   config: OperationalConfig;
   status?: string;
   purchaseOrderId?: string;
   receiptId?: string;
+  scheduleFilter?: { value: string; choose: (value: string) => void };
   onStatusChange?: (value: string) => void;
 }) {
   const { user } = useAuth();
@@ -77,6 +79,7 @@ export function OperationalListPage({
       status={status}
       purchaseOrderId={purchaseOrderId}
       receiptId={receiptId}
+      scheduleFilter={scheduleFilter}
       onStatusChange={onStatusChange}
       actorId={user.id}
     />
@@ -88,6 +91,7 @@ function OperationalRegister({
   status,
   purchaseOrderId,
   receiptId,
+  scheduleFilter,
   onStatusChange,
   actorId,
 }: {
@@ -95,6 +99,7 @@ function OperationalRegister({
   status?: string;
   purchaseOrderId?: string;
   receiptId?: string;
+  scheduleFilter?: { value: string; choose: (value: string) => void };
   onStatusChange?: (value: string) => void;
   actorId: string;
 }) {
@@ -175,8 +180,10 @@ function OperationalRegister({
   }
   const payments = config.table === "payment_milestones";
   const today = usePaymentDay(payments);
-  const [schedule,setSchedule] = useState("");
-  useEffect(() => { setSchedule(""); }, [purchaseOrderId, status]);
+  const [localSchedule, setLocalSchedule] = useState("");
+  const schedule = scheduleFilter?.value ?? localSchedule;
+  const setSchedule = scheduleFilter?.choose ?? setLocalSchedule;
+  useEffect(() => { setLocalSchedule(""); }, [purchaseOrderId, status]);
   const rows = payments && schedule ? data.filter(row => paymentBucket(row,today) === schedule)
     : isSupplier && followUp ? data.filter(row => supplierFollowUp(row, now) === followUp) : data;
   const colSpan = Number(isSupplier) + config.columns.length + (config.review ? 1 : 0);

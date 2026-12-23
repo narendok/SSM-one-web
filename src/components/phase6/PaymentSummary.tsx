@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 type Milestone = Record<string,unknown>;
-const buckets = ["Approved overdue","Approved today","Approved upcoming","Approved without date","Blocked"] as const;
+export const buckets = ["Approved overdue","Approved today","Approved upcoming","Approved without date","Blocked"] as const;
 
 export function paymentBucket(row:Milestone, today:string) {
   if (row.status==="BLOCKED") return "Blocked";

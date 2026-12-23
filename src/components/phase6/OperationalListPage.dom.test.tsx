@@ -231,3 +231,19 @@ it("filters the register and restores the original selection",async()=>{
   fireEvent.click(screen.getByText("Clear schedule filter"));
   expect(screen.getByText("First account milestone")).toBeTruthy();
 });
+
+it("applies a dashboard schedule on entry and restores all rows when navigation clears it", async () => {
+  state.milestoneStatus = "APPROVED";
+  const client = new QueryClient();
+  const choose = vi.fn();
+  const page = (value: string) => <QueryClientProvider client={client}>
+    <OperationalListPage config={config} scheduleFilter={{ value, choose }} />
+  </QueryClientProvider>;
+  const view = render(page("Blocked"));
+  await screen.findByText("No matching milestones");
+  expect(screen.queryByText("First account milestone")).toBeNull();
+  fireEvent.click(screen.getByText("Clear schedule filter"));
+  expect(choose).toHaveBeenCalledWith("");
+  view.rerender(page(""));
+  await screen.findByText("First account milestone");
+});

@@ -1,3 +1,4 @@
+import { buckets } from "@/components/phase6/PaymentSummary";
 import { FinanceMatchPreview } from "@/components/phase6/FinanceMatchPreview";
 import { AcceptedReceipts } from "@/components/phase6/AcceptedReceipts";
 import { ReceiptReview } from "@/components/phase6/ReceiptReview";
@@ -6,7 +7,8 @@ import { z } from "zod";
 import { PermissionGate } from "@/components/PermissionGate";
 import { OperationalListPage } from "@/components/phase6/OperationalListPage";
 export const Route = createFileRoute("/_authenticated/finance/payment-plans")({
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (search: Record<string, unknown>): { order: string | undefined; status: string | undefined; schedule?: string } => ({
+    schedule: z.enum(buckets).optional().catch(undefined).parse(search.schedule),
     order: z.string().uuid().optional().catch(undefined).parse(search.order),
     status: ["APPROVED", "BLOCKED", "PAID", "CANCELLED"].includes(String(search.status))
       ? String(search.status)
@@ -29,7 +31,7 @@ export const Route = createFileRoute("/_authenticated/finance/payment-plans")({
 });
 
 function PaymentMilestonesPage() {
-  const { order, status } = Route.useSearch();
+  const { order, status, schedule } = Route.useSearch();
   const navigate = Route.useNavigate();
   return (
     <PermissionGate
@@ -53,6 +55,10 @@ function PaymentMilestonesPage() {
       {order && <ReceiptReview order={order} />}
       <OperationalListPage
         purchaseOrderId={order}
+        scheduleFilter={{
+          value: schedule ?? "",
+          choose: value => void navigate({ search: { order, status, schedule: value || undefined }, replace: true }),
+        }}
         status={status}
         onStatusChange={(value) =>
           void navigate({ search: { order, status: value || undefined }, replace: true })

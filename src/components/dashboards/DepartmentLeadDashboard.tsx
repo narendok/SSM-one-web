@@ -1,3 +1,4 @@
+import { FinanceSchedule } from "./FinanceSchedule";
 import { IncomingReviewCard } from "./IncomingReviewCard";
 import { PurchaseQueueLink } from "./PurchaseQueueLink";
 import { ComplaintQueueLink } from "./ComplaintQueueLink";
@@ -110,6 +111,7 @@ export function DepartmentLeadDashboard() {
             </div>
           </section>
 
+          {activeDepartment?.id === "finance" && user?.id && <FinanceSchedule actor={user.id} />}
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {activeDepartment?.id === "operations" && user?.id && <IncomingReviewCard actorId={user.id} />}{dashboard.data.metrics.map((metric) => (
               <Card key={metric.label} className={cn("border-l-4", toneClasses[metric.tone ?? "default"])}>
