@@ -70,3 +70,34 @@ it("does not downgrade revoked approval to a standalone RFQ", async () => {
     true,
   );
 });
+import { CreateQuotationDialog } from "@/routes/_authenticated/procurement.rfqs";
+it("blocks supplier selection without invitations and clears a previous RFQ's draft", () => {
+  const client = new QueryClient();
+  const dialog = (id: string) => (
+    <QueryClientProvider client={client}>
+      <CreateQuotationDialog
+        key={id}
+        rfq={{
+          id,
+          rfq_number: id,
+          status: "SENT",
+          created_at: "",
+          terms: null,
+          response_due_date: null,
+          vendors: [],
+        }}
+        onOpenChange={() => {}}
+        onCreated={() => {}}
+      />
+    </QueryClientProvider>
+  );
+  const { rerender } = render(dialog("A"));
+  expect(screen.getByText(/No approved invited supplier/)).toBeTruthy();
+  expect(
+    (screen.getByRole("button", { name: "Save quotation" }) as HTMLButtonElement).disabled,
+  ).toBe(true);
+  fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "first draft" } });
+  expect(screen.getByDisplayValue("first draft")).toBeTruthy();
+  rerender(dialog("B"));
+  expect(screen.queryByDisplayValue("first draft")).toBeNull();
+});

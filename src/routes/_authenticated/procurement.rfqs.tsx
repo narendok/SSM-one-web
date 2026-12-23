@@ -1,3 +1,4 @@
+import { canQuote, quotationInput } from "@/lib/quotation-input";
 import { PermissionGate } from "@/components/PermissionGate";
 import { useAuth } from "@/hooks/useAuth";
 import { readInventoryPages } from "@/lib/assignment-pages";
@@ -9,7 +10,7 @@ import { Check, FileText, Plus, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { createQuotation, createRfq, reviewPhase6Record } from "@/lib/phase6.functions";
-import { fetchVendors, inr, type Vendor } from "@/lib/procurement";
+import { inr } from "@/lib/procurement";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -73,7 +74,12 @@ type Rfq = {
   terms: string | null;
   created_at: string;
   purchase_request?: { request_number: string } | null;
-  vendors?: { id: string; vendor_id: string; status: string; vendor?: { name: string } | null }[];
+  vendors?: {
+    id: string;
+    vendor_id: string;
+    status: string;
+    vendor?: { name: string; is_active: boolean; supplier_status: string } | null;
+  }[];
 };
 type Quotation = {
   id: string;
@@ -90,7 +96,7 @@ type QuoteLine = {
   mpn: string;
   description: string;
   quantity: number;
-  unit_price: number;
+  unit_price: number | "";
   moq: string;
   lead_time_days: string;
   notes: string;
@@ -116,7 +122,7 @@ function Register({ actorId, request }: { actorId: string; request?: string }) {
       const { data, error } = await sb
         .from("rfqs")
         .select(
-          "*, purchase_request:purchase_requests(request_number), vendors:rfq_vendors(id,vendor_id,status,vendor:vendors(name))",
+          "*, purchase_request:purchase_requests(request_number), vendors:rfq_vendors(id,vendor_id,status,vendor:vendors(name,is_active,supplier_status))",
         )
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -208,9 +214,16 @@ function Register({ actorId, request }: { actorId: string; request?: string }) {
                     <Badge variant="secondary">{label(rfq.status)}</Badge>
                   </TableCell>
                   <TableCell>
-                    <Button size="sm" variant="outline" onClick={() => setQuoteFor(rfq)}>
-                      <FileText className="h-4 w-4" /> Record quotation
-                    </Button>
+                    <PermissionGate permission="procurement.edit" fallback="Read only">
+                      <Button
+                        disabled={!canQuote(rfq.status)}
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setQuoteFor(rfq)}
+                      >
+                        <FileText className="h-4 w-4" /> Record quotation
+                      </Button>
+                    </PermissionGate>
                   </TableCell>
                 </TableRow>
               ))
@@ -263,22 +276,24 @@ function Register({ actorId, request }: { actorId: string; request?: string }) {
                       </Badge>
                     </TableCell>
                     <TableCell className="flex gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={done || review.isPending}
-                        onClick={() => review.mutate({ id: quote.id, decision: "CONFIRMED" })}
-                      >
-                        <Check className="h-4 w-4" /> Confirm
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={done || review.isPending}
-                        onClick={() => review.mutate({ id: quote.id, decision: "REJECTED" })}
-                      >
-                        Reject
-                      </Button>
+                      <PermissionGate permission="procurement.edit" fallback="Read only">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={done || review.isPending}
+                          onClick={() => review.mutate({ id: quote.id, decision: "CONFIRMED" })}
+                        >
+                          <Check className="h-4 w-4" /> Confirm
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={done || review.isPending}
+                          onClick={() => review.mutate({ id: quote.id, decision: "REJECTED" })}
+                        >
+                          Reject
+                        </Button>
+                      </PermissionGate>
                     </TableCell>
                   </TableRow>
                 );
@@ -302,13 +317,21 @@ function Register({ actorId, request }: { actorId: string; request?: string }) {
           />
         </PermissionGate>
       )}
-      <CreateQuotationDialog
-        rfq={quoteFor}
-        onOpenChange={(open) => {
-          if (!open) setQuoteFor(null);
-        }}
-        onCreated={() => qc.invalidateQueries({ queryKey: ["quotations"] })}
-      />
+      {quoteFor && (
+        <PermissionGate permission="procurement.edit">
+          <CreateQuotationDialog
+            key={quoteFor.id}
+            rfq={rfqs.find((r) => r.id === quoteFor.id) ?? null}
+            onOpenChange={(open) => {
+              if (!open) setQuoteFor(null);
+            }}
+            onCreated={() => {
+              void qc.invalidateQueries({ queryKey: ["quotations"] });
+              void qc.invalidateQueries({ queryKey: ["rfqs"] });
+            }}
+          />
+        </PermissionGate>
+      )}
     </div>
   );
 }
@@ -486,7 +509,7 @@ export function CreateRfqDialog({
   );
 }
 
-function CreateQuotationDialog({
+export function CreateQuotationDialog({
   rfq,
   onOpenChange,
   onCreated,
@@ -505,42 +528,40 @@ function CreateQuotationDialog({
       mpn: "",
       description: "",
       quantity: 1,
-      unit_price: 0,
+      unit_price: "",
       moq: "",
       lead_time_days: "",
       notes: "",
     },
   ]);
-  const { user } = useAuth();
-  const { data: vendors = [] } = useQuery({
-    queryKey: ["vendors", user?.id],
-    queryFn: fetchVendors,
+  const allowedVendors = (rfq?.vendors ?? []).filter(
+    (v) => canQuote(v.status) && v.vendor?.is_active && v.vendor.supplier_status === "APPROVED",
+  );
+  const selected = allowedVendors.some((v) => v.vendor_id === vendorId);
+  const parsed = quotationInput.safeParse({
+    rfqId: rfq?.id ?? null,
+    vendorId,
+    quotedAt: quotedAt || null,
+    validUntil: validUntil || null,
+    leadTimeDays: leadTimeDays ? Number(leadTimeDays) : null,
+    paymentTerms: paymentTerms || null,
+    items: lines.map((line) => ({
+      mpn: line.mpn || null,
+      description: line.description || null,
+      quantity: Number(line.quantity),
+      unit_price: line.unit_price,
+      moq: line.moq ? Number(line.moq) : null,
+      lead_time_days: line.lead_time_days ? Number(line.lead_time_days) : null,
+      notes: line.notes || null,
+    })),
   });
-  const allowedVendors = useMemo(() => {
-    const invited = rfq?.vendors?.map((entry) => entry.vendor_id) ?? [];
-    return invited.length ? vendors.filter((vendor) => invited.includes(vendor.id)) : vendors;
-  }, [rfq, vendors]);
   const mutation = useMutation({
-    mutationFn: () =>
-      createQuotation({
-        data: {
-          rfqId: rfq?.id ?? null,
-          vendorId,
-          quotedAt: quotedAt || null,
-          validUntil: validUntil || null,
-          leadTimeDays: leadTimeDays ? Number(leadTimeDays) : null,
-          paymentTerms: paymentTerms || null,
-          items: lines.map((line) => ({
-            mpn: line.mpn || null,
-            description: line.description || null,
-            quantity: Number(line.quantity),
-            unit_price: Number(line.unit_price),
-            moq: line.moq ? Number(line.moq) : null,
-            lead_time_days: line.lead_time_days ? Number(line.lead_time_days) : null,
-            notes: line.notes || null,
-          })),
-        },
-      }),
+    mutationFn: () => {
+      if (!parsed.success || !selected || !rfq || !canQuote(rfq.status))
+        throw new Error("Review the quotation and supplier.");
+      return createQuotation({ data: parsed.data });
+    },
+
     onSuccess: () => {
       toast.success("Supplier quotation recorded for review");
       onCreated();
@@ -567,9 +588,9 @@ function CreateQuotationDialog({
                 <SelectValue placeholder="Select supplier" />
               </SelectTrigger>
               <SelectContent>
-                {allowedVendors.map((vendor: Vendor) => (
-                  <SelectItem key={vendor.id} value={vendor.id}>
-                    {vendor.name}
+                {allowedVendors.map((entry) => (
+                  <SelectItem key={entry.vendor_id} value={entry.vendor_id}>
+                    {entry.vendor?.name}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -652,7 +673,9 @@ function CreateQuotationDialog({
                       step="0.01"
                       value={line.unit_price}
                       onChange={(event) =>
-                        update(index, { unit_price: Number(event.target.value) })
+                        update(index, {
+                          unit_price: event.target.value === "" ? "" : Number(event.target.value),
+                        })
                       }
                     />
                   </TableCell>
@@ -699,7 +722,7 @@ function CreateQuotationDialog({
                 mpn: "",
                 description: "",
                 quantity: 1,
-                unit_price: 0,
+                unit_price: "",
                 moq: "",
                 lead_time_days: "",
                 notes: "",
@@ -713,7 +736,25 @@ function CreateQuotationDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button disabled={mutation.isPending} onClick={() => mutation.mutate()}>
+          {!rfq || !canQuote(rfq.status) ? (
+            <p role="alert">RFQ is unavailable for quotations.</p>
+          ) : !allowedVendors.length ? (
+            <p role="alert">No approved invited supplier is available.</p>
+          ) : !selected ? (
+            <p>Select an invited supplier.</p>
+          ) : !parsed.success ? (
+            <p role="alert">
+              {lines.some((l) => l.unit_price === "")
+                ? "Enter a unit price for each item."
+                : parsed.error.issues[0]?.message}
+            </p>
+          ) : null}
+          <Button
+            disabled={
+              !rfq || !canQuote(rfq.status) || !selected || !parsed.success || mutation.isPending
+            }
+            onClick={() => mutation.mutate()}
+          >
             <Send className="h-4 w-4" /> Save quotation
           </Button>
         </DialogFooter>

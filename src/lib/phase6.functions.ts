@@ -1,3 +1,4 @@
+import { canQuote, quotationInput } from "./quotation-input";
 import { z } from "zod";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -172,20 +173,37 @@ export const createRfq = createServerFn({ method: "POST" })
 
 export const createQuotation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { rfqId?: string | null; vendorId: string; quotedAt?: string | null; validUntil?: string | null; leadTimeDays?: number | null; paymentTerms?: string | null; items: { component_id?: string | null; mpn?: string | null; description?: string | null; quantity: number; unit_price: number; moq?: number | null; lead_time_days?: number | null; notes?: string | null }[] }) => input)
+  .inputValidator(quotationInput)
   .handler(async ({ data, context }) => {
+    await requirePermission(context, "procurement.view");
     await requirePermission(context, "procurement.edit");
-    if (!data.vendorId || !data.items.length || data.items.some((item) => item.quantity <= 0 || item.unit_price < 0)) throw new Error("Add a vendor and at least one valid quotation line.");
-    const { data: id, error } = await context.supabase.rpc("create_phase6_quotation", {
-      _rfq_id: data.rfqId ?? "",
-      _vendor_id: data.vendorId,
-      _quoted_at: data.quotedAt ?? "",
-      _valid_until: data.validUntil ?? "",
-      _lead_time_days: data.leadTimeDays ?? 0,
-      _payment_terms: data.paymentTerms ?? "",
+    const { data: invitation, error: lookupError } = await context.supabase.from("rfq_vendors")
+      .select("status,rfqs!inner(status),vendors!inner(is_active,supplier_status)")
+      .eq("rfq_id", data.rfqId).eq("vendor_id", data.vendorId).single();
+    if (lookupError || !invitation || !canQuote(invitation.rfqs?.status) ||
+        !canQuote(invitation.status) || !invitation.vendors?.is_active ||
+        invitation.vendors.supplier_status !== "APPROVED") {
+      throw new Error("Check the RFQ and supplier invitation before saving.");
+    }
+    const args = {
+      _rfq_id: data.rfqId, _vendor_id: data.vendorId,
+      _quoted_at: data.quotedAt ?? null, _valid_until: data.validUntil ?? null,
+      _lead_time_days: data.leadTimeDays ?? null, _payment_terms: data.paymentTerms ?? "",
       _items: data.items,
-    });
+    };
+    const { data: id, error } = await context.supabase.rpc("create_phase6_quotation",
+      args as typeof args & { _quoted_at: string; _valid_until: string; _lead_time_days: number });
+    if (error?.code === "42501") throw new Error("Quotation creation is unavailable with current database permissions.");
     if (error || !id) throw new Error("Could not record the supplier quotation.");
+    const { data: saved, error: readError } = await context.supabase.from("quotations")
+      .select("rfq_id,vendor_id,created_by,quotation_items(quantity,unit_price,mpn,description)").eq("id", id).single();
+    const prices = (rows: { quantity: number; unit_price: number; mpn?: string | null; description?: string | null }[]) =>
+      rows.map(r => JSON.stringify([r.mpn ?? "", r.description ?? "", Number(r.quantity), Number(r.unit_price)])).sort();
+    if (readError || !saved || saved.rfq_id !== data.rfqId || saved.vendor_id !== data.vendorId ||
+        saved.created_by !== context.userId ||
+        JSON.stringify(prices(saved.quotation_items ?? [])) !== JSON.stringify(prices(data.items))) {
+      throw new Error("Quotation saved but the supplier or line details could not be confirmed. Check the register before retrying.");
+    }
     return id as string;
   });
 

@@ -189,3 +189,43 @@ it.each(["approved", "revoked", "inactive", "denied", "wrong supplier", "wrong p
     });
   },
 );
+import { quotationInput } from "./quotation-input";
+import { createQuotation } from "./phase6.functions";
+
+const quotation = {
+  rfqId: "a3214567-1234-4567-8123-123456789abc",
+  vendorId: "b3214567-1234-4567-8123-123456789abc",
+  items: [{ description: "Motor", quantity: 2, unit_price: 12 }],
+};
+it("validates quote dates, item identification, quantities and explicit prices", () => {
+  expect(quotationInput.safeParse(quotation).success).toBe(true);
+  for (const patch of [{ description: " " }, { unit_price: "" }, { quantity: 0 },
+    { unit_price: -1 }, { moq: 0 }, { lead_time_days: -2 }, { unit_price: Infinity }]) {
+    expect(quotationInput.safeParse({ ...quotation, items: [{ ...quotation.items[0], ...patch }] }).success).toBe(false);
+  }
+  expect(quotationInput.safeParse({ ...quotation, quotedAt: "2026-10-20", validUntil: "2026-10-19" }).success).toBe(false);
+});
+it.each(["valid", "closed", "uninvited", "inactive", "denied", "price", "supplier"])(
+  "confirms invitation and recorded supplier quote (%s)", async (scenario) => {
+    const rpc = vi.fn(async (name: string) => name === "has_permission" ? { data: true }
+      : scenario === "denied" ? { error: { code: "42501" } } : { data: "qid" });
+    const from = (table: string) => ({
+      select() { return this; }, eq() { return this; },
+      single: async () => table === "rfq_vendors" ? { data: scenario === "uninvited" ? null : {
+        status: "SENT", rfqs: { status: scenario === "closed" ? "CLOSED" : "SENT" },
+        vendors: { is_active: scenario !== "inactive", supplier_status: "APPROVED" },
+      } } : { data: {
+        created_by: "actor", rfq_id: quotation.rfqId,
+        vendor_id: scenario === "supplier" ? "other" : quotation.vendorId,
+        quotation_items: scenario === "price" ? [{ ...quotation.items[0], unit_price: 20 }] : quotation.items,
+      } },
+    });
+    const handler = createQuotation as unknown as (input: unknown) => Promise<unknown>;
+    const result = handler({ data: quotation, context: { userId: "actor", supabase: { rpc, from } } });
+    if (scenario === "valid") await expect(result).resolves.toBe("qid");
+    else if (["closed", "uninvited", "inactive"].includes(scenario)) {
+      await expect(result).rejects.toThrow(/invitation/);
+      expect(rpc).toHaveBeenCalledTimes(2);
+    } else await expect(result).rejects.toThrow(scenario === "denied" ? /permissions/ : /before retrying/);
+  },
+);
