@@ -90,6 +90,13 @@ function ReviewForm({ review, onSaved }: { review: Review; onSaved: () => Promis
         Requirement revision {review.source_revision_number} · Master Specification revision{" "}
         {review.specification_version_number}
       </p>
+      <div className="space-y-1 rounded-md bg-muted p-3 text-sm">
+        <p className="font-medium">Assigned scope</p>
+        {review.workstreams?.length ? <p>{review.workstreams.join(" · ")}</p> : null}
+        <p className="max-h-48 overflow-auto whitespace-pre-wrap break-words">
+          {review.requirement_summary?.trim() || "Summary unavailable. Confirm the assigned revision with Sales before responding."}
+        </p>
+      </div>
       {!open || response.isSuccess ? (
         <dl className="space-y-1 text-sm">
           <div>

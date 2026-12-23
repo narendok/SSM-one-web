@@ -13,11 +13,21 @@ DECLARE target_review uuid := (SELECT review_id FROM public.list_my_sales_feasib
         request_id uuid := gen_random_uuid();
 BEGIN
   UPDATE public.master_specifications SET current_version=1;
+  UPDATE public.customer_requirement_revisions SET requirement_data = requirement_data || '{"summary":"Only assigned scope"}'::jsonb
+    WHERE id='00000000-0000-4000-8000-000000000081';
   IF NOT EXISTS (SELECT FROM public.list_my_sales_feasibility_reviews()
-    WHERE source_current AND findings='private') THEN RAISE EXCEPTION 'current review missing'; END IF;
+    WHERE source_current AND requirement_summary='Only assigned scope' AND workstreams='["HARDWARE"]'::jsonb AND findings='private') THEN RAISE EXCEPTION 'current review missing'; END IF;
+  BEGIN
+    UPDATE public.customer_requirement_revisions SET requirement_data=jsonb_set(requirement_data,'{source,customer_id}','"other"')
+      WHERE id='00000000-0000-4000-8000-000000000081';
+    IF EXISTS (SELECT FROM public.list_my_sales_feasibility_reviews() WHERE requirement_summary IS NOT NULL OR workstreams IS NOT NULL)
+      THEN RAISE EXCEPTION 'scope mismatch exposed'; END IF;
+    RAISE EXCEPTION 'restore fixture';
+  EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'restore fixture' THEN RAISE; END IF;
+  END;
   UPDATE public.master_specifications SET current_version=2;
   IF NOT EXISTS (SELECT FROM public.list_my_sales_feasibility_reviews()
-    WHERE NOT source_current AND specification_version_number=1 AND findings IS NULL
+    WHERE NOT source_current AND specification_version_number=1 AND findings IS NULL AND requirement_summary IS NULL AND workstreams IS NULL
       AND requirement_title='Earlier assignment') THEN RAISE EXCEPTION 'history not masked'; END IF;
   FOR counter IN 1..2 LOOP
     IF counter = 2 THEN

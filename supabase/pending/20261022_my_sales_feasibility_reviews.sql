@@ -5,7 +5,8 @@ RETURNS TABLE (
   review_id uuid, requirement_id uuid, source_revision_id uuid,
   master_specification_version_id uuid, source_revision_number integer,
   specification_version_number integer, requirement_title text, department_name text,
-  status text, findings text, assumptions text, risks text, resolution text, source_current boolean
+  status text, findings text, assumptions text, risks text, resolution text, source_current boolean,
+  requirement_summary text, workstreams jsonb
 ) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   SELECT review.id, requirement.id, revision.id, version.id, revision.revision_number,
     version.version_number, CASE WHEN pins.current_pair THEN requirement.title ELSE 'Earlier assignment' END,
@@ -13,7 +14,10 @@ RETURNS TABLE (
     CASE WHEN pins.current_pair THEN review.findings END,
     CASE WHEN pins.current_pair THEN review.assumptions END,
     CASE WHEN pins.current_pair THEN review.risks END,
-    CASE WHEN pins.current_pair THEN resolution.resolution END, pins.current_pair
+    CASE WHEN pins.current_pair THEN resolution.resolution END, pins.current_pair,
+    CASE WHEN pins.current_pair AND pins.scope_matches AND jsonb_typeof(revision.requirement_data->'summary') = 'string'
+      THEN revision.requirement_data->>'summary' END,
+    CASE WHEN pins.current_pair AND pins.scope_matches THEN review.applicable_workstreams END
   FROM public.requirement_feasibility_reviews review
   JOIN public.customer_requirements requirement ON requirement.id = review.requirement_id
   JOIN public.customer_requirement_revisions revision ON revision.id = review.source_revision_id
@@ -25,7 +29,12 @@ RETURNS TABLE (
     AND specification.opportunity_id = requirement.opportunity_id
     AND specification.customer_id = requirement.customer_id AND specification.current_version >= version.version_number
   CROSS JOIN LATERAL (SELECT revision.revision_number = requirement.current_revision
-    AND version.version_number = specification.current_version AS current_pair) pins
+    AND version.version_number = specification.current_version AS current_pair,
+    revision.requirement_data #>> '{source,master_specification_version_id}' = version.id::text
+    AND revision.requirement_data #>> '{source,master_specification_version_number}' = version.version_number::text
+    AND revision.requirement_data #>> '{source,customer_id}' = requirement.customer_id::text
+    AND revision.requirement_data #>> '{source,opportunity_id}' = requirement.opportunity_id::text
+    AND review.applicable_workstreams = version.specification_data->'workstreams' AS scope_matches) pins
   JOIN public.departments department ON department.id = review.department_id AND department.is_active
   LEFT JOIN public.sales_feasibility_condition_resolutions resolution
     ON resolution.review_id = review.id AND resolution.reviewer_id = review.reviewer_user_id

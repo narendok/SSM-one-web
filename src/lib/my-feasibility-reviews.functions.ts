@@ -16,6 +16,8 @@ const rows = z.array(
     source_revision_number: z.number().int().positive(),
     specification_version_number: z.number().int().positive(),
     requirement_title: z.string(),
+    requirement_summary: z.string().nullish(),
+    workstreams: z.array(z.string()).nullish(),
     source_current: z.boolean().default(true), // Legacy RPC returns current pairs only.
     department_name: z.string(),
     status: z.string(),
