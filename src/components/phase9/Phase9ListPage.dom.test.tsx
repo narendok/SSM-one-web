@@ -28,6 +28,7 @@ const mock = vi.hoisted(() => ({
   returnClaim: null as string | null,
   dispatchById: vi.fn(),
   dispatchByNumber: vi.fn(),
+  build: vi.fn(),
   shippedUnits: vi.fn(),
 }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "service-reviewer" } }) }));
@@ -64,7 +65,9 @@ vi.mock("@/integrations/supabase/client", () => ({
         }),
       }),
     } : table === "production_dispatch_units" ? {
-      select: () => ({ eq: mock.shippedUnits }),
+      select: (fields: string) => fields.includes("dispatch:production_dispatches!inner") ? {
+        eq() { return this; }, maybeSingle: mock.build,
+      } : { eq: mock.shippedUnits },
     } : ({
       select: () => ({
         eq: (field: string, status: string) => ({
@@ -136,7 +139,7 @@ vi.mock("@/integrations/supabase/client", () => ({
                     complaint_id: "complaint",
                     production_unit_id: mock.claimUnit,
                     unit: { serial_number: "SER-44", firmware_reference: "FW-R3" },
-                    complaint: { dispatch: { dispatch_number: "DSP-44", dispatched_at: "2026-09-23T01:00:00Z", status: "DISPATCHED" } },
+                    complaint: { dispatch_id: "dispatch-44", production_unit_id: "unit-1", dispatch: { dispatch_number: "DSP-44", dispatched_at: "2026-09-23T01:00:00Z", status: "DISPATCHED" } },
                     eligibility_status: mock.eligibility,
                     eligibility_notes: mock.notes,
                     status: "OPEN",
@@ -176,6 +179,7 @@ afterEach(() => {
   mock.pages.mockClear();
   mock.queue.mockReset();
   mock.take.mockReset();
+  mock.build.mockReset().mockResolvedValue({ data: null });
   mock.claimUnit = "unit-1";
   mock.complaintSaved = false;
   mock.savedUnit = "unit-1";
@@ -195,6 +199,10 @@ function renderRegister() {
 }
 
 it("requires evidence and reads back the recorded decision on the same open claim", async () => {
+  mock.build.mockResolvedValue({ data: {
+    dispatch_id: "dispatch-44", production_unit_id: "unit-1", dispatch: { status: "DISPATCHED" },
+    shipped_eol_id: "eol", shipped_hw_revision: "HW_1", shipped_fw_revision: "FW_2",
+  } });
   mock.decide.mockImplementation(async ({ data }) => {
     mock.eligibility = data.eligibility;
     mock.notes = data.notes;
@@ -204,6 +212,8 @@ it("requires evidence and reads back the recorded decision on the same open clai
   fireEvent.click(await screen.findByRole("button", { name: "Review eligibility" }));
   expect(screen.getByText("SER-44")).toBeTruthy();
   expect(screen.getByText("FW-R3")).toBeTruthy();
+  expect(await screen.findByText("HW_1")).toBeTruthy();
+  expect(screen.getByText("FW_2")).toBeTruthy();
   expect(screen.getByText("DSP-44")).toBeTruthy();
   expect(screen.getByText("2026-09-23")).toBeTruthy();
   const decision = screen.getByRole("button", { name: "In warranty" }) as HTMLButtonElement;
@@ -668,4 +678,18 @@ it("confirms a warranty claim only after reading back the original complaint uni
   fireEvent.click(screen.getByRole("button", { name: "Refresh warranty claim" }));
   expect(await screen.findByText("Warranty claim WAR-1 registered.")).toBeTruthy();
   expect(mock.save).toHaveBeenCalledTimes(1);
+});
+
+it.each(["wrong serial", "wrong shipment", "legacy"])("does not invent as-built evidence for %s", async scenario => {
+  mock.build.mockResolvedValue({ data: {
+    dispatch_id: scenario === "wrong shipment" ? "other" : "dispatch-44",
+    production_unit_id: scenario === "wrong serial" ? "other" : "unit-1",
+    dispatch: { status: "DISPATCHED" }, shipped_eol_id: scenario === "legacy" ? null : "test",
+    shipped_fw_revision: "Unverified",
+  } });
+  renderRegister();
+  fireEvent.click(await screen.findByRole("button", { name: "Review eligibility" }));
+  await screen.findByText(scenario === "legacy" ? /No EOL snapshot/ : /Shipment unavailable/);
+  expect(screen.queryByText("Unverified")).toBeNull();
+  expect(screen.getByText("FW-R3")).toBeTruthy();
 });

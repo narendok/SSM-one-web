@@ -1,3 +1,4 @@
+import { ShippedBuild } from "./ShippedBuild";
 import { readInventoryPages } from "@/lib/assignment-pages";
 import { complaintDay, complaintQueues, type ComplaintQueue, activeComplaintStates, type ActiveComplaintState, type ComplaintAction } from "@/lib/service-complaint";
 import { useState } from "react";
@@ -132,6 +133,7 @@ export function Phase9ListPage({
         });
         return (data ?? []).map((record): Record<string, unknown> => ({
           ...record,
+          build_dispatch_id: record.dispatch_id,
           dispatch_number:
             record.dispatch?.dispatch_number ?? (record.dispatch_id ? "Unavailable" : null),
           shipped_serial: record.unit?.serial_number ?? (record.production_unit_id ? "Unavailable" : null),
@@ -144,12 +146,13 @@ export function Phase9ListPage({
         const data = await serviceRows(() => supabase
           .from("customer_warranty_claims")
           .select(
-            "id,claim_code,claim_summary,complaint_id,production_unit_id,eligibility_status,eligibility_notes,status,unit:production_units!customer_warranty_claims_production_unit_id_fkey(serial_number,firmware_reference),complaint:customer_complaints!customer_warranty_claims_complaint_id_fkey(complaint_code,dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number,dispatched_at,status))",
+            "id,claim_code,claim_summary,complaint_id,production_unit_id,eligibility_status,eligibility_notes,status,unit:production_units!customer_warranty_claims_production_unit_id_fkey(serial_number,firmware_reference),complaint:customer_complaints!customer_warranty_claims_complaint_id_fkey(complaint_code,dispatch_id,production_unit_id,dispatch:production_dispatches!customer_complaints_dispatch_id_fkey(dispatch_number,dispatched_at,status))",
             { count: "exact" },
           )
           .order("created_at", { ascending: false }).order("id"));
         return (data ?? []).map((claim): Record<string, unknown> => ({
           ...claim,
+          build_dispatch_id: claim.complaint?.production_unit_id === claim.production_unit_id ? claim.complaint?.dispatch_id : null,
           complaint_code:
             claim.complaint?.complaint_code ?? (claim.complaint_id ? "Unavailable" : null),
           shipped_serial: claim.unit?.serial_number ?? (claim.production_unit_id ? "Unavailable" : null),
@@ -162,12 +165,13 @@ export function Phase9ListPage({
         const data = await serviceRows(() => supabase
           .from("customer_returns")
           .select(
-            "id,return_code,received_date,return_reason,status,disposition,production_unit_id,unit:production_units!customer_returns_production_unit_id_fkey(serial_number,firmware_reference),warranty_claim_id,warranty:customer_warranty_claims!customer_returns_warranty_claim_id_fkey(claim_code),complaint_id,complaint:customer_complaints!customer_returns_complaint_id_fkey(complaint_code)",
+            "id,return_code,received_date,return_reason,status,disposition,production_unit_id,unit:production_units!customer_returns_production_unit_id_fkey(serial_number,firmware_reference),warranty_claim_id,warranty:customer_warranty_claims!customer_returns_warranty_claim_id_fkey(claim_code),complaint_id,complaint:customer_complaints!customer_returns_complaint_id_fkey(complaint_code,dispatch_id,production_unit_id)",
             { count: "exact" },
           )
           .order("created_at", { ascending: false }).order("id"));
         return (data ?? []).map((record): Record<string, unknown> => ({
           ...record,
+          build_dispatch_id: record.complaint?.production_unit_id === record.production_unit_id ? record.complaint?.dispatch_id : null,
           complaint_code:
             record.complaint?.complaint_code ?? (record.complaint_id ? "Unavailable" : null),
           shipped_serial: record.unit?.serial_number ?? (record.production_unit_id ? "Unavailable" : null),
@@ -268,7 +272,11 @@ export function Phase9ListPage({
                         </PermissionGate>
                         : column.key === "dispatch_number" || column.key === "shipped_serial"
                         ? String(record[column.key] ?? "—")
-                        : String(record[column.key] ?? "—").replaceAll("_", " ")}
+                        : column.key === "firmware_reference" ? <>
+                          {String(record.firmware_reference ?? "—")}
+                          <ShippedBuild dispatchId={typeof record.build_dispatch_id === "string" ? record.build_dispatch_id : null}
+                            unitId={typeof record.production_unit_id === "string" ? record.production_unit_id : null} />
+                        </> : String(record[column.key] ?? "—").replaceAll("_", " ")}
                     </TableCell>
                   ))}
                   {isComplaintRegister && (
@@ -356,6 +364,8 @@ export function Phase9ListPage({
                                 setWarrantyClaim({
                                   id: String(record.id),
                                   code: String(record.claim_code),
+                                  buildDispatchId: typeof record.build_dispatch_id === "string" ? record.build_dispatch_id : null,
+                                  unitId: typeof record.production_unit_id === "string" ? record.production_unit_id : null,
                                 serial: typeof record.shipped_serial === "string" ? record.shipped_serial : null,
                                 firmware: typeof record.firmware_reference === "string" ? record.firmware_reference : null,
                                 dispatch: typeof record.dispatch_number === "string" ? record.dispatch_number : null,
@@ -945,6 +955,8 @@ function CreateDialog({
 }
 
 type WarrantyReviewClaim = {
+  buildDispatchId: string | null;
+  unitId: string | null;
   id: string;
   code: string;
   serial: string | null;
@@ -986,7 +998,8 @@ function WarrantyEligibilityDialog({
         </DialogHeader>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
           <dt>Shipped serial</dt><dd>{claim.serial ?? "Unavailable"}</dd>
-          <dt>Firmware reference</dt><dd>{claim.firmware?.trim() || "Unavailable"}</dd>
+          <dt>Current firmware reference</dt><dd>{claim.firmware?.trim() || "Unavailable"}</dd>
+          <dt>Shipped build</dt><dd><ShippedBuild expanded dispatchId={claim.buildDispatchId} unitId={claim.unitId} /></dd>
           <dt>Completed dispatch</dt><dd>{claim.dispatch ?? "Unavailable"}</dd>
           <dt>Dispatch date (UTC)</dt><dd>{claim.dispatchedAt?.slice(0, 10) ?? "Unavailable"}</dd>
         </dl>
