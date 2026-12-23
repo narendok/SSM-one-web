@@ -1,10 +1,10 @@
 -- Run after the disposable supplier_quote_original.sql fixture and its checks.
-alter table quotations add column currency text default 'INR', add column payment_terms text, add column valid_until date, add column reviewed_at timestamptz, add column reviewed_by uuid, add column review_notes text;
+alter table quotations add column quotation_number text default 'Q-1',add column currency text default 'INR', add column payment_terms text, add column valid_until date, add column reviewed_at timestamptz, add column reviewed_by uuid, add column review_notes text;
 alter table vendors add column is_active boolean default true, add column supplier_status text default 'APPROVED';
 alter table rfq_vendors add column status text default 'SENT';
 alter table rfqs add column status text default 'SENT';
 create table departments(is_active boolean,code text,department_lead_user_id uuid);
-create table quotation_items(id uuid,quotation_id uuid,unit_price numeric,quantity numeric default 2);
+create table quotation_items(id uuid,quotation_id uuid,unit_price numeric,quantity numeric default 2, component_id uuid, mpn text default 'M1', description text, moq numeric);
 insert into quotation_items(id,quotation_id,unit_price) select gen_random_uuid(),id,10 from quotations;
 update drive_nodes set is_trashed=false;
 insert into departments values(true,'PROC','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),(true,'FIN','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),(true,'FIN','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaab');

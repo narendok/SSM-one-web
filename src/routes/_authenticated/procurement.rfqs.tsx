@@ -1,4 +1,5 @@
 import { QuoteDecision } from "@/components/procurement/QuoteDecision";
+import { QuoteOrder } from "@/components/procurement/QuoteOrder";
 import { QuoteOriginal, DownloadQuoteOriginal } from "@/components/procurement/QuoteOriginal";
 import { canQuote, quotationInput } from "@/lib/quotation-input";
 import { PermissionGate } from "@/components/PermissionGate";
@@ -333,7 +334,13 @@ function Register({ actorId, request }: { actorId: string; request?: string }) {
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      {done ? (
+                      {quote.status === "CONFIRMED" && quote.rfq_id && quote.source_file_path ? (
+                        <PermissionGate permission="procurement.edit" fallback="Confirmed">
+                          <PermissionGate permission="documents.view" fallback="Confirmed">
+                            <QuoteOrder quote={quote} />
+                          </PermissionGate>
+                        </PermissionGate>
+                      ) : done ? (
                         "Reviewed"
                       ) : quote.status !== "NEEDS_REVIEW" ? (
                         "Awaiting review"
