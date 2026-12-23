@@ -26,7 +26,8 @@ vi.mock("@/hooks/useAuth", () => ({
 }));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (config: object) => ({ ...config, useSearch: () => ({}) }),
-  Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+  Link: ({ children, to, search, "aria-label": label }: { children: ReactNode; to:string; search:Record<string,string>; "aria-label"?:string }) =>
+    <a aria-label={label} href={to + "?" + new URLSearchParams(search)}>{children}</a>,
 }));
 vi.mock("@/lib/production.functions", () => ({
   createPhase7Dispatch: state.submit,
@@ -107,11 +108,20 @@ it("uses stable customer fields on dispatched serials and gates the service shor
   expect(await screen.findByText("SN-123")).toBeTruthy();
   expect(screen.getByText("Acme Ltd · C-1")).toBeTruthy();
   expect(screen.queryByText("Register complaint")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Register complaint for SN-123" })).toBeNull();
   expect(state.selects[0]).toContain("customers(id,legal_name,display_name,customer_code)");
   cleanup();
   state.permissions.push("customer_service.view", "customer_service.edit");
   page(Dispatch);
   expect(await screen.findByText("Register complaint")).toBeTruthy();
+  const actor = userEvent.setup();
+  const search = screen.getByRole("searchbox", {name:"Search production dispatches"});
+  await actor.type(search,"missing");
+  expect(screen.getByText("No matching dispatches.")).toBeTruthy();
+  await actor.clear(search);
+  await actor.type(search,"sn-123");
+  expect(screen.getByRole("link", {name:"Register complaint for SN-123"}).getAttribute("href"))
+    .toBe("/customer-service?dispatch=dispatch&unit=" + state.unitId);
 });
 it("keeps PPAP decisions separate from package creation", async () => {
   state.permissions.push("production.edit");
@@ -149,6 +159,7 @@ it("holds a mismatched service shortcut until a read-only refresh verifies the s
   await actor.click(form.getByRole("button", { name: "Create dispatch" }));
   expect(await screen.findByText(/shipped units differ/)).toBeTruthy();
   expect(screen.queryByText("Register complaint")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Register complaint for SN-123" })).toBeNull();
   state.unitId = "unit";
   await actor.click(screen.getByRole("button", { name: "Refresh dispatch" }));
   expect(await screen.findByText(/shipped units verified/)).toBeTruthy();

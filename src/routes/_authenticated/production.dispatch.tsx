@@ -75,6 +75,9 @@ function DispatchPage() {
   const [saved, setSaved] = useState<(DispatchReceipt & { actor: string }) | null>(null);
   const receipt = saved && saved.actor === user?.id && !shipment ? saved : null;
   const savedDispatchId = receipt?.id;
+  const [search, setSearch] = useState("");
+  const serviceView = usePermission("customer_service.view");
+  const serviceEdit = usePermission("customer_service.edit");
   const {
     data: dispatches = [],
     isFetching,
@@ -101,6 +104,20 @@ function DispatchPage() {
       });
     },
   });
+  const term = shipment ? "" : search.trim().toLowerCase();
+  const visible = dispatches.filter(
+    (item) =>
+      !term ||
+      [
+        item.dispatch_number,
+        item.tracking_reference,
+        item.carrier_name,
+        item.customer?.legal_name,
+        item.customer?.customer_code,
+        item.customer?.display_name,
+        ...(item.units ?? []).map((line) => line.production_unit?.serial_number),
+      ].some((value) => value?.toLowerCase().includes(term)),
+  );
   const savedDispatch = dispatches.find((item) => item.id === savedDispatchId);
   const check = receipt ? dispatchReadback(receipt, isError ? undefined : savedDispatch) : null;
   return (
@@ -161,6 +178,23 @@ function DispatchPage() {
           />
         </div>
       )}
+      {!shipment && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            type="search"
+            className="max-w-md"
+            aria-label="Search production dispatches"
+            placeholder="Dispatch, customer, carrier, tracking or serial"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          {term && (
+            <span role="status" className="text-sm text-muted-foreground">
+              {visible.length} of {dispatches.length} dispatches
+            </span>
+          )}
+        </div>
+      )}
       <Card className="overflow-x-auto">
         <Table>
           <TableHeader>
@@ -191,40 +225,73 @@ function DispatchPage() {
                   )}
                 </TableCell>
               </TableRow>
-            ) : dispatches.length === 0 ? (
+            ) : visible.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
                   {shipment
                     ? "This production dispatch is unavailable."
-                    : "No production dispatches yet."}
+                    : term
+                      ? "No matching dispatches."
+                      : "No production dispatches yet."}
                 </TableCell>
               </TableRow>
             ) : (
-              dispatches.map((item) => (
-                <TableRow
-                  key={item.id}
-                  className={item.id === savedDispatchId ? "bg-primary/5" : undefined}
-                >
-                  <TableCell className="font-medium">{item.dispatch_number}</TableCell>
-                  <TableCell>{productionCustomerLabel(item.customer, item.customer_id)}</TableCell>
-                  <TableCell>{item.carrier_name ?? "—"}</TableCell>
-                  <TableCell>{item.tracking_reference ?? "—"}</TableCell>
-                  <TableCell>{item.dispatched_at?.slice(0, 10) ?? "—"}</TableCell>
-                  <TableCell>
-                    {item.units
-                      ?.map((line) => line.production_unit?.serial_number)
-                      .filter(Boolean)
-                      .join(", ") || "—"}
-                  </TableCell>
-                  <TableCell>
-                    <Badge>{item.status}</Badge>
-                  </TableCell>
-                  <TableCell>
-                    {item.status === "DISPATCHED" &&
-                      (item.id !== savedDispatchId || check === "confirmed") && (
+              visible.map((item) => {
+                const ready =
+                  item.status === "DISPATCHED" &&
+                  (item.id !== savedDispatchId || check === "confirmed");
+                return (
+                  <TableRow
+                    key={item.id}
+                    className={item.id === savedDispatchId ? "bg-primary/5" : undefined}
+                  >
+                    <TableCell className="font-medium">{item.dispatch_number}</TableCell>
+                    <TableCell>
+                      {productionCustomerLabel(item.customer, item.customer_id)}
+                    </TableCell>
+                    <TableCell>{item.carrier_name ?? "—"}</TableCell>
+                    <TableCell>{item.tracking_reference ?? "—"}</TableCell>
+                    <TableCell>{item.dispatched_at?.slice(0, 10) ?? "—"}</TableCell>
+                    <TableCell>
+                      <div className="flex max-h-40 flex-col items-start gap-1 overflow-auto">
+                        {item.units?.length
+                          ? item.units.map((line) => {
+                              const serial = line.production_unit?.serial_number;
+                              const label =
+                                serial && term && serial.toLowerCase().includes(term) ? (
+                                  <mark>{serial}</mark>
+                                ) : (
+                                  serial || "Serial unavailable"
+                                );
+                              return ready && serial && serviceView && serviceEdit ? (
+                                <Link
+                                  key={line.production_unit_id}
+                                  to="/customer-service"
+                                  search={{ dispatch: item.id, unit: line.production_unit_id }}
+                                  aria-label={"Register complaint for " + serial}
+                                  title="Register complaint for this unit"
+                                  className="text-primary underline underline-offset-4"
+                                >
+                                  {label}
+                                </Link>
+                              ) : (
+                                <span key={line.production_unit_id}>{label}</span>
+                              );
+                            })
+                          : "—"}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge>{item.status}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      {ready && (
                         <PermissionGate permission="customer_service.view">
                           <Button asChild variant="link" size="sm">
-                            <Link to="/customer-service/complaints" search={{ queue: "all", shipment: item.id }}>
+                            <Link
+                              to="/customer-service/complaints"
+                              search={{ queue: "all", shipment: item.id }}
+                            >
                               View complaints
                             </Link>
                           </Button>
@@ -237,9 +304,10 @@ function DispatchPage() {
                           </PermissionGate>
                         </PermissionGate>
                       )}
-                  </TableCell>
-                </TableRow>
-              ))
+                    </TableCell>
+                  </TableRow>
+                );
+              })
             )}
           </TableBody>
         </Table>
@@ -272,10 +340,12 @@ function DispatchPage() {
           open={open}
           onClose={() => setOpen(false)}
           onSaved={(result) => {
+            setSearch("");
             if (user) setSaved({ ...result, actor: user.id });
             void qc.invalidateQueries({ queryKey: ["production_dispatches"] });
             void qc.invalidateQueries({ queryKey: ["production_dispatch_candidates"] });
             void qc.invalidateQueries({ queryKey: ["complaint-dispatches"] });
+            void qc.invalidateQueries({ queryKey: ["service-dispatch-handoffs"] });
             setOpen(false);
           }}
         />
@@ -342,25 +412,34 @@ function CreateDispatch({
       });
       const released = packed.filter((item) => item.release?.status === "RELEASED");
       const reasons = new Map<string, string>([
-        ["READY", ""], ["MISSING_EOL", "Required EOL test missing"],
+        ["READY", ""],
+        ["MISSING_EOL", "Required EOL test missing"],
         ["CHECK_EOL", "EOL pass or independent approval required"],
         ["REVIEW_RELEASE", "Review finished goods release again"],
       ]);
       const decisions = new Map<string, string>();
       for (let start = 0; start < released.length; start += 100) {
-        const ids = released.slice(start, start + 100).map(row => row.id);
+        const ids = released.slice(start, start + 100).map((row) => row.id);
         const { data, error } = await sb.rpc("dispatch_eol_checks", { p_units: ids });
         if (error?.code === "PGRST202" && !start) {
-          return released.map(row => ({ ...row, reason: "", legacy: true }));
+          return released.map((row) => ({ ...row, reason: "", legacy: true }));
         }
         if (error || !Array.isArray(data)) throw new Error("Dispatch verification unavailable.");
         for (const check of data) {
-          if (!ids.includes(check.unit_id) || decisions.has(check.unit_id) || !reasons.has(check.decision))
+          if (
+            !ids.includes(check.unit_id) ||
+            decisions.has(check.unit_id) ||
+            !reasons.has(check.decision)
+          )
             throw new Error("Unexpected dispatch verification result.");
           decisions.set(check.unit_id, reasons.get(check.decision)!);
         }
       }
-      return released.map(row => ({ ...row, reason: decisions.get(row.id) ?? "Eligibility not verified", legacy: false }));
+      return released.map((row) => ({
+        ...row,
+        reason: decisions.get(row.id) ?? "Eligibility not verified",
+        legacy: false,
+      }));
     },
     enabled: Boolean(user && open),
   });
@@ -370,7 +449,9 @@ function CreateDispatch({
     isSuccess: customersReady,
     refetch: reloadCustomers,
   } = useQuery(productionCustomerOptions(user?.id, open));
-  const eligibleUnitIds = selected.filter((id) => units.some((unit) => unit.id === id && !unit.reason));
+  const eligibleUnitIds = selected.filter((id) =>
+    units.some((unit) => unit.id === id && !unit.reason),
+  );
   const mutation = useMutation({
     mutationFn: (submitted: Omit<DispatchReceipt, "id">) =>
       createPhase7Dispatch({
@@ -442,13 +523,27 @@ function CreateDispatch({
           <div className="grid gap-2">
             <div className="flex items-center justify-between">
               <Label>Released units</Label>
-              <Button variant="link" disabled={checkingUnits || mutation.isPending} onClick={() => void reloadUnits()}>Refresh eligibility</Button>
+              <Button
+                variant="link"
+                disabled={checkingUnits || mutation.isPending}
+                onClick={() => void reloadUnits()}
+              >
+                Refresh eligibility
+              </Button>
             </div>
-            {units.some(row => row.legacy) && <p role="status" className="text-sm">Automatic EOL checks unavailable. Verify release evidence before dispatch.</p>}
-            {!checkingUnits && eligibleUnitIds.length !== selected.length && <div role="alert">
-              Some selected units are no longer eligible.
-              <Button variant="link" onClick={() => setSelected(eligibleUnitIds)}>Remove unavailable units</Button>
-            </div>}
+            {units.some((row) => row.legacy) && (
+              <p role="status" className="text-sm">
+                Automatic EOL checks unavailable. Verify release evidence before dispatch.
+              </p>
+            )}
+            {!checkingUnits && eligibleUnitIds.length !== selected.length && (
+              <div role="alert">
+                Some selected units are no longer eligible.
+                <Button variant="link" onClick={() => setSelected(eligibleUnitIds)}>
+                  Remove unavailable units
+                </Button>
+              </div>
+            )}
             <div className="max-h-40 space-y-2 overflow-auto rounded-md border p-3">
               {unitsPending ? (
                 <p role="status" className="text-sm">
@@ -497,7 +592,8 @@ function CreateDispatch({
               !eligibleUnitIds.length ||
               eligibleUnitIds.length !== selected.length ||
               unitsError ||
-              unitsPending || checkingUnits ||
+              unitsPending ||
+              checkingUnits ||
               (Boolean(customerId) &&
                 (!customersReady || !customers.some((row) => row.id === customerId))) ||
               mutation.isPending
