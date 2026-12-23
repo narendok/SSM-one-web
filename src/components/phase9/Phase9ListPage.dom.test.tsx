@@ -693,3 +693,24 @@ it.each(["wrong serial", "wrong shipment", "legacy"])("does not invent as-built 
   expect(screen.queryByText("Unverified")).toBeNull();
   expect(screen.getByText("FW-R3")).toBeTruthy();
 });
+
+it("records dispatch-based terms only after explicit policy confirmation", async () => {
+  mock.build.mockResolvedValue({ data: { dispatch_id: "dispatch-44", production_unit_id: "unit-1",
+    dispatch: { status: "DISPATCHED" } } });
+  mock.decide.mockResolvedValue({ id: "claim" });
+  renderRegister();
+  fireEvent.click(await screen.findByRole("button", { name: "Review eligibility" }));
+  fireEvent.click(screen.getByLabelText(/Calculate from dispatch/));
+  fireEvent.change(screen.getByLabelText("Decision evidence"), { target: { value: "Verified" } });
+  fireEvent.change(screen.getByLabelText("Warranty duration"), { target: { value: "12" } });
+  fireEvent.change(screen.getByLabelText("Coverage end rule"), { target: { value: "before" } });
+  expect(screen.getByText(/Last covered UTC day · 2027-09-22/)).toBeTruthy();
+  const decision = screen.getByRole("button", { name: "In warranty" }) as HTMLButtonElement;
+  expect(decision.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Warranty policy reference"), { target: { value: "WP-R2" } });
+  fireEvent.click(decision);
+  await waitFor(() => expect(mock.decide).toHaveBeenCalledWith({ data: {
+    claimId: "claim", eligibility: "IN_WARRANTY",
+    notes: expect.stringContaining("Policy WP-R2 · DSP-44 · SER-44\nDispatch UTC 2026-09-23 + 12 months (before term date). Last covered UTC day 2027-09-22"),
+  } }));
+});

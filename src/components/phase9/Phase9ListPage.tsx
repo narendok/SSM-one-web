@@ -1,3 +1,4 @@
+import { warrantyEnd } from "@/lib/warranty-end";
 import { ShippedBuild } from "./ShippedBuild";
 import { readInventoryPages } from "@/lib/assignment-pages";
 import { complaintDay, complaintQueues, type ComplaintQueue, activeComplaintStates, type ActiveComplaintState, type ComplaintAction } from "@/lib/service-complaint";
@@ -975,9 +976,22 @@ function WarrantyEligibilityDialog({
   onSaved: () => void;
 }) {
   const [notes, setNotes] = useState("");
+  const [calculate, setCalculate] = useState(false);
+  const [policy, setPolicy] = useState("");
+  const [duration, setDuration] = useState("");
+  const [unit, setUnit] = useState<"months" | "days">("months");
+  const [boundary, setBoundary] = useState<"" | "through" | "before">("");
+  const end = claim.dispatchedAt && boundary
+    ? warrantyEnd(claim.dispatchedAt, duration, unit, boundary) : null;
+  const evidence = calculate && end && claim.dispatchedAt
+    ? [notes.trim(), "Policy " + policy.trim() + " · " + claim.dispatch + " · " + claim.serial,
+       "Dispatch UTC " + new Date(claim.dispatchedAt).toISOString().slice(0, 10) +
+       " + " + duration + " " + unit + " (" + boundary + " term date). Last covered UTC day " + end].join("\n")
+    : notes;
+  const invalid = !notes.trim() || evidence.length > 2000 || (calculate && (!end || !policy.trim()));
   const decision = useMutation({
     mutationFn: (eligibility: "IN_WARRANTY" | "OUT_OF_WARRANTY") =>
-      recordWarrantyEligibility({ data: { claimId: claim.id, eligibility, notes } }),
+      recordWarrantyEligibility({ data: { claimId: claim.id, eligibility, notes: evidence } }),
     onSuccess: () => {
       toast.success("Warranty eligibility recorded");
       onSaved();
@@ -992,7 +1006,7 @@ function WarrantyEligibilityDialog({
         if (!open && !decision.isPending) onClose();
       }}
     >
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Review warranty eligibility · {claim.code}</DialogTitle>
         </DialogHeader>
@@ -1006,6 +1020,33 @@ function WarrantyEligibilityDialog({
         <p className="text-sm text-muted-foreground">
           Verify the applicable warranty terms against this evidence before recording eligibility.
         </p>
+        {claim.buildDispatchId && claim.unitId && claim.dispatchedAt && (
+          <fieldset className="grid gap-2 text-sm" disabled={decision.isPending}>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={calculate}
+              onChange={event => setCalculate(event.target.checked)} /> Calculate from dispatch using policy terms</label>
+            {calculate && <>
+              <Input aria-label="Warranty policy reference" placeholder="Policy reference and revision" maxLength={160}
+                value={policy} onChange={event => setPolicy(event.target.value)} />
+              <div className="flex gap-2">
+                <Input aria-label="Warranty duration" placeholder="Duration" inputMode="numeric"
+                  value={duration} onChange={event => setDuration(event.target.value)} />
+                <select className="rounded-md border bg-background" aria-label="Duration unit" value={unit}
+                  onChange={event => setUnit(event.target.value === "days" ? "days" : "months")}>
+                  <option value="months">Calendar months</option><option value="days">Days</option>
+                </select>
+              </div>
+              <select className="rounded-md border bg-background p-2" aria-label="Coverage end rule" value={boundary}
+                onChange={event => setBoundary(event.target.value as typeof boundary)}>
+                <option value="">Select policy end rule</option>
+                <option value="through">Covered through the term date</option>
+                <option value="before">Coverage ends the day before</option>
+              </select>
+              {unit === "months" && <p>Dates beyond the end of a month use its last day.</p>}
+              <p role="status">{end ? "Last covered UTC day · " + end : "Enter a positive whole duration and select the end rule."}</p>
+            </>}
+          </fieldset>
+        )}
+        {evidence.length > 2000 && <p role="alert">Shorten the evidence by {evidence.length - 2000} characters.</p>}
         <Label htmlFor="warranty-review-notes">Decision evidence</Label>
         <Textarea
           id="warranty-review-notes"
@@ -1016,13 +1057,13 @@ function WarrantyEligibilityDialog({
         <DialogFooter>
           <Button
             variant="outline"
-            disabled={decision.isPending || !notes.trim()}
+            disabled={decision.isPending || invalid}
             onClick={() => decision.mutate("OUT_OF_WARRANTY")}
           >
             Out of warranty
           </Button>
           <Button
-            disabled={decision.isPending || !notes.trim()}
+            disabled={decision.isPending || invalid}
             onClick={() => decision.mutate("IN_WARRANTY")}
           >
             In warranty
