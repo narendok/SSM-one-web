@@ -17,21 +17,37 @@ const bodySchema = z.object({
   policy: policySchema,
 });
 export type IntakeDraft = z.infer<typeof bodySchema>;
+export function draftSnapshot(
+  value: Omit<IntakeDraft, "policy"> & { policy: IntakeDraft["policy"] | null },
+) {
+  return JSON.stringify([
+    value.title,
+    value.customerReference,
+    value.description,
+    value.generated,
+    value.rows.map((row) => [row.id, row.value]),
+    value.policy?.revision,
+    value.policy?.groups,
+  ]);
+}
 const resultSchema = z.object({ revision: z.number().int().positive(), body: bodySchema });
 export function PrivateDraft({
   scope,
   body,
   restore,
+  onVerified,
   disabled,
   setWorking,
 }: {
   scope: unknown;
   body: IntakeDraft;
+  onVerified?: (value: IntakeDraft) => void;
   restore: (value: IntakeDraft) => void;
   disabled: boolean;
   setWorking: (value: boolean) => void;
 }) {
   const [revision, setRevision] = useState(0);
+  const [verified, setVerified] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const busy = useRef(false);
   const parsed = scopeSchema.safeParse(scope);
@@ -90,6 +106,8 @@ export function PrivateDraft({
         )
           throw new Error();
       } else restore(result.body);
+      setVerified(draftSnapshot(result.body));
+      onVerified?.(result.body);
       setRevision(result.revision);
       setMessage(
         (save ? "Saved" : "Resumed") +
@@ -129,7 +147,11 @@ export function PrivateDraft({
       </p>
       {message && (
         <p role="status" className="text-sm">
-          {message}
+          {verified &&
+          /^(Saved|Resumed) private draft /.test(message) &&
+          verified !== draftSnapshot(body)
+            ? "Unsaved changes since private draft " + revision + ". Save again before leaving."
+            : message}
         </p>
       )}
     </div>

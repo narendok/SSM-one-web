@@ -62,3 +62,32 @@ it("preserves the draft when the server does not confirm a requirement ID", asyn
   expect(detail.value).toBe("24 V controller");
   expect(screen.getByText("Guided Requirement Wizard").hasAttribute("disabled")).toBe(true);
 });
+
+const rpc = vi.hoisted(() => vi.fn());
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
+
+it("tracks private save, edits, unload and resume in the client workspace", async () => {
+  let saved: unknown;
+  rpc.mockImplementation(async (_, args) => {
+    if (args.p_body) saved = structuredClone(args.p_body);
+    return { data: { revision: 1, body: saved }, error: null };
+  });
+  const detail = open();
+  const leaving = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  expect(leaving()).toBe(true);
+  fireEvent.click(screen.getByText("Save private draft"));
+  await screen.findByText(/Saved private draft 1/);
+  expect(leaving()).toBe(false);
+  fireEvent.change(detail, { target: { value: "Updated details" } });
+  expect(screen.getByText(/Unsaved changes since private draft/)).toBeTruthy();
+  expect(leaving()).toBe(true);
+  fireEvent.change(detail, { target: { value: "24 V controller" } });
+  expect(leaving()).toBe(false);
+  fireEvent.click(screen.getByText("Start new draft"));
+  expect(detail.value).toBe("");
+  fireEvent.click(screen.getByText("Resume saved draft"));
+  await screen.findByText(/Resumed private draft 1/);
+  expect(detail.value).toBe("24 V controller");
+  expect(leaving()).toBe(false);
+  expect(submit).not.toHaveBeenCalled();
+});

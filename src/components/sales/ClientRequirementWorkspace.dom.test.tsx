@@ -100,7 +100,11 @@ it("restores client selections within a scope and clears them on reassignment", 
   expect(detail.value).toBe("Manual notes");
   load("First", 4);
   await screen.findByText(/This draft keeps its original groups/);
+  const confirm=vi.spyOn(window,"confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
   fireEvent.click(screen.getByRole("button", { name: "Start new draft" }));
+  expect(detail.value).toBe("Manual notes");
+  fireEvent.click(screen.getByRole("button", { name: "Start new draft" }));
+  confirm.mockRestore();
   const fresh = open();
   expect(new URL(fresh.src).searchParams.get("intakeGroups")).toBe("1,7");
   const ids = ["INT-0012", "INT-0047", "INT-0061", "INT-0682", "INT-0005"];

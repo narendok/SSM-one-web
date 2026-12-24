@@ -47,7 +47,7 @@ it("resumes the saved groups, answers and notes after remount and continues that
   view.unmount();
   const resumed = open({ ...body, title: "", customerReference: "", description: "", rows: [] });
   fireEvent.click(screen.getByText("Resume saved draft"));
-  await screen.findByText(/Resumed private draft 1/);
+  await screen.findByText(/Unsaved changes since private draft/);
   expect(restore).toHaveBeenCalledWith(body);
   resumed.rerender(
     <PrivateDraft
@@ -58,6 +58,7 @@ it("resumes the saved groups, answers and notes after remount and continues that
       setWorking={vi.fn()}
     />,
   );
+  expect(screen.getByText(/Resumed private draft 1/)).toBeTruthy();
   rpc.mockResolvedValueOnce({ error: { code: "40001" } });
   fireEvent.click(screen.getByText("Save private draft"));
   await screen.findByText(/already exists or changed/);
