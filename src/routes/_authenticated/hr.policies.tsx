@@ -127,7 +127,12 @@ function PolicyWorkspace({ actor }: { actor: string }) {
                     className="block text-primary underline"
                     target="_blank"
                     rel="noreferrer"
-                    href={"/drive?node=" + encodeURIComponent(policy.document_node_id)}
+                    href={
+                      "/drive?node=" +
+                      encodeURIComponent(policy.document_node_id) +
+                      "&policy=" +
+                      encodeURIComponent(policy.id)
+                    }
                   >
                     Open policy in Vault ↗
                   </a>

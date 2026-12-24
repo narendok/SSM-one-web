@@ -1,12 +1,14 @@
+import { PolicyPreview } from "@/components/drive/PolicyPreview";
 import { createFileRoute } from "@tanstack/react-router";
 import { DriveBrowser } from "@/components/drive/DriveBrowser";
 
 export const Route = createFileRoute("/_authenticated/drive")({
   validateSearch: (search: Record<string, unknown>) => {
-    const result: { node?: string; department?: string; sourceBound?: boolean } = {};
+    const result: { policy?: string; node?: string; department?: string; sourceBound?: boolean } = {};
     if (typeof search.node === "string") result.node = search.node;
     if (typeof search.department === "string") result.department = search.department;
     if (search.sourceBound === true) result.sourceBound = true;
+    if ("policy" in search) result.policy = typeof search.policy === "string" ? search.policy : "";
     return result;
   },
   head: () => ({
@@ -29,7 +31,8 @@ export const Route = createFileRoute("/_authenticated/drive")({
 });
 
 function DrivePage() {
-  const { node, department, sourceBound } = Route.useSearch();
+  const { node, department, sourceBound, policy } = Route.useSearch();
+  if (policy !== undefined) return <PolicyPreview key={policy + node} policyId={policy} nodeId={node} />;
   return (
     <div className="space-y-4">
       <div>
