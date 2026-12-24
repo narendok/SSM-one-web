@@ -55,7 +55,22 @@ export async function fetchHrDashboard() { const [{ count: activeJobs }, { count
 export async function fetchLeaveOverview() { const [{ data: employee }, { data: leaveTypes }, { data: leaveRequests }, { data: balances }] = await Promise.all([sb.from("employees").select("id, display_name, official_email, designation").maybeSingle(), sb.from("hr_leave_types").select("id,name,code,annual_quota,requires_approval").eq("is_active", true).order("name"), sb.from("hr_leave_requests").select("id,start_date,end_date,total_days,reason,status,approver_note,created_at,leave_type:hr_leave_types(id,name,code)").order("created_at", { ascending: false }), sb.from("hr_leave_balances").select("id,year,balance,consumed,leave_type:hr_leave_types(id,name,code)").order("year", { ascending: false })]); return { employee: employee ?? null, leaveTypes: (leaveTypes ?? []) as HrLeaveType[], leaveRequests: (leaveRequests ?? []) as (HrLeaveRequest & { leave_type: { id: string; name: string; code: string } | null })[], balances: (balances ?? []) as Array<{ id: string; year: number; balance: number; consumed: number; leave_type: { id: string; name: string; code: string } | null }> }; }
 export async function fetchTrainingOverview(): Promise<HrTrainingEnrollment[]> { const { data, error } = await sb.from("hr_training_enrollments").select("id,status,due_date,completed_at,score,program:hr_training_programs(id,title,delivery_mode,is_mandatory)").order("due_date", { ascending: true }); if (error) throw error; return (data ?? []) as HrTrainingEnrollment[]; }
 export async function fetchTrainingAdministration() { const [programs, employees, enrollments] = await Promise.all([sb.from("hr_training_programs").select("id,title,description,delivery_mode,is_mandatory,is_active,department:departments(id,name)").order("created_at", { ascending: false }), sb.from("employees").select("id,display_name,official_email,designation").eq("employment_status", "ACTIVE").order("display_name"), sb.from("hr_training_enrollments").select("id,status,due_date,completed_at,employee:employees(display_name,official_email),program:hr_training_programs(title)").order("created_at", { ascending: false })]); for (const result of [programs, employees, enrollments]) if (result.error) throw result.error; return { programs: (programs.data ?? []) as HrTrainingProgram[], employees: employees.data ?? [], enrollments: enrollments.data ?? [] }; }
-export async function fetchPolicyOverview() { const [policies, acknowledgements, employee] = await Promise.all([sb.from("hr_policies").select("id,policy_code,title,summary,version,is_active,published_at").order("published_at", { ascending: false }), sb.from("hr_policy_acknowledgements").select("policy_id,acknowledged_at"), sb.from("employees").select("id").maybeSingle()]); for (const result of [policies, acknowledgements, employee]) if (result.error) throw result.error; return { policies: (policies.data ?? []) as HrPolicy[], acknowledgedPolicyIds: new Set((acknowledgements.data ?? []).map((ack: { policy_id: string }) => ack.policy_id)), employeeId: employee.data?.id ?? null }; }
+export async function fetchPolicyOverview(actor: string) {
+  if (!actor) throw new Error("Sign in to review policies.");
+  const employee = await supabase.from("employees").select("id").eq("user_id", actor).maybeSingle();
+  if (employee.error) throw employee.error;
+  const employeeId = employee.data?.id;
+  const [policies, receipts] = await Promise.all([
+    readRegisterPages("HR policies", (start,end) => supabase.from("hr_policies")
+      .select("id,policy_code,title,summary,version,is_active,published_at", { count: "exact" })
+      .order("published_at", {ascending:false}).order("id").range(start,end)),
+    employeeId ? readRegisterPages("personal acknowledgements", (start,end) =>
+      supabase.from("hr_policy_acknowledgements").select("id,policy_id,employee_id", {count:"exact"})
+        .eq("employee_id",employeeId).order("id").range(start,end)) : {data:[]},
+  ]);
+  return { policies: policies.data, employeeId: employeeId ?? null,
+    acknowledgedPolicyIds: new Set(receipts.data.filter(row => row.employee_id === employeeId).map(row => row.policy_id)) };
+}
 export async function fetchOnboardingOverview() {
   const { data } = await readRegisterPages("onboarding plans", (start, end) => {
     const query = sb.from("hr_onboarding_plans").select("id,name,description,is_active,department_id,department:departments(id,name),items:hr_onboarding_items(id,title,description,owner_kind,due_offset_days,is_required,sort_order)", { count: "exact" }).eq("is_active", true);

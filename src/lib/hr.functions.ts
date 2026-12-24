@@ -52,7 +52,7 @@ const policySchema = z.object({
   isActive: z.boolean(),
 });
 
-const acknowledgePolicySchema = z.object({ policyId: z.string().uuid() });
+const acknowledgePolicySchema = z.object({ version: z.string().min(1), policyId: z.string().uuid() });
 
 const onboardingPlanSchema = z.object({
   name: z.string().trim().min(2).max(200),
@@ -421,10 +421,23 @@ export const acknowledgePolicy = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const sb = context.supabase as any;
     const employeeId = await getEmployeeId(sb, context.userId);
-    const { error } = await sb.from("hr_policy_acknowledgements").upsert({ policy_id: data.policyId, employee_id: employeeId }, { onConflict: "policy_id,employee_id" });
-    if (error) throw new Error(error.message);
-    await logActivity(sb, context.userId, "policy", data.policyId, "acknowledged", "Acknowledged policy");
-    return { policyId: data.policyId };
+    const current = await sb.from("hr_policies").select("id,version,published_at,is_active").eq("id",data.policyId).maybeSingle();
+    const policy = current.data;
+    if (current.error || !policy?.is_active || policy.version !== data.version ||
+        !policy.published_at || !(Date.parse(policy.published_at) <= Date.now())) {
+      throw new Error("This policy is unavailable or changed. Refresh and review the published version.");
+    }
+    const receipt = { policy_id: data.policyId, employee_id: employeeId };
+    const inserted = await sb.from("hr_policy_acknowledgements").insert(receipt);
+    if (inserted.error && inserted.error.code !== "23505") throw new Error("Could not record acknowledgement.");
+    const saved = await sb.from("hr_policy_acknowledgements").select("employee_id,policy_id,acknowledged_at,policy:hr_policies(version)")
+      .eq("policy_id",data.policyId).eq("employee_id",employeeId).maybeSingle();
+    if (saved.error || saved.data?.employee_id !== employeeId || saved.data.policy_id !== data.policyId ||
+        saved.data.policy?.version !== data.version || !saved.data.acknowledged_at) {
+      throw new Error("Acknowledgement could not be verified. Refresh before retrying.");
+    }
+    if (!inserted.error) await logActivity(sb, context.userId, "policy", data.policyId, "acknowledged", "Acknowledged policy", {version:data.version,employeeId});
+    return { policyId: data.policyId, version:data.version, acknowledgedAt:saved.data.acknowledged_at };
   });
 
 export const createOnboardingPlan = createServerFn({ method: "POST" })
