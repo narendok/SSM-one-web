@@ -672,3 +672,44 @@ it("retains the verified project link after kickoff and hides it for mismatched 
     expect(screen.getByText(/project access could not be verified/)).toBeTruthy();
   }
 });
+
+it("adds only compatible missing client answers to a local specification draft", async () => {
+  const user = userEvent.setup();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const selected = { id: "requirement-1", requirement_number: "REQ-1", opportunity_id: opportunity.id,
+    customer_id: "customer-id", title: "Client tracker", status: "submitted", current_revision: 3,
+    customer_reference: null, updated_at: "2026-12-20T00:00:00Z" };
+  const query = {
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn().mockResolvedValue({
+      data: { requirement_data: { description: "Prototype request", intakePolicy:{revision:7,groups:[2,6]}, guidedParameters: [{id:"INT-0001",value:"Added answer",question:"What is the customer company name?",unit:"Text / Choice"},{ id: "INT-0012", value: "Submitted region", question: "Original market?", unit: "Region" }] } },
+      error: null,
+    }),
+  };
+  from.mockReturnValue(query);
+  try {
+    render(
+      <QueryClientProvider client={client}>
+        <OpportunityDetail actorId="sales-user" opportunity={opportunity} specification={null}
+          requirements={[selected, { ...selected, id: "other-requirement", customer_id: "other", title: "Another customer" }]}
+          reviews={[]} departments={[]} employees={[]}
+          feasibilityProvenance={{ available: false, error: null }}
+          onViewSpecification={() => undefined} onOpenChange={() => undefined} />
+      </QueryClientProvider>,
+    );
+    await user.click(screen.getByRole("tab", { name: "Customer inputs" }));
+    expect(screen.queryByText(/Another customer/)).toBeNull();
+    await user.click(screen.getByRole("button",{name:"Add Master Specification"}));
+    const picker = screen.getByRole("combobox",{name:/Customer answers for this specification/});
+    await user.selectOptions(picker, screen.getByRole("option",{name:/REQ-1 · Rev 3/}));
+    const add = await screen.findByRole("button",{name:"Add missing answers (1)"});
+    expect(screen.getByText(/Check question and unit manually · INT-0012/)).toBeTruthy();
+    await user.click(add);
+    expect(screen.getByText("Reviewed REQ-1 rev 3")).toBeTruthy();
+    expect(screen.getByLabelText("Value for INT-0001")).toHaveProperty("value","Added answer");
+    expect(screen.queryByLabelText("Value for INT-0012")).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>("button",{name:"Add missing answers (0)"}).disabled).toBe(true);
+    expect(query.eq).toHaveBeenCalledWith("revision_number",3);
+  } finally { from.mockReset(); }
+});

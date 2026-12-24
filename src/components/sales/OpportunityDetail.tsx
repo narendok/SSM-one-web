@@ -1,3 +1,4 @@
+import { SubmittedAnswerImport } from "./SubmittedAnswerImport";
 import {policySchema as submittedIntakePolicy} from "@/lib/intake-policy";
 import { FeasibilitySchedulePreview } from "@/components/projects/FeasibilitySchedulePreview";
 import { Link } from "@tanstack/react-router";
@@ -131,6 +132,7 @@ function WorkspaceField({
 type SavedRevision = Awaited<ReturnType<typeof saveMasterSpecification>>;
 
 function SpecificationEditor({
+  requirements,
   actorId,
   opportunity,
   specification,
@@ -141,6 +143,7 @@ function SpecificationEditor({
   specification: MasterSpecificationSummary | null;
   version: Version | null;
   actorId?: string;
+  requirements: CustomerRequirement[];
   onSaved: (receipt: SavedRevision) => void;
 }) {
   const intake = useIntakePolicy(actorId, true);
@@ -155,6 +158,7 @@ function SpecificationEditor({
   const [parameters, setParameters] = useState<EditableParameter[]>(() =>
     (draft.guidedParameters ?? []).map(({ id, value }) => ({ id, value, included: true })),
   );
+  const [imports,setImports]=useState<string[]>([]);
   const wizardSource = useRef<EditableParameter[]>([]);
   function reviewWizardRows(ids: string[], incoming: Array<{ id: string; value: string }>) {
     const active = parameters.filter(row => row.included);
@@ -211,6 +215,7 @@ function SpecificationEditor({
         exclusions: String(form.get("exclusions") ?? draft.exclusions).trim(),
       });
       const changeSummary = String(form.get("changeSummary") ?? "").trim();
+      if ([changeSummary,...imports].join(" · ").length>1000) return toast.error("Shorten the revision summary to include the source references within 1,000 characters.");
       if (!changeSummary) return toast.error("Add a short description of this revision.");
       setSaving(true);
       const receipt = await save({
@@ -218,7 +223,7 @@ function SpecificationEditor({
           specificationId: specification?.id ?? null,
           opportunityId: opportunity.id,
           expectedVersion: specification?.current_version ?? 0,
-          changeSummary,
+          changeSummary: [changeSummary,...imports].join(" · "),
           draft: nextDraft,
         },
       });
@@ -281,6 +286,13 @@ function SpecificationEditor({
         label="Requirement summary"
         defaultValue={draft.requirementSummary}
       />
+      {actorId && requirements.length>0 && <SubmittedAnswerImport actor={actorId} requirements={requirements}
+        load={loadSubmittedRevision} existing={parameters} disabled={saving || wizardOpen}
+        onAdd={(rows,source)=>{
+          setParameters([...parameters,...rows.map(row=>({...row,included:true}))]);
+          setImports(old=>[...new Set([...old,source])]);
+        }}/>}
+      {imports.map(source=><p key={source} className="text-xs text-muted-foreground">{source}</p>)}
       <Button type="button" variant="outline" disabled={saving || Boolean(actorId && !intake.policy)} onClick={() => { wizardSource.current = parameters; setWizardOpen(true); }}>
         Add parameters from wizard
       </Button>
@@ -864,7 +876,7 @@ export function OpportunityDetail({
                     </div>
                   )}
                   {!conflict && (editingSpecification && (!specification || version.data) ? (
-                    <SpecificationEditor
+                    <SpecificationEditor requirements={linkedRequirements}
                       actorId={actorId}
                       key={JSON.stringify([actorId, version.data?.id ?? opportunity.id])}
                       opportunity={opportunity}
@@ -1065,14 +1077,7 @@ export function OpportunityDetail({
   );
 }
 
-function SubmittedRequirementRows({ actorId, requirement }: {
-  actorId: string;
-  requirement: CustomerRequirement;
-}) {
-  const [open, setOpen] = useState(false);
-  const [compare,setCompare]=useState(false);
-  const [search,setSearch]=useState("");
-  const loadRevision = async (number:number) => {
+async function loadSubmittedRevision(requirement:CustomerRequirement, number:number) {
       const { data, error } = await supabase.from("customer_requirement_revisions")
         .select("requirement_data").eq("requirement_id", requirement.id)
         .eq("revision_number", number).maybeSingle();
@@ -1104,10 +1109,18 @@ function SubmittedRequirementRows({ actorId, requirement }: {
       const intake = payload.intakePolicy === undefined ? null : submittedIntakePolicy.parse(payload.intakePolicy);
       return {description,rows,masterRevision,intake};
   };
+
+function SubmittedRequirementRows({ actorId, requirement }: {
+  actorId: string;
+  requirement: CustomerRequirement;
+}) {
+  const [open, setOpen] = useState(false);
+  const [compare,setCompare]=useState(false);
+  const [search,setSearch]=useState("");
   const key = ["sales-client-requirement-rows",actorId,requirement.customer_id,requirement.opportunity_id,requirement.id];
   const number = requirement.current_revision;
-  const revision = useQuery({queryKey:[...key,number],enabled:open,queryFn:()=>loadRevision(number)});
-  const previous = useQuery({queryKey:[...key,number-1],enabled:open && compare && number>1 && revision.isSuccess,queryFn:()=>loadRevision(number-1)});
+  const revision = useQuery({queryKey:[...key,number],enabled:open,queryFn:()=>loadSubmittedRevision(requirement,number)});
+  const previous = useQuery({queryKey:[...key,number-1],enabled:open && compare && number>1 && revision.isSuccess,queryFn:()=>loadSubmittedRevision(requirement,number-1)});
   const matches = (row:{id:string;question?:string;unit?:string;value:string}) =>
     [row.id,row.question,row.unit,row.value].join(" ").toLowerCase().includes(search.trim().toLowerCase());
   const filtered = revision.data?.rows.filter(matches) ?? [];
