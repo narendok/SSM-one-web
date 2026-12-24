@@ -1,3 +1,4 @@
+import {policySchema as submittedIntakePolicy} from "@/lib/intake-policy";
 import { FeasibilitySchedulePreview } from "@/components/projects/FeasibilitySchedulePreview";
 import { Link } from "@tanstack/react-router";
 import { opportunityProject } from "@/lib/opportunity-project";
@@ -884,7 +885,7 @@ export function OpportunityDetail({
                   ))}
                 </section>
                 {actorId && linkedRequirements.map((requirement) => (
-                    <SubmittedRequirementRows key={requirement.id} actorId={actorId} requirement={requirement} />
+                    <SubmittedRequirementRows key={JSON.stringify([actorId,requirement.id,requirement.current_revision])} actorId={actorId} requirement={requirement} />
                   ))}
                 {reviewSource && actorId && version.data && (
                   <SalesBaselineReview
@@ -1069,13 +1070,12 @@ function SubmittedRequirementRows({ actorId, requirement }: {
   requirement: CustomerRequirement;
 }) {
   const [open, setOpen] = useState(false);
-  const revision = useQuery({
-    queryKey: ["sales-client-requirement-rows", actorId, requirement.customer_id, requirement.opportunity_id, requirement.id, requirement.current_revision],
-    enabled: open,
-    queryFn: async () => {
+  const [compare,setCompare]=useState(false);
+  const [search,setSearch]=useState("");
+  const loadRevision = async (number:number) => {
       const { data, error } = await supabase.from("customer_requirement_revisions")
         .select("requirement_data").eq("requirement_id", requirement.id)
-        .eq("revision_number", requirement.current_revision).maybeSingle();
+        .eq("revision_number", number).maybeSingle();
       if (error) throw error;
       const payload = data?.requirement_data;
       if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
@@ -1101,9 +1101,16 @@ function SubmittedRequirementRows({ actorId, requirement }: {
       if (new Set(rows.map(row => row.id)).size !== rows.length || (!masterRevision && !description?.trim() && !rows.length)) {
         throw new Error("Submitted revision incomplete");
       }
-      return { description, rows, masterRevision };
-    },
-  });
+      const intake = payload.intakePolicy === undefined ? null : submittedIntakePolicy.parse(payload.intakePolicy);
+      return {description,rows,masterRevision,intake};
+  };
+  const key = ["sales-client-requirement-rows",actorId,requirement.customer_id,requirement.opportunity_id,requirement.id];
+  const number = requirement.current_revision;
+  const revision = useQuery({queryKey:[...key,number],enabled:open,queryFn:()=>loadRevision(number)});
+  const previous = useQuery({queryKey:[...key,number-1],enabled:open && compare && number>1 && revision.isSuccess,queryFn:()=>loadRevision(number-1)});
+  const matches = (row:{id:string;question?:string;unit?:string;value:string}) =>
+    [row.id,row.question,row.unit,row.value].join(" ").toLowerCase().includes(search.trim().toLowerCase());
+  const filtered = revision.data?.rows.filter(matches) ?? [];
   return (
     <details className="rounded-md border p-3" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="cursor-pointer font-medium">
@@ -1115,6 +1122,21 @@ function SubmittedRequirementRows({ actorId, requirement }: {
           <Button variant="link" onClick={() => void revision.refetch()}>Retry</Button>
         </p>
       )}
+      {open && revision.isSuccess && <div className="mt-2 space-y-2 text-sm">
+        {requirement.customer_reference && <p>Customer reference · {requirement.customer_reference}</p>}
+        {revision.data.intake && <p>Intake revision {revision.data.intake.revision} · Groups {revision.data.intake.groups.join(", ")}</p>}
+        {number>1 && <Button type="button" variant="outline" size="sm" aria-expanded={compare} onClick={()=>setCompare(!compare)}>
+          {compare?"Hide comparison":"Compare with revision "+(number-1)}
+        </Button>}
+        {compare && previous.isPending && <p role="status">Loading previous revision…</p>}
+        {compare && previous.isError && <p role="alert">Previous revision unavailable.
+          <Button variant="link" onClick={()=>void previous.refetch()}>Retry comparison</Button></p>}
+        {compare && previous.isSuccess && <SubmittedChanges before={previous.data} after={revision.data}/>}
+        {revision.data.rows.length>0 && <>
+          <Input value={search} onChange={e=>setSearch(e.target.value)} aria-label="Search submitted parameters" placeholder="Search ID, question, unit or answer"/>
+          <p>{filtered.length} of {revision.data.rows.length} submitted parameters</p>
+        </>}
+      </div>}
       {open && revision.isSuccess && revision.data.masterRevision && (
         <p className="mt-3 text-sm font-medium">Sales handoff · Master Specification rev {revision.data.masterRevision}</p>
       )}
@@ -1126,7 +1148,7 @@ function SubmittedRequirementRows({ actorId, requirement }: {
       )}
       {open && revision.isSuccess && (revision.data.rows.length > 0 ? (
         <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-          {revision.data.rows.map((row, index) => (
+          {filtered.map((row, index) => (
             <div key={row.id + "-" + index} className="contents">
               <dt className="font-medium"><RevisionParameterLabel row={row} /></dt>
               <dd className="whitespace-pre-wrap break-words">{row.value}</dd>
@@ -1136,4 +1158,37 @@ function SubmittedRequirementRows({ actorId, requirement }: {
       ) : <p className="mt-2 text-sm text-muted-foreground">No guided parameters are available for this revision.</p>)}
     </details>
   );
+}
+
+type SubmittedSnapshot = {
+  rows: Array<{id:string;value:string;question?:string;unit?:string}>;
+  description?: string;
+  intake: {revision:number;groups:number[]} | null;
+  masterRevision?:number;
+};
+function SubmittedChanges({before,after}:{before:SubmittedSnapshot;after:SubmittedSnapshot}) {
+  const old = new Map(before.rows.map(row=>[row.id,row]));
+  const current = new Map(after.rows.map(row=>[row.id,row]));
+  const changed = [...new Set([...old.keys(),...current.keys()])].filter(id=>{
+    const a=old.get(id), b=current.get(id);
+    return !a || !b || a.value!==b.value || a.unit!==b.unit || a.question!==b.question;
+  });
+  const origin = (snapshot:SubmittedSnapshot) => snapshot.masterRevision
+    ? "Master Specification rev "+snapshot.masterRevision
+    : snapshot.intake ? "Intake rev "+snapshot.intake.revision+" · Groups "+snapshot.intake.groups.join(", ") : "Intake revision not recorded";
+  return <section aria-label="Submitted revision comparison" className="max-h-80 space-y-2 overflow-y-auto rounded-md border p-3">
+    {origin(before)!==origin(after) && <p>Source · {origin(before)} → {origin(after)}</p>}
+    {before.description!==after.description && <p className="whitespace-pre-wrap break-words">Previous notes · {before.description || "None"}</p>}
+    <h4 className="font-medium">Parameter differences ({changed.length})</h4>
+    {changed.map(id=>{
+      const a=old.get(id), b=current.get(id);
+      return <div key={id} className="break-words border-t pt-2">
+        <strong>{id} · {!a?"Added":!b?"Removed":"Changed"}</strong>
+        {[a,b].map((row,index)=>row && <p key={index} className="whitespace-pre-wrap">
+          {index?"Current":"Previous"} · {row.question ?? "Question not recorded"} · {row.value} · {row.unit ?? "Unit not recorded"}
+        </p>)}
+        {a && b && a.unit!==b.unit && <p className="text-destructive">Unit changed. No conversion applied.</p>}
+      </div>;
+    })}
+  </section>;
 }

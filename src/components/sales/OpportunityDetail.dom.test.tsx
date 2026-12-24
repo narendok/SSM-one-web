@@ -381,7 +381,7 @@ it("loads submitted rows for the displayed customer and exact requirement revisi
     select: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
     maybeSingle: vi.fn().mockResolvedValue({
-      data: { requirement_data: { description: "Prototype request", guidedParameters: [{ id: "INT-0012", value: "Submitted region", question: "Original market?", unit: "Region" }] } },
+      data: { requirement_data: { description: "Prototype request", intakePolicy:{revision:7,groups:[2,6]}, guidedParameters: [{id:"INT-0001",value:"Added answer"},{ id: "INT-0012", value: "Submitted region", question: "Original market?", unit: "Region" }] } },
       error: null,
     }),
   };
@@ -405,6 +405,26 @@ it("loads submitted rows for the displayed customer and exact requirement revisi
     expect(screen.getByText("Prototype request")).toBeTruthy();
     expect(screen.getByText("Original market?")).toBeTruthy();
     expect(screen.getByText("Unit · Region")).toBeTruthy();
+    expect(screen.getByText("Intake revision 7 · Groups 2, 6")).toBeTruthy();
+    const search = screen.getByLabelText("Search submitted parameters");
+    fireEvent.change(search,{target:{value:"original market"}});
+    expect(screen.getByText("1 of 2 submitted parameters")).toBeTruthy();
+    expect(screen.queryByText("Added answer")).toBeNull();
+    expect(query.maybeSingle).toHaveBeenCalledTimes(1);
+    query.maybeSingle.mockResolvedValueOnce({
+      data:{requirement_data:{description:"Earlier request",guidedParameters:[
+        {id:"INT-0012",question:"Which market?",unit:"Country",value:"North"},
+        {id:"INT-0002",question:"Old option",unit:"V",value:"12"},
+      ]}},error:null
+    });
+    await user.click(screen.getByRole("button",{name:"Compare with revision 2"}));
+    expect(await screen.findByText("Parameter differences (3)")).toBeTruthy();
+    expect(screen.getByText("INT-0001 · Added")).toBeTruthy();
+    expect(screen.getByText("INT-0002 · Removed")).toBeTruthy();
+    expect(screen.getByText("INT-0012 · Changed")).toBeTruthy();
+    expect(screen.getByText("Previous · Which market? · North · Country")).toBeTruthy();
+    expect(screen.getByText(/Unit changed. No conversion applied/)).toBeTruthy();
+    expect(query.eq).toHaveBeenCalledWith("revision_number",2);
     expect(from).toHaveBeenCalledWith("customer_requirement_revisions");
     expect(query.eq).toHaveBeenCalledWith("requirement_id", "requirement-1");
     expect(query.eq).toHaveBeenCalledWith("revision_number", 3);
