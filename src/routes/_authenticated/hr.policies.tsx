@@ -74,6 +74,9 @@ function PolicyWorkspace({ actor }: { actor: string }) {
   if (policies.isPending) return <p role="status">Loading policies…</p>;
   return (
     <div className="space-y-6">
+      {!policies.data.revisionReady && (
+        <p role="status">Policies are read-only until version tracking is enabled.</p>
+      )}
       {!policies.data.employeeId && <p>Link your employee profile to acknowledge policies.</p>}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
@@ -108,6 +111,9 @@ function PolicyWorkspace({ actor }: { actor: string }) {
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
+                {!done && policies.data.legacyPolicyIds.has(policy.id) && (
+                  <p>Earlier acknowledgement · Version unverified. Review the current revision.</p>
+                )}
                 <p className="min-h-10 text-sm text-muted-foreground">
                   {policy.summary ?? "No summary has been provided."}
                 </p>
@@ -120,7 +126,12 @@ function PolicyWorkspace({ actor }: { actor: string }) {
                     </Button>
                   ) : (
                     <Button
-                      disabled={saving || !policies.data.employeeId || policies.isFetching}
+                      disabled={
+                        saving ||
+                        !policies.data.revisionReady ||
+                        !policies.data.employeeId ||
+                        policies.isFetching
+                      }
                       onClick={() => void confirm(policy.id, policy.version)}
                     >
                       <FileCheck2 className="size-4" /> Acknowledge

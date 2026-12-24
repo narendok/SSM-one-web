@@ -60,16 +60,27 @@ export async function fetchPolicyOverview(actor: string) {
   const employee = await supabase.from("employees").select("id").eq("user_id", actor).maybeSingle();
   if (employee.error) throw employee.error;
   const employeeId = employee.data?.id;
+  let revisionReady = true;
   const [policies, receipts] = await Promise.all([
     readRegisterPages("HR policies", (start,end) => supabase.from("hr_policies")
       .select("id,policy_code,title,summary,version,is_active,published_at", { count: "exact" })
       .order("published_at", {ascending:false}).order("id").range(start,end)),
-    employeeId ? readRegisterPages("personal acknowledgements", (start,end) =>
-      supabase.from("hr_policy_acknowledgements").select("id,policy_id,employee_id", {count:"exact"})
-        .eq("employee_id",employeeId).order("id").range(start,end)) : {data:[]},
+    employeeId ? readRegisterPages<{id:string;policy_id:string;employee_id:string;policy_version:string|null}>("personal acknowledgements", async (start,end) => {
+      const result = await sb.from("hr_policy_acknowledgements").select("id,policy_id,employee_id,policy_version", {count:"exact"})
+        .eq("employee_id",employeeId).order("id").range(start,end);
+      if (start === 0 && ["42703","PGRST204"].includes(result.error?.code) &&
+          result.error.message?.includes("policy_version")) {
+        revisionReady = false;
+        return { data: [], count: 0, error: null };
+      }
+      return result;
+    }) : {data:[]},
   ]);
-  return { policies: policies.data, employeeId: employeeId ?? null,
-    acknowledgedPolicyIds: new Set(receipts.data.filter(row => row.employee_id === employeeId).map(row => row.policy_id)) };
+  const versions = new Map(policies.data.map(row => [row.id, row.version]));
+  const own = receipts.data.filter(row => row.employee_id === employeeId);
+  return { revisionReady, policies: policies.data, employeeId: employeeId ?? null,
+    legacyPolicyIds: new Set(own.filter(row => !row.policy_version).map(row => row.policy_id)),
+    acknowledgedPolicyIds: new Set(own.filter(row => row.policy_version && row.policy_version === versions.get(row.policy_id)).map(row => row.policy_id)) };
 }
 export async function fetchOnboardingOverview() {
   const { data } = await readRegisterPages("onboarding plans", (start, end) => {

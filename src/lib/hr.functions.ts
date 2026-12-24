@@ -427,13 +427,13 @@ export const acknowledgePolicy = createServerFn({ method: "POST" })
         !policy.published_at || !(Date.parse(policy.published_at) <= Date.now())) {
       throw new Error("This policy is unavailable or changed. Refresh and review the published version.");
     }
-    const receipt = { policy_id: data.policyId, employee_id: employeeId };
+    const receipt = { policy_id: data.policyId, employee_id: employeeId, policy_version: data.version };
     const inserted = await sb.from("hr_policy_acknowledgements").insert(receipt);
     if (inserted.error && inserted.error.code !== "23505") throw new Error("Could not record acknowledgement.");
-    const saved = await sb.from("hr_policy_acknowledgements").select("employee_id,policy_id,acknowledged_at,policy:hr_policies(version)")
-      .eq("policy_id",data.policyId).eq("employee_id",employeeId).maybeSingle();
+    const saved = await sb.from("hr_policy_acknowledgements").select("employee_id,policy_id,policy_version,acknowledged_at,policy:hr_policies(version)")
+      .eq("policy_id",data.policyId).eq("employee_id",employeeId).eq("policy_version",data.version).maybeSingle();
     if (saved.error || saved.data?.employee_id !== employeeId || saved.data.policy_id !== data.policyId ||
-        saved.data.policy?.version !== data.version || !saved.data.acknowledged_at) {
+        saved.data.policy_version !== data.version || saved.data.policy?.version !== data.version || !saved.data.acknowledged_at) {
       throw new Error("Acknowledgement could not be verified. Refresh before retrying.");
     }
     if (!inserted.error) await logActivity(sb, context.userId, "policy", data.policyId, "acknowledged", "Acknowledged policy", {version:data.version,employeeId});
