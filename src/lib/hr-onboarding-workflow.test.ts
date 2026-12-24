@@ -47,6 +47,7 @@ it.each(["completed", "pending"])("handles checklist completion from %s without 
   } else {
     await expect(result).rejects.toThrow("could not be confirmed");
     expect(query.eq).toHaveBeenCalledWith("status", "pending");
+    expect(query.eq).toHaveBeenCalledWith("owner_user_id", "hr");
   }
 });
 

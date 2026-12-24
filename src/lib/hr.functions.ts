@@ -585,7 +585,7 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
       const planned = templateItems.map((item) => {
         const dueDate = new Date(start);
         dueDate.setUTCDate(dueDate.getUTCDate() + item.due_offset_days);
-        const ownerUserId = item.owner_kind === "manager" ? data.reportingManagerUserId : item.owner_kind === "hr" ? context.userId : null;
+        const ownerUserId = item.owner_kind === "manager" ? data.reportingManagerUserId : item.owner_kind === "hr" ? context.userId : item.owner_kind === "employee" ? matchedUser?.id ?? null : null;
         return {
           onboarding_id: onboarding.id,
           source_item_id: item.id,
@@ -653,11 +653,13 @@ export const updateEmployeeOnboardingItem = createServerFn({ method: "POST" })
     }
     if (item.status === data.status) return { id: item.id, status: item.status };
     const completed = data.status === "completed";
-    const { data: saved, error } = await sb.from("hr_employee_onboarding_items").update({
+    let write = sb.from("hr_employee_onboarding_items").update({
       status: data.status,
       completed_at: completed ? new Date().toISOString() : null,
       completed_by_user_id: completed ? context.userId : null,
-    }).eq("id", data.itemId).eq("status", item.status).select("id,status").maybeSingle();
+    }).eq("id", data.itemId).eq("status", item.status);
+    if (isOwner) write = write.eq("owner_user_id", context.userId);
+    const { data: saved, error } = await write.select("id,status").maybeSingle();
     if (error || !saved || saved.status !== data.status) {
       throw new Error("The onboarding step could not be confirmed. Refresh the checklist before retrying.");
     }
