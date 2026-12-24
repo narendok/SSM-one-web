@@ -648,6 +648,12 @@ export const updateEmployeeOnboardingItem = createServerFn({ method: "POST" })
     if (!isOwner && (permissionError || managesOnboarding !== true)) {
       throw new Error("You do not have permission to update this onboarding step.");
     }
+    if (isOwner && !item.onboarding && data.status === "completed") {
+      const result = await sb.rpc("finish_my_onboarding_step", { p_id: data.itemId });
+      if (result.error || result.data !== data.itemId) throw new Error("The onboarding step could not be confirmed. Refresh the checklist before retrying.");
+      await logActivity(sb, context.userId, "employee_onboarding_item", data.itemId, "status_updated", "Recorded onboarding step status");
+      return { id: data.itemId, status: "completed" };
+    }
     if (item.onboarding?.status !== "in_progress") {
       throw new Error("Only an active onboarding can be updated.");
     }

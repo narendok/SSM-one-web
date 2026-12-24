@@ -18,20 +18,42 @@ export function PersonalOnboarding({ actor }: { actor: string }) {
         supabase
           .from("hr_employee_onboarding_items")
           .select(
-            "id,title,description,due_date,is_required,owner_kind,owner_user_id,status,onboarding:hr_employee_onboardings!inner(id,status,employee:employees!hr_employee_onboardings_employee_id_fkey(display_name,employee_code))",
+            "id,onboarding_id,title,description,due_date,is_required,owner_kind,owner_user_id,status,onboarding:hr_employee_onboardings(id,status,employee:employees!hr_employee_onboardings_employee_id_fkey(display_name,employee_code))",
             { count: "exact" },
           )
           .eq("owner_user_id", actor)
-          .eq("onboarding.status", "in_progress")
           .in("status", ["pending", "in_progress"])
           .order("due_date", { nullsFirst: false })
           .order("id")
           .range(start, end)
           .abortSignal(signal),
       );
-      return data.filter(
-        (row) => row.owner_user_id === actor && row.onboarding?.status === "in_progress",
-      );
+      const owned = data.filter((row) => row.owner_user_id === actor);
+      const hidden = owned.filter((row) => !row.onboarding);
+      const active = new Set<string>();
+      let unavailable = false;
+      for (let i = 0; i < hidden.length; i += 100) {
+        const rpc = supabase as unknown as {
+          rpc(
+            name: "my_active_onboarding_steps",
+            args: { p_ids: string[] },
+          ): PromiseLike<{ data: string[] | null; error: unknown }>;
+        };
+        const result = await rpc.rpc("my_active_onboarding_steps", {
+          p_ids: hidden.slice(i, i + 100).map((row) => row.id),
+        });
+        if (result.error || !Array.isArray(result.data)) {
+          unavailable = true;
+          break;
+        }
+        result.data.forEach((id) => active.add(id));
+      }
+      return {
+        unavailable,
+        rows: owned.filter((row) =>
+          row.onboarding ? row.onboarding.status === "in_progress" : active.has(row.id),
+        ),
+      };
     },
   });
   const finish = useMutation({
@@ -59,13 +81,21 @@ export function PersonalOnboarding({ actor }: { actor: string }) {
         </Button>
       </p>
     );
-  if (!steps.data?.length) return null;
+  if (!steps.data || (!steps.data.rows.length && !steps.data.unavailable)) return null;
   const today = new Date().toISOString().slice(0, 10);
   return (
     <Card className="space-y-2 p-4">
-      <h2 className="font-medium">My onboarding tasks ({steps.data.length})</h2>
+      <h2 className="font-medium">My onboarding tasks ({steps.data.rows.length})</h2>
+      {steps.data.unavailable && (
+        <p role="alert">
+          Some assignments could not be confirmed.{" "}
+          <Button variant="link" onClick={() => void steps.refetch()}>
+            Retry
+          </Button>
+        </p>
+      )}
       <ul className="divide-y">
-        {steps.data.map((step) => (
+        {steps.data.rows.map((step) => (
           <li
             key={step.id}
             className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm"
@@ -73,11 +103,11 @@ export function PersonalOnboarding({ actor }: { actor: string }) {
             <div>
               <p className="font-medium">{step.title}</p>
               <p>
-                {step.onboarding.employee
+                {step.onboarding?.employee
                   ? [step.onboarding.employee.display_name, step.onboarding.employee.employee_code]
                       .filter(Boolean)
                       .join(" · ")
-                  : "Onboarding " + step.onboarding.id.slice(0, 8)}
+                  : "Onboarding " + step.onboarding_id.slice(0, 8)}
               </p>
               <p className="text-muted-foreground">
                 {step.owner_kind} · {step.is_required ? "Required" : "Optional"} ·{" "}

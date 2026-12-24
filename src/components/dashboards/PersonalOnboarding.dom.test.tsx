@@ -5,10 +5,12 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { PersonalOnboarding } from "./PersonalOnboarding";
 
-const mocks = vi.hoisted(() => ({ update: vi.fn(), from: vi.fn() }));
+const mocks = vi.hoisted(() => ({ update: vi.fn(), from: vi.fn(), rpc: vi.fn() }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/hr.functions", () => ({ updateEmployeeOnboardingItem: mocks.update }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from } }));
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: { from: mocks.from, rpc: mocks.rpc },
+}));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 afterEach(cleanup);
 it("identifies the employee, limits active assignments and re-reads completion", async () => {
@@ -33,8 +35,8 @@ it("identifies the employee, limits active assignments and re-reads completion",
       .mockResolvedValueOnce({
         data: [
           task,
-          { ...task, id:"other", owner_user_id: "other" },
-          { ...task, id:"closed", onboarding: { status: "closed" } },
+          { ...task, id: "other", owner_user_id: "other" },
+          { ...task, id: "closed", onboarding: { status: "closed" } },
         ],
         count: 3,
         error: null,
@@ -58,3 +60,52 @@ it("identifies the employee, limits active assignments and re-reads completion",
   expect(query.abortSignal).toHaveBeenCalledTimes(2);
   client.clear();
 });
+
+it.each([true, false])(
+  "only shows restricted tasks after owner confirmation (%s)",
+  async (confirmed) => {
+    const task = {
+      id: "it",
+      onboarding_id: "abcdef123456",
+      title: "Prepare laptop",
+      owner_user_id: "actor",
+      owner_kind: "it",
+      onboarding: null,
+    };
+    mocks.from.mockReturnValue({
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      in: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      range: vi.fn().mockReturnThis(),
+      abortSignal: vi
+        .fn()
+        .mockResolvedValue({
+          data: [task, { ...task, id: "closed", title: "Expired" }],
+          count: 2,
+          error: null,
+        }),
+    });
+    mocks.rpc.mockResolvedValue(
+      confirmed ? { data: ["it"], error: null } : { data: null, error: "unavailable" },
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <PersonalOnboarding actor="actor" />
+      </QueryClientProvider>,
+    );
+    if (confirmed) {
+      expect(await screen.findByText("Onboarding abcdef12")).toBeTruthy();
+      expect(screen.getByText("Prepare laptop")).toBeTruthy();
+    } else {
+      expect(await screen.findByRole("alert")).toBeTruthy();
+      expect(screen.queryByText("Prepare laptop")).toBeNull();
+    }
+    expect(screen.queryByText("Expired")).toBeNull();
+    expect(mocks.rpc).toHaveBeenCalledWith("my_active_onboarding_steps", {
+      p_ids: ["it", "closed"],
+    });
+    client.clear();
+  },
+);
