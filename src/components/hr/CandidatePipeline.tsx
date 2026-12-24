@@ -208,8 +208,8 @@ export function CandidatePipeline({ reviewFilter, applications, interviews, offe
           </Table>
         </div>
       </CardContent>
-      <CandidateJourneyDialog key={journeyId ?? "closed"} application={journeyApplication} interviews={interviews} offer={offers.find((offer) => offer.application_id === journeyApplication?.id)} interviewers={interviewers} open={Boolean(journeyApplication)} onOpenChange={(open) => { if (!open) setJourneyId(null); }} />
-      <StartEmployeeOnboardingDialog key={onboardingApplication?.id ?? "closed"} application={onboardingApplication} plans={onboardingPlans} reportingManagers={interviewers} open={onboardingPlansReady && Boolean(onboardingApplication)} onOpenChange={(open) => { if (!open) setOnboardingId(null); }} />
+      <CandidateJourneyDialog key={"journey-" + (journeyId ?? "closed")} application={journeyApplication} interviews={interviews} offer={offers.find((offer) => offer.application_id === journeyApplication?.id)} interviewers={interviewers} open={Boolean(journeyApplication)} onOpenChange={(open) => { if (!open) setJourneyId(null); }} />
+      <StartEmployeeOnboardingDialog key={"onboarding-" + (onboardingApplication?.id ?? "closed")} application={onboardingApplication} plans={onboardingPlans} reportingManagers={interviewers} open={onboardingPlansReady && Boolean(onboardingApplication)} onOpenChange={(open) => { if (!open) setOnboardingId(null); }} />
     </Card>
   );
 }

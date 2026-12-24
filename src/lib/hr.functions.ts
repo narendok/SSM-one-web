@@ -22,6 +22,7 @@ const feedbackSchema = z.object({
 });
 
 const offerSchema = z.object({
+  previous: z.object({ id: z.string().uuid(), updated_at: z.string().datetime({offset:true}) }).nullable(),
   applicationId: z.string().uuid(),
   status: z.enum(["draft", "pending_approval", "approved", "sent", "accepted", "declined", "withdrawn"]),
   annualCompensation: z.number().nonnegative().nullable(),
@@ -318,9 +319,12 @@ export const saveOffer = createServerFn({ method: "POST" })
     const sb = context.supabase as any;
     await requireRecruitment(sb, context.userId);
     const { data: current, error: readError } = await sb.from("hr_offers")
-      .select("id,status,compensation,approved_by,sent_at,created_by")
+      .select("id,status,compensation,approved_by,sent_at,created_by,updated_at")
       .eq("application_id", data.applicationId).maybeSingle();
     if (readError) throw new Error("Could not verify the existing offer.");
+    if (current ? !data.previous || current.id !== data.previous.id || current.updated_at !== data.previous.updated_at : data.previous) {
+      throw new Error("Offer changed. Reload the candidate and review the latest terms.");
+    }
     const transitions: Record<string, string[]> = {
       draft: ["draft", "pending_approval"],
       pending_approval: ["draft", "pending_approval", "approved"],
@@ -338,27 +342,33 @@ export const saveOffer = createServerFn({ method: "POST" })
       throw new Error("Verify the approval and sending record before recording the candidate response.");
     }
 
-    const mutableTerms = !current || ["draft", "pending_approval"].includes(current.status);
+    const mutableTerms = !current || current.status === "draft";
     const proposedTerms = data.annualCompensation === null ? {} : {
       annual_compensation: data.annualCompensation, currency: data.currency,
     };
-    const compensation = mutableTerms && data.status !== "approved" ? proposedTerms : current.compensation;
+    const compensation = mutableTerms ? proposedTerms : current.compensation;
     const fields = {
       status: data.status,
       compensation,
       notes: data.notes,
+      updated_at: new Date().toISOString(),
       approved_by: data.status === "approved" ? context.userId : current?.approved_by ?? null,
       sent_at: data.status === "sent" ? new Date().toISOString() : current?.sent_at ?? null,
     };
     const write = current
       ? sb.from("hr_offers").update(fields).eq("id", current.id).eq("status", current.status)
+          .eq("application_id", data.applicationId).eq("updated_at", current.updated_at)
       : sb.from("hr_offers").insert({ ...fields, application_id: data.applicationId, created_by: context.userId });
     const { data: offer, error } = await write.select("id,status").maybeSingle();
     if (error || !offer || offer.status !== data.status) {
       throw new Error("Could not confirm the offer update. Refresh the candidate before retrying.");
     }
-    await logActivity(sb, context.userId, "offer", offer.id, "saved", `Updated offer as ${data.status}`, { status: data.status });
-    return { id: offer.id };
+    try {
+      await logActivity(sb, context.userId, "offer", offer.id, "saved", `Updated offer as ${data.status}`, { status: data.status });
+    } catch {
+      return { id: offer.id, auditConfirmed: false };
+    }
+    return { id: offer.id, auditConfirmed: true };
   });
 
 export const createTrainingProgram = createServerFn({ method: "POST" })
@@ -482,6 +492,12 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
         checklistIncomplete,
         existing: true,
       };
+    }
+
+    const { data: acceptedOffer, error: offerError } = await sb.from("hr_offers")
+      .select("application_id,status").eq("application_id", data.applicationId).maybeSingle();
+    if (offerError || acceptedOffer?.application_id !== data.applicationId || acceptedOffer?.status !== "accepted") {
+      throw new Error("Verify the accepted offer for this application before starting onboarding.");
     }
 
     const departmentId = data.departmentId ?? application.posting?.department_id ?? null;

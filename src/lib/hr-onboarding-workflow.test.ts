@@ -113,7 +113,7 @@ it.each([1, 2])("requires both provisioning receipts without a template (%i retu
     select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: table === "hr_applications"
       ? { stage: "hired", status: "hired", candidate: { full_name: "New Hire" },
           posting: { department_id: "dept", department: { code: "EOL" } } }
-      : null }) }) }),
+      : table === "hr_offers" ? { application_id: "app", status: "accepted" } : null }) }) }),
   });
   const handler = launchEmployeeOnboarding as unknown as (args: unknown) => Promise<{ checklistIncomplete?: boolean }>;
   const result = await handler({
@@ -175,3 +175,15 @@ it.each([0, 1, 2])("reopens a custom onboarding with %i saved HR reviews", async
     context: { userId: "hr", supabase: { from, rpc: async () => ({ data: true }) } },
   })).resolves.toMatchObject({ existing: true, checklistIncomplete: count !== 2 });
 });
+
+it.each([null, {application_id:"application",status:"sent"}, {application_id:"other",status:"accepted"}])(
+  "requires this application’s accepted offer before provisioning %#", async offer => {
+    const from = vi.fn((table:string)=>({
+      select:()=>({eq:()=>({maybeSingle:async()=>({error:null,data:table==="hr_applications"
+        ? {id:"application",stage:"hired",status:"hired"} : table==="hr_offers" ? offer : null})})}),
+    }));
+    const handler = launchEmployeeOnboarding as unknown as (args: unknown) => Promise<unknown>;
+    await expect(handler({data:{applicationId:"application"},
+      context:{userId:"hr",supabase:{from,rpc:async()=>({data:true,error:null})}}})).rejects.toThrow(/accepted offer/);
+    expect(from.mock.calls.map(([name])=>name)).toEqual(["hr_applications","hr_employee_onboardings","hr_offers"]);
+  });
