@@ -1,3 +1,4 @@
+import { validPolicyFile } from "./hr-policy-file";
 import { readRegisterPages } from "./register-pages";
 import { checklistNeedsReview } from "./hr-checklist";
 import { readInventoryPages } from "./assignment-pages";
@@ -63,7 +64,7 @@ export async function fetchPolicyOverview(actor: string) {
   let revisionReady = true;
   const [policies, receipts] = await Promise.all([
     readRegisterPages("HR policies", (start,end) => supabase.from("hr_policies")
-      .select("id,policy_code,title,summary,version,is_active,published_at", { count: "exact" })
+      .select("*", { count: "exact" })
       .order("published_at", {ascending:false}).order("id").range(start,end)),
     employeeId ? readRegisterPages<{id:string;policy_id:string;employee_id:string;policy_version:string|null}>("personal acknowledgements", async (start,end) => {
       const result = await sb.from("hr_policy_acknowledgements").select("id,policy_id,employee_id,policy_version", {count:"exact"})
@@ -76,9 +77,16 @@ export async function fetchPolicyOverview(actor: string) {
       return result;
     }) : {data:[]},
   ]);
+  const files = new Map<string,number>();
+  const ids = [...new Set(policies.data.flatMap(p => p.document_node_id ? [p.document_node_id] : []))];
+  for(let i=0;i<ids.length;i+=100){
+    const result = await supabase.from("drive_nodes")
+      .select("id,current_version,node_type,is_locked,is_trashed,sha256_checksum").in("id",ids.slice(i,i+100));
+    if(!result.error) for(const file of result.data) if(validPolicyFile(file)) files.set(file.id,file.current_version);
+  }
   const versions = new Map(policies.data.map(row => [row.id, row.version]));
   const own = receipts.data.filter(row => row.employee_id === employeeId);
-  return { revisionReady, policies: policies.data, employeeId: employeeId ?? null,
+  return { revisionReady, policies: policies.data.map(p=>({...p, fileReady: !!p.document_node_id && "document_version" in p && typeof p.document_version === "number" && files.get(p.document_node_id)===p.document_version})), employeeId: employeeId ?? null,
     legacyPolicyIds: new Set(own.filter(row => !row.policy_version).map(row => row.policy_id)),
     acknowledgedPolicyIds: new Set(own.filter(row => row.policy_version && row.policy_version === versions.get(row.policy_id)).map(row => row.policy_id)) };
 }

@@ -1,3 +1,4 @@
+import {validPolicyFile} from "./hr-policy-file";
 import { checklistNeedsReview } from "./hr-checklist";
 import { provisioningReview } from "./hr-provisioning";
 import { createServerFn } from "@tanstack/react-start";
@@ -45,6 +46,7 @@ const trainingEnrollmentSchema = z.object({
 });
 
 const policySchema = z.object({
+  documentNodeId: z.string().uuid().nullish(),
   policyCode: z.string().trim().min(2).max(64).regex(/^[A-Z0-9-]+$/),
   title: z.string().trim().min(2).max(200),
   summary: z.string().trim().max(4000).nullable(),
@@ -400,13 +402,21 @@ export const assignTraining = createServerFn({ method: "POST" })
     return { id: enrollment.id };
   });
 
+async function checkPolicyFile(sb:any,id:string,version?:number|null){
+  const {data,error}=await sb.from("drive_nodes").select("id,node_type,is_locked,is_trashed,current_version,sha256_checksum").eq("id",id).maybeSingle();
+  if(error || !validPolicyFile(data,version)) throw new Error("The locked policy file is unavailable or changed. Contact HR.");
+  return data.current_version as number;
+}
 export const createPolicy = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data) => policySchema.parse(data))
   .handler(async ({ data, context }) => {
     const sb = context.supabase as any;
     await requireTraining(sb, context.userId);
+    if(data.isActive && !data.documentNodeId && !data.summary?.trim()) throw new Error("Provide policy text or a locked Vault file.");
+    const attachment = data.documentNodeId ? {document_node_id:data.documentNodeId,document_version:await checkPolicyFile(sb,data.documentNodeId)} : {};
     const { data: policy, error } = await sb.from("hr_policies").insert({
+      ...attachment,
       policy_code: data.policyCode, title: data.title, summary: data.summary, version: data.version,
       is_active: data.isActive, published_at: data.isActive ? new Date().toISOString() : null, created_by: context.userId,
     }).select("id").single();
@@ -421,12 +431,13 @@ export const acknowledgePolicy = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const sb = context.supabase as any;
     const employeeId = await getEmployeeId(sb, context.userId);
-    const current = await sb.from("hr_policies").select("id,version,published_at,is_active").eq("id",data.policyId).maybeSingle();
+    const current = await sb.from("hr_policies").select("*").eq("id",data.policyId).maybeSingle();
     const policy = current.data;
     if (current.error || !policy?.is_active || policy.version !== data.version ||
         !policy.published_at || !(Date.parse(policy.published_at) <= Date.now())) {
       throw new Error("This policy is unavailable or changed. Refresh and review the published version.");
     }
+    if(policy.document_node_id) await checkPolicyFile(sb,policy.document_node_id,policy.document_version ?? null);
     const receipt = { policy_id: data.policyId, employee_id: employeeId, policy_version: data.version };
     const inserted = await sb.from("hr_policy_acknowledgements").insert(receipt);
     if (inserted.error && inserted.error.code !== "23505") throw new Error("Could not record acknowledgement.");

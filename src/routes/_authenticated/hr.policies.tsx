@@ -114,9 +114,24 @@ function PolicyWorkspace({ actor }: { actor: string }) {
                 {!done && policies.data.legacyPolicyIds.has(policy.id) && (
                   <p>Earlier acknowledgement · Version unverified. Review the current revision.</p>
                 )}
-                <p className="min-h-10 text-sm text-muted-foreground">
+                <p className="min-h-10 whitespace-pre-wrap text-sm text-muted-foreground">
                   {policy.summary ?? "No summary has been provided."}
                 </p>
+                {policy.document_node_id && !policy.fileReady && (
+                  <p role="alert">
+                    Policy file or version unavailable. Contact HR before acknowledging.
+                  </p>
+                )}
+                {policy.document_node_id && policy.fileReady && (
+                  <a
+                    className="block text-primary underline"
+                    target="_blank"
+                    rel="noreferrer"
+                    href={"/drive?node=" + encodeURIComponent(policy.document_node_id)}
+                  >
+                    Open policy in Vault ↗
+                  </a>
+                )}
                 {policy.is_active &&
                   policy.published_at &&
                   Date.parse(policy.published_at) <= Date.now() &&
@@ -128,6 +143,7 @@ function PolicyWorkspace({ actor }: { actor: string }) {
                     <Button
                       disabled={
                         saving ||
+                        (!!policy.document_node_id && !policy.fileReady) ||
                         !policies.data.revisionReady ||
                         !policies.data.employeeId ||
                         policies.isFetching
