@@ -523,9 +523,8 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
     const [firstName, ...lastNameParts] = fullName.split(/\s+/);
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: existingAuth, error: listUsersError } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-    if (listUsersError) throw new Error(listUsersError.message);
-    const matchedUser = existingAuth.users.find((user) => user.email?.toLowerCase() === data.officialEmail.toLowerCase()) ?? null;
+    const { findEmployeeAccount, confirmEmployeeLink } = await import("./employee-account.server");
+    const matchedUser = await findEmployeeAccount(supabaseAdmin.auth.admin, data.officialEmail);
 
     if (data.reportingManagerUserId) {
       const { data: manager, error: managerError } = await sb.from("employees").select("user_id")
@@ -622,8 +621,10 @@ export const launchEmployeeOnboarding = createServerFn({ method: "POST" })
         ...(redirectTo.startsWith("http") ? { redirectTo } : {}),
       });
       if (!invite.error && invite.data.user?.id) {
-        const { error: linkError } = await supabaseAdmin.from("employees").update({ user_id: invite.data.user.id }).eq("id", employee.id);
-        if (!linkError) invitationStatus = "sent";
+        const linked = await confirmEmployeeLink(supabaseAdmin, {
+          id: employee.id, official_email: data.officialEmail, employment_status: "INVITED",
+        }, invite.data.user.id, false);
+        if (linked) invitationStatus = "sent";
       }
     }
 
