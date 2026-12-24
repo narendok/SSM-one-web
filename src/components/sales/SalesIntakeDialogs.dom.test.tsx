@@ -937,3 +937,19 @@ it("reopens the saved demo enquiry from the active overview and starts the next 
     expect(createEnquiry).not.toHaveBeenCalled();
   } finally { cleanup(); client.clear(); auth.clearStoredTestSession(); store.resetDemoEnquiries(); }
 });
+
+it("keeps unsent selections mounted until the user explicitly discards them", () => {
+  const close = vi.fn();
+  const apply = vi.fn();
+  render(<GuidedRequirementWizardDialog open onOpenChange={close} onApplyDraft={apply} />);
+  const frame = screen.getByTitle("Auto-Guided Requirement Wizard") as HTMLIFrameElement;
+  Object.assign(frame.contentWindow!, { hasUnsentWizardChanges: () => true });
+  fireEvent.click(screen.getByRole("button", {name:"Close"}));
+  expect(close).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Keep editing"));
+  expect(screen.getByTitle("Auto-Guided Requirement Wizard")).toBe(frame);
+  fireEvent.keyDown(document, {key:"Escape"});
+  fireEvent.click(screen.getByText("Discard changes"));
+  expect(close).toHaveBeenCalledWith(false);
+  expect(apply).not.toHaveBeenCalled();
+});

@@ -8689,7 +8689,11 @@
     });
 
     const restoreBridge = new URLSearchParams(window.location.search).get('bridge');
+    const catalogueSnapshot = () => JSON.stringify(Object.entries(selectedMasterRequirements).sort(([a],[b]) => a.localeCompare(b)));
+    let restoredCatalogue = catalogueSnapshot();
     if (!portalMode && restoreBridge && window.parent !== window) {
+      window.hasUnsentWizardChanges = () => userChosenWizardKeys.size > 0 ||
+        catalogueSnapshot() !== restoredCatalogue;
       function restoreSelections(event) {
         if (event.source !== window.parent || event.origin !== window.location.origin ||
             event.data?.type !== 'SSM_GUIDED_RESTORE_SELECTIONS' ||
@@ -8710,6 +8714,7 @@
         }
         updateMasterSelectionSummary();
         renderMasterRequirements(masterCatalogue);
+        restoredCatalogue = catalogueSnapshot();
         window.parent.postMessage({
           type: 'SSM_GUIDED_SELECTIONS_RESTORED', bridgeId: restoreBridge,
         }, window.location.origin);

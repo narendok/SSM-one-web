@@ -20,6 +20,18 @@ export function GuidedRequirementWizardDialog({
   onClearSelections,
   onApplyDraft,
 }: GuidedRequirementWizardDialogProps) {
+  const [discard, setDiscard] = useState<"close" | "retry" | null>(null);
+  useEffect(() => { if (!open) setDiscard(null); }, [open]);
+  function leave(action: "close" | "retry", confirmed = false) {
+    const frame = iframeRef.current?.contentWindow as (Window & {hasUnsentWizardChanges?: () => boolean}) | null;
+    if (!confirmed && frame?.hasUnsentWizardChanges?.()) {
+      setDiscard(action);
+      return;
+    }
+    setDiscard(null);
+    if (action === "retry") setAttempt(value => value + 1);
+    else onOpenChange(false);
+  }
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const restoredFrame = useRef<Window | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -123,7 +135,7 @@ export function GuidedRequirementWizardDialog({
   }, [open, bridgeId, expectsRestore, onClearSelections, onApplyDraft, onOpenChange]);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={next => next ? onOpenChange(true) : leave("close")}>
       <DialogContent className="flex h-[92vh] max-w-[96vw] flex-col gap-2 p-3 sm:max-w-[1440px]">
         <DialogHeader className="flex-row items-center justify-between space-y-0 border-b pb-2 pr-8">
           <div>
@@ -146,7 +158,16 @@ export function GuidedRequirementWizardDialog({
         {expectsRestore && restore === "timeout" && (
           <div role="alert" className="flex items-center justify-between gap-2 text-sm">
             Wizard did not confirm loading your selections. Retry keeps the form draft but discards unsent wizard edits.
-            <Button type="button" variant="outline" onClick={() => setAttempt(value => value + 1)}>Retry wizard</Button>
+            <Button type="button" variant="outline" onClick={() => leave("retry")}>Retry wizard</Button>
+          </div>
+        )}
+        {discard && (
+          <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm">
+            Unsent wizard changes will be lost. Your existing form draft will stay unchanged.
+            <Button type="button" size="sm" onClick={() => setDiscard(null)}>Keep editing</Button>
+            <Button type="button" size="sm" variant="destructive" onClick={() => leave(discard, true)}>
+              {discard === "retry" ? "Discard and retry" : "Discard changes"}
+            </Button>
           </div>
         )}
         <iframe

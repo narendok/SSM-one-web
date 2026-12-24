@@ -38,6 +38,11 @@ it.each([true, false])("restores reviewed Sales values across selection changes 
     expect(w.document.querySelector('[aria-label*="Thermal Shock"][aria-label*="limits to confirm"]')).toBeTruthy();
     const checkbox = w.document.querySelector('input[aria-label^="Select INT-0682 "]');
     expect(checkbox.checked).toBe(included);
+    expect(w.hasUnsentWizardChanges()).toBe(false);
+    checkbox.click();
+    expect(w.hasUnsentWizardChanges()).toBe(true);
+    checkbox.click();
+    expect(w.hasUnsentWizardChanges()).toBe(false);
     const status = w.document.getElementById("master-catalogue-status");
     const send = () => {
       w.sendGuidedDraftToSsm();
