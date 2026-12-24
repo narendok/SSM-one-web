@@ -40,6 +40,7 @@ it("locks the form and retries only the original scoped request after a lost rep
   fireEvent.click(send);
   fireEvent.click(send);
   expect(submit).toHaveBeenCalledTimes(1);
+  expect(submit.mock.calls[0][0].data.intakePolicy).toEqual({revision:2,groups:[1,7]});
   expect(detail.disabled).toBe(true);
   expect(screen.getByText("Start new draft").hasAttribute("disabled")).toBe(true);
   reject(new Error("offline"));

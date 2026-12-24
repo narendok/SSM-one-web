@@ -79,7 +79,7 @@ function ClientRequirementCard({ access, unavailableReason, policy, retry }: { p
         title, customerReference: customerReference || null,
         description: reviewedSummary(description, generatedDescription.current,
           Boolean(generatedDescription.current), selectedParameters.length),
-        guidedParameters: selectedParameters,
+        guidedParameters: selectedParameters, intakePolicy: effectivePolicy,
       });
       if (payload.customerId !== customerId || payload.opportunityId !== opportunityId) {
         return toast.error("Check the original invitation before retrying.");

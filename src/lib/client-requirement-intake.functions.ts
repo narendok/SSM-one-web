@@ -13,18 +13,27 @@ export const submitClientRequirement = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data) => clientRequirementIntakeSchema.parse(data))
   .handler(async ({ data, context }) => {
-    const { data: requirementId, error } = await (context.supabase as any).rpc("submit_external_customer_requirement", {
+    const args = {
       p_opportunity_id: data.opportunityId,
       p_customer_id: data.customerId,
       p_title: data.title,
       p_customer_reference: data.customerReference,
       p_requirement_data: {
         description: data.description,
+        ...(data.intakePolicy ? { intakePolicy: data.intakePolicy } : {}),
         ...(data.guidedParameters?.length ? { guidedParameters: snapshotRows(data.guidedParameters) } : {}),
       },
       p_request_key: data.requestKey,
-    });
+    };
+    const db = context.supabase as any;
+    const { data: requirementId, error } = await db.rpc("submit_external_customer_requirement", args);
     if (error || typeof requirementId !== "string") throw new Error(error?.message ?? "Could not submit the requirement.");
+    const receipt = await db.rpc("verify_external_intake_receipt", {
+      ...args, p_requirement_id: requirementId,
+    });
+    if (receipt.error || receipt.data !== requirementId) {
+      throw new Error("The saved requirement could not be confirmed. Retry the original submission.");
+    }
     return { requirementId };
   });
 

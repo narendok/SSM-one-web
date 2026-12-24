@@ -1,8 +1,10 @@
+import { policySchema } from "./intake-policy";
 import { z } from "zod";
 
 const boundedText = (max: number) => z.string().trim().min(1).max(max);
 
 export const clientRequirementIntakeSchema = z.object({
+  intakePolicy: policySchema.optional(),
   opportunityId: z.string().uuid(),
   customerId: z.string().uuid(),
   requestKey: z.string().uuid(),
