@@ -1,3 +1,4 @@
+import type { SubmittedAnswerSource } from "@/lib/master-specification";
 import { SubmittedAnswerImport } from "./SubmittedAnswerImport";
 import {policySchema as submittedIntakePolicy} from "@/lib/intake-policy";
 import { FeasibilitySchedulePreview } from "@/components/projects/FeasibilitySchedulePreview";
@@ -158,6 +159,11 @@ function SpecificationEditor({
   const [parameters, setParameters] = useState<EditableParameter[]>(() =>
     (draft.guidedParameters ?? []).map(({ id, value }) => ({ id, value, included: true })),
   );
+  const [pins,setPins]=useState<SubmittedAnswerSource[]>(draft.submittedAnswerSources ?? []);
+  function addSource(source:string,pin:SubmittedAnswerSource) {
+    setPins(current=>current.some(row=>row.requirementId===pin.requirementId && row.revision===pin.revision) ? current : [...current,pin]);
+    setImports(old=>[...new Set([...old,source])]);
+  }
   const [imports,setImports]=useState<string[]>([]);
   const wizardSource = useRef<EditableParameter[]>([]);
   function reviewWizardRows(ids: string[], incoming: Array<{ id: string; value: string }>) {
@@ -202,6 +208,7 @@ function SpecificationEditor({
           Boolean(draft.guidedParameters?.length),
           parameters.filter((row) => row.included).length,
         ),
+        submittedAnswerSources: pins.length ? pins : undefined,
         guidedParameters: parameters.length
           ? parameters.flatMap(({ id, value, included }) => included ? [{ id, value: value.trim() }] : [])
           : undefined,
@@ -288,13 +295,13 @@ function SpecificationEditor({
       />
       {actorId && requirements.length>0 && <SubmittedAnswerImport actor={actorId} requirements={requirements}
         load={loadSubmittedRevision} existing={parameters} original={draft.guidedParameters ?? []} disabled={saving || wizardOpen}
-        onReplace={(id,value,source)=>{
+        onReplace={(id,value,source,pin)=>{
           setParameters(current=>current.map(row=>row.id===id && row.included ? {...row,value} : row));
-          setImports(old=>[...new Set([...old,source])]);
+          addSource(source,pin);
         }}
-        onAdd={(rows,source)=>{
+        onAdd={(rows,source,pin)=>{
           setParameters([...parameters,...rows.map(row=>({...row,included:true}))]);
-          setImports(old=>[...new Set([...old,source])]);
+          addSource(source,pin);
         }}/>}
       {imports.map(source=><p key={source} className="text-xs text-muted-foreground">{source}</p>)}
       <Button type="button" variant="outline" disabled={saving || Boolean(actorId && !intake.policy)} onClick={() => { wizardSource.current = parameters; setWizardOpen(true); }}>
@@ -903,6 +910,13 @@ export function OpportunityDetail({
                 {actorId && linkedRequirements.map((requirement) => (
                     <SubmittedRequirementRows key={JSON.stringify([actorId,requirement.id,requirement.current_revision])} actorId={actorId} requirement={requirement} />
                   ))}
+                {reviewSource?.submittedAnswerSources?.map(pin=>{
+                  const requirement=linkedRequirements.find(row=>row.id===pin.requirementId);
+                  return requirement && actorId ? <div key={pin.requirementId+":"+pin.revision}>
+                    <p className="text-xs text-muted-foreground">Source used in this Master Specification</p>
+                    <SubmittedRequirementRows actorId={actorId} requirement={{...requirement,current_revision:pin.revision}}/>
+                  </div> : null;
+                })}
                 {reviewSource && actorId && version.data && (
                   <SalesBaselineReview
                     key={version.data.id}

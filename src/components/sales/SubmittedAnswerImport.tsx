@@ -1,3 +1,4 @@
+import type { SubmittedAnswerSource } from "@/lib/master-specification";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -24,8 +25,12 @@ export function SubmittedAnswerImport({
   ) => Promise<{ rows: RevisionParameter[]; masterRevision?: number }>;
   disabled: boolean;
   original: RevisionParameter[];
-  onReplace: (id: string, value: string, source: string) => void;
-  onAdd: (rows: { id: string; value: string }[], source: string) => void;
+  onReplace: (id: string, value: string, source: string, pin: SubmittedAnswerSource) => void;
+  onAdd: (
+    rows: { id: string; value: string }[],
+    source: string,
+    pin: SubmittedAnswerSource,
+  ) => void;
 }) {
   const [selection, setSelection] = useState("");
   const key = (r: CustomerRequirement) =>
@@ -134,6 +139,7 @@ export function SubmittedAnswerImport({
                                   item.requirement_number +
                                   " rev " +
                                   item.current_revision,
+                                { requirementId: item.id, revision: item.current_revision },
                               )
                             }
                           >
@@ -172,6 +178,7 @@ export function SubmittedAnswerImport({
                 onAdd(
                   additions.map(({ id, value }) => ({ id, value })),
                   "Reviewed " + item.requirement_number + " rev " + item.current_revision,
+                  { requirementId: item.id, revision: item.current_revision },
                 )
               }
             >

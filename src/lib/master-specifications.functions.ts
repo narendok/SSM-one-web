@@ -13,6 +13,14 @@ export const saveMasterSpecification = createServerFn({ method: "POST" }).middle
   await requireSalesManage(sb, context.userId);
   const { data: opportunity, error: opportunityError } = await sb.from("sales_opportunities").select("id,customer_id").eq("id", data.opportunityId).maybeSingle();
   if (opportunityError || !opportunity) throw new Error("The proposed project is unavailable.");
+  for (const source of data.draft.submittedAnswerSources ?? []) {
+    const result = await sb.from("customer_requirement_revisions")
+      .select("id,customer_requirements!inner(opportunity_id,customer_id)")
+      .eq("requirement_id",source.requirementId).eq("revision_number",source.revision)
+      .eq("customer_requirements.opportunity_id",opportunity.id)
+      .eq("customer_requirements.customer_id",opportunity.customer_id).maybeSingle();
+    if(result.error || !result.data) throw new Error("A customer source revision is unavailable for this opportunity.");
+  }
   const snapshot = snapshotParameters(data.draft);
   const { data: result, error } = await sb.rpc("save_master_specification_version", { p_specification_id: data.specificationId, p_opportunity_id: opportunity.id, p_customer_id: opportunity.customer_id, p_title: masterSpecificationTitle(data.draft), p_expected_version: data.expectedVersion, p_change_summary: data.changeSummary, p_specification_data: snapshot });
   if (error || !result) throw new Error(error?.message ?? "Could not save the Master Specification.");

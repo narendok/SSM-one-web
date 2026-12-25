@@ -38,3 +38,11 @@ it("captures the server catalogue wording on new revisions without rewriting the
   expect(original.question).toBe("Older question");
   expect(() => snapshotParameters({ ...draft, guidedParameters: [original,original] })).toThrow("repeated");
 });
+
+it("preserves exact customer source revisions without inferring sources for older drafts", () => {
+  const submittedAnswerSources = [{requirementId:"7a3aba95-61f6-495a-a280-f37a3be77670",revision:2}];
+  const parsed = masterSpecificationDraftSchema.parse({...draft,submittedAnswerSources});
+  expect(draftFromSpecificationData(snapshotParameters(parsed))?.submittedAnswerSources).toEqual(submittedAnswerSources);
+  expect(draftFromSpecificationData(draft)?.submittedAnswerSources).toBeUndefined();
+  expect(draftFromSpecificationData({...draft,submittedAnswerSources:[{...submittedAnswerSources[0],revision:0}]})).toBeNull();
+});
