@@ -749,6 +749,7 @@ export function OpportunityDetail({
   const linkedReviews = reviews.filter((review) =>
     linkedRequirements.some((requirement) => requirement.id === review.requirement_id),
   );
+  const currentLinkedReviews = linkedReviews.filter(row => revisionOf(row) === "current");
   useEffect(() => {
     setActiveTab(initialView === "overview" ? "overview" : "feasibility");
     setHandoverOpen(Boolean(opportunity) && initialView === "handover");
@@ -957,7 +958,8 @@ export function OpportunityDetail({
                   specificationData={reviewSource ? version.data?.specification_data : undefined}
                   sourceLoading={version.isLoading}
                   sourceError={version.isError || Boolean(specificationRefresh)}
-                  reviews={linkedReviews.filter(row => revisionOf(row) === "current")}
+                  reviews={currentLinkedReviews}
+                  unverifiedReviewCount={linkedReviews.length - currentLinkedReviews.length}
                   departments={departments}
                   employees={employees}
                   onOpenSource={() => setActiveTab("customer-inputs")}

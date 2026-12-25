@@ -41,7 +41,7 @@ const source = {
   requestedStandards: "TBC",
   exclusions: "TBC",
 };
-function setup(reviews: FeasibilityReview[] = [review], sourceError = false, checks = false) {
+function setup(reviews: FeasibilityReview[] = [review], sourceError = false, checks = false, unverifiedReviewCount = 0) {
   const onOpenSource = vi.fn();
   render(
     <SharedFeasibilityAnalysis
@@ -58,6 +58,7 @@ function setup(reviews: FeasibilityReview[] = [review], sourceError = false, che
       sourceLoading={false}
       sourceError={sourceError}
       reviews={reviews}
+      unverifiedReviewCount={unverifiedReviewCount}
       departments={[]}
       employees={[]}
       onOpenSource={onOpenSource}
@@ -85,6 +86,13 @@ describe("SharedFeasibilityAnalysis", () => {
   it("labels records with missing immutable source pins as unverified", () => {
     setup();
     expect(screen.getByLabelText("Pinned source revision").textContent).toBe("Immutable source revision not verified");
+  });
+
+  it("does not describe unverified or previous assignments as if no reviews existed", () => {
+    setup([], false, false, 2);
+    expect(screen.getByText("No current source-verified responses")).toBeTruthy();
+    expect(screen.getByText(/2 assigned review records are unverified or linked to another source revision/)).toBeTruthy();
+    expect(screen.queryByText("No assigned review records")).toBeNull();
   });
 
   it("groups department responses under the same customer requirement", () => {
