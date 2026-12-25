@@ -714,6 +714,11 @@ it("adds only compatible missing client answers to a local specification draft",
     expect(screen.getByText("Draft · Sales draft answer")).toBeTruthy();
     expect(screen.getByText("Customer · Added answer · Text / Choice")).toBeTruthy();
     expect(screen.getByLabelText("Value for INT-0001")).toHaveProperty("value","Sales draft answer");
+    await user.click(screen.getByLabelText("Include INT-0001"));
+    expect(screen.queryByRole("button",{name:"Use customer answer for INT-0001"})).toBeNull();
+    await user.click(screen.getByLabelText("Include INT-0001"));
+    await user.click(screen.getByRole("button",{name:"Use customer answer for INT-0001"}));
+    expect(screen.getByLabelText("Value for INT-0001")).toHaveProperty("value","Added answer");
     expect(screen.getByRole<HTMLButtonElement>("button",{name:"Add missing answers (0)"}).disabled).toBe(true);
     expect(query.eq).toHaveBeenCalledWith("revision_number",3);
   } finally { from.mockReset(); }

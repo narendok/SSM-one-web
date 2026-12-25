@@ -12,6 +12,8 @@ export function SubmittedAnswerImport({
   load,
   disabled,
   onAdd,
+  onReplace,
+  original,
 }: {
   actor: string;
   requirements: CustomerRequirement[];
@@ -21,6 +23,8 @@ export function SubmittedAnswerImport({
     revision: number,
   ) => Promise<{ rows: RevisionParameter[]; masterRevision?: number }>;
   disabled: boolean;
+  original: RevisionParameter[];
+  onReplace: (id: string, value: string, source: string) => void;
   onAdd: (rows: { id: string; value: string }[], source: string) => void;
 }) {
   const [selection, setSelection] = useState("");
@@ -48,11 +52,20 @@ export function SubmittedAnswerImport({
       ? [{ customer, draft }]
       : [];
   });
+  const matchesCatalogue = (row: RevisionParameter) => {
+    const entry = Object.hasOwn(labels, row.id) ? labels[row.id as keyof typeof labels] : undefined;
+    return !!entry && entry.name === row.question && entry.unit === row.unit;
+  };
+  const previous = new Map(original.map((row) => [row.id, row]));
+  const mayReplace = (row: RevisionParameter) => {
+    const saved = previous.get(row.id);
+    return (
+      matchesCatalogue(row) &&
+      (!saved || (saved.question === row.question && saved.unit === row.unit))
+    );
+  };
   const missing = (query.data?.rows ?? []).filter((row) => !known.has(row.id));
-  const additions = missing.filter((row) => {
-    const entry = Object.hasOwn(labels, row.id) ? labels[row.id as keyof typeof labels] : null;
-    return entry && entry.name === row.question && entry.unit === row.unit;
-  });
+  const additions = missing.filter(matchesCatalogue);
   const review = missing.filter((row) => !additions.includes(row));
   return (
     <section className="space-y-2 rounded-md border p-3 text-sm">
@@ -106,6 +119,29 @@ export function SubmittedAnswerImport({
                       <p>
                         Customer · {customer.value} · {customer.unit ?? "Unit not recorded"}
                       </p>
+                      {draft.included &&
+                        (mayReplace(customer) ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={disabled || query.isFetching}
+                            onClick={() =>
+                              onReplace(
+                                customer.id,
+                                customer.value,
+                                "Reviewed " +
+                                  item.requirement_number +
+                                  " rev " +
+                                  item.current_revision,
+                              )
+                            }
+                          >
+                            Use customer answer for {customer.id}
+                          </Button>
+                        ) : (
+                          <p>Check saved question and unit before editing this answer.</p>
+                        ))}
                     </li>
                   ))}
                 </ul>

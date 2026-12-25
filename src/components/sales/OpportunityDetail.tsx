@@ -287,7 +287,11 @@ function SpecificationEditor({
         defaultValue={draft.requirementSummary}
       />
       {actorId && requirements.length>0 && <SubmittedAnswerImport actor={actorId} requirements={requirements}
-        load={loadSubmittedRevision} existing={parameters} disabled={saving || wizardOpen}
+        load={loadSubmittedRevision} existing={parameters} original={draft.guidedParameters ?? []} disabled={saving || wizardOpen}
+        onReplace={(id,value,source)=>{
+          setParameters(current=>current.map(row=>row.id===id && row.included ? {...row,value} : row));
+          setImports(old=>[...new Set([...old,source])]);
+        }}
         onAdd={(rows,source)=>{
           setParameters([...parameters,...rows.map(row=>({...row,included:true}))]);
           setImports(old=>[...new Set([...old,source])]);
