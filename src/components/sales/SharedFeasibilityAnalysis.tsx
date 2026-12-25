@@ -40,6 +40,7 @@ type Props = {
 };
 type Column = {
   id: string;
+  requirementKey: string;
   name: string;
   requirement: string;
   sourceRevision: string;
@@ -62,6 +63,7 @@ const exampleRequirements = {
 const exampleColumns: Column[] = [
   {
     id: "hardware",
+    requirementKey: "example-requirements",
     name: "Hardware",
     requirement: "Example requirement set",
     sourceRevision: "Illustrative · no saved source revision",
@@ -77,6 +79,7 @@ const exampleColumns: Column[] = [
   },
   {
     id: "firmware",
+    requirementKey: "example-requirements",
     name: "Firmware / software",
     requirement: "Example requirement set",
     sourceRevision: "Illustrative · no saved source revision",
@@ -93,6 +96,7 @@ const exampleColumns: Column[] = [
   },
   {
     id: "procurement",
+    requirementKey: "example-requirements",
     name: "Procurement",
     requirement: "Example requirement set",
     sourceRevision: "Illustrative · no saved source revision",
@@ -108,6 +112,7 @@ const exampleColumns: Column[] = [
   },
   {
     id: "production",
+    requirementKey: "example-requirements",
     name: "Production / Quality",
     requirement: "Example requirement set",
     sourceRevision: "Illustrative · no saved source revision",
@@ -176,6 +181,7 @@ export function SharedFeasibilityAnalysis({
         ? exampleColumns
         : reviews.map((review, index) => ({
             id: review.id,
+            requirementKey: review.requirement?.id ?? review.requirement_id ?? review.id,
             requirement: review.requirement
               ? `${review.requirement.requirement_number} · ${review.requirement.title}`
               : "Requirement reference unavailable",
@@ -205,6 +211,15 @@ export function SharedFeasibilityAnalysis({
           })),
     [example, reviews, departments, employees, specification?.specification_number],
   );
+  const requirementGroups = useMemo(() => {
+    const groups = new Map<string, { label: string; columns: Column[] }>();
+    for (const column of columns) {
+      const group = groups.get(column.requirementKey) ?? { label: column.requirement, columns: [] };
+      group.columns.push(column);
+      groups.set(column.requirementKey, group);
+    }
+    return [...groups.values()];
+  }, [columns]);
   const fields: Record<string, string> = example
     ? exampleRequirements
     : source
@@ -598,13 +613,31 @@ export function SharedFeasibilityAnalysis({
             No client-visible highlights have been verified for this opportunity.
           </div>
         ) : (
-          <div className="grid min-w-0 items-stretch gap-3 md:grid-cols-2 2xl:grid-cols-4">
-            {columns.map((column) => (
-              <article
-                key={column.id}
-                aria-label={`${column.name} analysis`}
-                className={`flex min-w-0 flex-col overflow-hidden rounded-xl border border-t-[3px] bg-card ${accents[column.tone]}`}
+          <div className="space-y-4">
+            {requirementGroups.map((group) => (
+              <section
+                key={group.columns[0].requirementKey}
+                aria-label={`Requirement comparison for ${group.label}`}
+                className="min-w-0 rounded-xl border p-3"
               >
+                <header className="mb-3 flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h5 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Requirement comparison
+                    </h5>
+                    <p className="mt-1 break-words text-sm font-medium">{group.label}</p>
+                  </div>
+                  <Badge variant="secondary">
+                    {group.columns.length} {group.columns.length === 1 ? "response" : "responses"}
+                  </Badge>
+                </header>
+                <div className="grid min-w-0 items-stretch gap-3 md:grid-cols-2 2xl:grid-cols-4">
+                  {group.columns.map((column) => (
+                    <article
+                      key={column.id}
+                      aria-label={`${column.name} analysis`}
+                      className={`flex min-w-0 flex-col overflow-hidden rounded-xl border border-t-[3px] bg-card ${accents[column.tone]}`}
+                    >
                 <header className="border-b px-4 py-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h5 className="break-words text-sm font-semibold">{column.name}</h5>
@@ -785,7 +818,10 @@ export function SharedFeasibilityAnalysis({
                     </>
                   )}
                 </footer>
-              </article>
+                    </article>
+                  ))}
+                </div>
+              </section>
             ))}
           </div>
         )}
