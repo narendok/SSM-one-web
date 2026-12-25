@@ -69,6 +69,24 @@ function setup(reviews: FeasibilityReview[] = [review], sourceError = false, che
 }
 
 describe("SharedFeasibilityAnalysis", () => {
+  it("shows the stable requirement reference and exact pinned source revisions for each response", () => {
+    setup([{
+      ...review,
+      requirement: { id: "requirement-one", requirement_number: "CR-0042", title: "Input voltage", current_revision: 3 },
+      source_revision_id: "requirement-revision-3",
+      source_revision_number: 3,
+      master_specification_version_id: "master-version-2",
+      master_specification_version_number: 2,
+    }]);
+    expect(screen.getByLabelText("Requirement reference").textContent).toBe("CR-0042 · Input voltage");
+    expect(screen.getByLabelText("Pinned source revision").textContent).toBe("CR-0042 rev 3 · MASTER-EXAMPLE rev 2");
+  });
+
+  it("labels records with missing immutable source pins as unverified", () => {
+    setup();
+    expect(screen.getByLabelText("Pinned source revision").textContent).toBe("Immutable source revision not verified");
+  });
+
   it("keeps pinned review notes gated instead of exposing source-only save controls", () => {
     setup([{ ...review, source_revision_id: "source-revision", master_specification_version_id: "master-version" }]);
     expect(screen.getByText("Private note saving is pending protected deployment and caller acceptance.")).toBeTruthy();

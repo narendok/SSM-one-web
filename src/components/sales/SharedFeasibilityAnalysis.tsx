@@ -41,6 +41,8 @@ type Props = {
 type Column = {
   id: string;
   name: string;
+  requirement: string;
+  sourceRevision: string;
   owner: string;
   status: string;
   findings: string;
@@ -61,6 +63,8 @@ const exampleColumns: Column[] = [
   {
     id: "hardware",
     name: "Hardware",
+    requirement: "Example requirement set",
+    sourceRevision: "Illustrative · no saved source revision",
     owner: "Example hardware reviewer",
     status: "Conditional",
     findings:
@@ -74,6 +78,8 @@ const exampleColumns: Column[] = [
   {
     id: "firmware",
     name: "Firmware / software",
+    requirement: "Example requirement set",
+    sourceRevision: "Illustrative · no saved source revision",
     owner: "Example firmware reviewer",
     status: "Needs clarification",
     findings:
@@ -88,6 +94,8 @@ const exampleColumns: Column[] = [
   {
     id: "procurement",
     name: "Procurement",
+    requirement: "Example requirement set",
+    sourceRevision: "Illustrative · no saved source revision",
     owner: "Example procurement reviewer",
     status: "In review",
     findings:
@@ -101,6 +109,8 @@ const exampleColumns: Column[] = [
   {
     id: "production",
     name: "Production / Quality",
+    requirement: "Example requirement set",
+    sourceRevision: "Illustrative · no saved source revision",
     owner: "Example production reviewer",
     status: "In review",
     findings:
@@ -166,6 +176,16 @@ export function SharedFeasibilityAnalysis({
         ? exampleColumns
         : reviews.map((review, index) => ({
             id: review.id,
+            requirement: review.requirement
+              ? `${review.requirement.requirement_number} · ${review.requirement.title}`
+              : "Requirement reference unavailable",
+            sourceRevision:
+              review.source_revision_id &&
+              review.source_revision_number != null &&
+              review.master_specification_version_id &&
+              review.master_specification_version_number != null
+                ? `${review.requirement?.requirement_number ?? "Requirement"} rev ${review.source_revision_number} · ${specification?.specification_number ?? "Master Specification"} rev ${review.master_specification_version_number}`
+                : "Immutable source revision not verified",
             name:
               review.department?.name ??
               departments.find((department) => department.id === review.department_id)?.name ??
@@ -183,7 +203,7 @@ export function SharedFeasibilityAnalysis({
             highlight: null,
             tone: (["blue", "violet", "amber", "green"] as const)[index % 4],
           })),
-    [example, reviews, departments, employees],
+    [example, reviews, departments, employees, specification?.specification_number],
   );
   const fields: Record<string, string> = example
     ? exampleRequirements
@@ -593,9 +613,11 @@ export function SharedFeasibilityAnalysis({
                     </Badge>
                   </div>
                   {!client && (
-                    <p className="mt-2 break-words text-[11px] text-muted-foreground">
-                      {column.owner}
-                    </p>
+                    <div className="mt-2 space-y-1 break-words text-[11px] text-muted-foreground">
+                      <p>{column.owner}</p>
+                      <p aria-label="Requirement reference">{column.requirement}</p>
+                      <p aria-label="Pinned source revision">{column.sourceRevision}</p>
+                    </div>
                   )}
                 </header>
                 {!client && (
