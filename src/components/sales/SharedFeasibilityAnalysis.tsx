@@ -31,6 +31,7 @@ type Props = {
   sourceLoading: boolean;
   sourceError: boolean;
   reviews: FeasibilityReview[];
+  unverifiedReviewCount?: number;
   departments: Department[];
   employees: Employee[];
   onOpenSource: () => void;
@@ -143,6 +144,7 @@ export function SharedFeasibilityAnalysis({
   sourceLoading,
   sourceError,
   reviews,
+  unverifiedReviewCount = 0,
   departments,
   employees,
   onOpenSource,
@@ -596,16 +598,26 @@ export function SharedFeasibilityAnalysis({
             </p>
           </div>
           <Badge variant="secondary">
-            {example ? "4 example disciplines" : `${reviews.length} recorded reviews`}
+            {example
+              ? "4 example disciplines"
+              : `${reviews.length} current responses${unverifiedReviewCount ? ` · ${unverifiedReviewCount} unverified or previous` : ""}`}
           </Badge>
         </div>
+        {!example && unverifiedReviewCount > 0 && reviews.length > 0 && (
+          <p role="status" className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-muted-foreground">
+            {unverifiedReviewCount} assigned review {unverifiedReviewCount === 1 ? "record is" : "records are"} unverified or linked to another source revision. They are excluded from this current comparison and do not satisfy readiness; see Assigned reviews for their recorded revision state.
+          </p>
+        )}
         {!columns.length ? (
           <div className="rounded-xl border border-dashed p-7 text-center">
             <ClipboardList className="mx-auto size-6 text-muted-foreground" />
-            <p className="mt-3 text-sm font-medium">No assigned review records</p>
+            <p className="mt-3 text-sm font-medium">
+              {unverifiedReviewCount > 0 ? "No current source-verified responses" : "No assigned review records"}
+            </p>
             <p className="mx-auto mt-1 max-w-lg text-xs text-muted-foreground">
-              No department decisions or remarks are inferred. Use the example layout to review the
-              proposed shared workspace.
+              {unverifiedReviewCount > 0
+                ? `${unverifiedReviewCount} assigned review ${unverifiedReviewCount === 1 ? "record is" : "records are"} unverified or linked to another source revision. They are not shown as current contributions and do not satisfy readiness.`
+                : "No department decisions or remarks are inferred. Use the example layout to review the proposed shared workspace."}
             </p>
           </div>
         ) : client && !example ? (
