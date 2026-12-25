@@ -15,7 +15,7 @@ export function SubmittedAnswerImport({
 }: {
   actor: string;
   requirements: CustomerRequirement[];
-  existing: { id: string }[];
+  existing: { id: string; value: string; included: boolean }[];
   load: (
     item: CustomerRequirement,
     revision: number,
@@ -41,7 +41,13 @@ export function SubmittedAnswerImport({
     queryFn: () => load(item!, item!.current_revision),
   });
   if (!submitted.length) return null;
-  const known = new Set(existing.map((row) => row.id));
+  const known = new Map(existing.map((row) => [row.id, row]));
+  const differences = (query.data?.rows ?? []).flatMap((customer) => {
+    const draft = known.get(customer.id);
+    return draft && (!draft.included || draft.value.trim() !== customer.value)
+      ? [{ customer, draft }]
+      : [];
+  });
   const missing = (query.data?.rows ?? []).filter((row) => !known.has(row.id));
   const additions = missing.filter((row) => {
     const entry = Object.hasOwn(labels, row.id) ? labels[row.id as keyof typeof labels] : null;
@@ -81,6 +87,30 @@ export function SubmittedAnswerImport({
               {query.data.rows.length - missing.length} existing or excluded rows will stay
               unchanged.
             </p>
+            {differences.length > 0 && (
+              <details className="rounded border p-2">
+                <summary>Review existing answers ({differences.length})</summary>
+                <ul className="max-h-64 divide-y overflow-auto">
+                  {differences.map(({ customer, draft }) => (
+                    <li
+                      key={customer.id}
+                      className="space-y-1 whitespace-pre-wrap break-words py-2"
+                    >
+                      <strong>
+                        {customer.id} · {customer.question ?? "Question not recorded"}
+                      </strong>
+                      <p>
+                        Draft · {draft.value || "Blank"}
+                        {draft.included ? "" : " (excluded)"}
+                      </p>
+                      <p>
+                        Customer · {customer.value} · {customer.unit ?? "Unit not recorded"}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             {review.length > 0 && (
               <p className="break-words">
                 Check question and unit manually · {review.map((r) => r.id).join(", ")}
