@@ -25,10 +25,14 @@ export function RecordedLifecycleStages({
   projectId,
   actorId,
   departmentId,
+  readOnly = false,
+  heading = "Recorded lifecycle stages",
 }: {
   projectId: string;
   actorId: string;
   departmentId?: string | null;
+  readOnly?: boolean;
+  heading?: string;
 }) {
   const client = useQueryClient();
   const readAvailability = useServerFn(readProjectStageWorkAvailability);
@@ -37,6 +41,7 @@ export function RecordedLifecycleStages({
     queryFn: () => readAvailability({ data: { projectId } }),
     refetchOnMount: "always",
     retry: false,
+    enabled: !readOnly,
   });
   const readReviewIds = useServerFn(listMyProjectStageReviewIds);
   const reviews = useQuery({
@@ -44,6 +49,7 @@ export function RecordedLifecycleStages({
     queryFn: () => readReviewIds({ data: { projectId } }),
     retry: false,
     refetchOnMount: "always",
+    enabled: !readOnly,
   });
   const readHandovers = useServerFn(listProjectStageHandovers);
   const handovers = useQuery({
@@ -51,6 +57,7 @@ export function RecordedLifecycleStages({
     queryFn: () => readHandovers({ data: { projectId } }),
     retry: false,
     refetchOnMount: "always",
+    enabled: !readOnly,
   });
   const stages = useQuery({
     queryKey: ["recorded-lifecycle-stages", actorId, projectId],
@@ -131,8 +138,20 @@ export function RecordedLifecycleStages({
   const visibleStages = new Map((stages.data ?? []).map((stage) => [stage.id, stage]));
 
   return (
-    <Card className="space-y-3 p-5">
-      <h3 className="text-sm font-semibold">Recorded lifecycle stages</h3>
+    <Card className="space-y-3 p-4">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold">{heading}</h3>
+          {readOnly && <p className="mt-1 text-xs text-muted-foreground">Recorded stages, assignments and dependencies visible to you. Missing records are not inferred.</p>}
+        </div>
+        {readOnly && (
+          <Button asChild variant="outline" size="sm">
+            <Link to="/projects/$projectId" params={{ projectId }} search={{ tab: "lifecycle" }}>
+              Open lifecycle controls
+            </Link>
+          </Button>
+        )}
+      </header>
       {byTask && stages.isSuccess && stages.isFetchedAfterMount && !targetId &&
         (!taskIds.length || (tasks.isSuccess && tasks.isFetchedAfterMount)) && (
           <p role="status">A unique linked stage could not be verified for this task.</p>
@@ -261,7 +280,7 @@ export function RecordedLifecycleStages({
                       })}
                     </ul>
                   )}
-                  {["NOT_STARTED", "IN_PROGRESS", "BLOCKED", "REDESIGN_REQUIRED"].includes(
+                  {!readOnly && ["NOT_STARTED", "IN_PROGRESS", "BLOCKED", "REDESIGN_REQUIRED"].includes(
                     record.status,
                   ) && (
                     <PermissionGate permission="projects.manage">
@@ -277,7 +296,7 @@ export function RecordedLifecycleStages({
                       />
                     </PermissionGate>
                   )}
-                  {handover && (
+                  {!readOnly && handover && (
                     <ProjectStageHandoverDecision
                       projectId={projectId}
                       recordId={record.id}
@@ -288,7 +307,7 @@ export function RecordedLifecycleStages({
                       onSaved={refreshStageWork}
                     />
                   )}
-                  {!handover &&
+                  {!readOnly && !handover &&
                     record.status === "IN_REVIEW" &&
                     reviews.isFetchedAfterMount &&
                     !reviews.isError &&
@@ -303,7 +322,7 @@ export function RecordedLifecycleStages({
                         onSaved={refreshStageWork}
                       />
                     )}
-                  {availability.isFetchedAfterMount &&
+                  {!readOnly && availability.isFetchedAfterMount &&
                     !availability.isError &&
                     availability.data && (
                       <ProjectStageWorkActions

@@ -9,6 +9,7 @@ const reads = vi.hoisted(() => ({ tasks: vi.fn(), departments: vi.fn() }));
 vi.mock("@/lib/tasks", async importOriginal => ({ ...await importOriginal<typeof import("@/lib/tasks")>(), fetchTasks: reads.tasks, fetchCanonicalDepartments: reads.departments }));
 vi.mock("./ProjectOperationalTabs", () => ({ ProjectRequirementContext: () => <p>Linked baseline context</p> }));
 vi.mock("./ProjectApprovedBaseline", () => ({ ProjectApprovedBaseline: () => <p>Approved internal source</p> }));
+vi.mock("./RecordedLifecycleStages", () => ({ RecordedLifecycleStages: ({ projectId, actorId, readOnly, heading }: { projectId: string; actorId: string; readOnly: boolean; heading: string }) => <section aria-label="Project flow test double">{heading} · {projectId} · {actorId} · {String(readOnly)}</section> }));
 const project = { id: "project-one", project_stage: "PILOT", health_status: "GREEN", priority: "medium", requirement_baseline_id: null } as Project;
 function mount(record = project) { return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ProjectAnalysisSummary project={record} actorId="project-owner" /></QueryClientProvider>); }
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -20,6 +21,7 @@ it("groups by canonical department and preserves the same task identity and revi
   expect(screen.getByText(/Software/).textContent).toContain("0 visible tasks");
   expect(screen.getAllByText(/In review/).length).toBeGreaterThan(0);
   expect(reads.tasks).toHaveBeenCalledWith("project-one");
+  expect(screen.getByLabelText("Project flow test double").textContent).toContain("Project flow · recorded stages and handoffs · project-one · project-owner · true");
   expect(screen.queryByRole("button", { name: /Save|Publish|Approve/ })).toBeNull();
 });
 it("does not turn denied task reads into zero blockers or empty department work", async () => {

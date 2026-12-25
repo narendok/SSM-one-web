@@ -22,8 +22,11 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 vi.mock("@tanstack/react-router", () => ({
   useLocation: () => route.hash,
-  Link: ({ to, search, children }: { to:string; search:{task:string}; children:React.ReactNode }) =>
-    <a href={to + "?task=" + search.task}>{children}</a>,
+  Link: ({ to, search, params, children }: { to:string; search?:Record<string, unknown>; params?:Record<string, string>; children:React.ReactNode }) => {
+    const path = Object.entries(params ?? {}).reduce((value, [key, item]) => value.replace(`$${key}`, item), to);
+    const query = new URLSearchParams(Object.entries(search ?? {}).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)])).toString();
+    return <a href={path + (query ? "?" + query : "")}>{children}</a>;
+  },
 }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/project-stage-work.functions", () => ({
@@ -53,10 +56,10 @@ const scope = {
   stage: { stage_code: "SCOPE", title: "Scope", sort_order: 10 },
 };
 
-function mount() {
+function mount(readOnly = false) {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <RecordedLifecycleStages actorId="employee" projectId="project" />
+      <RecordedLifecycleStages actorId="employee" projectId="project" readOnly={readOnly} heading={readOnly ? "Project flow" : undefined} />
     </QueryClientProvider>,
   );
 }
@@ -118,6 +121,18 @@ it("retries failed task reads without reloading the stage", async () => {
   retry.click();
   expect(await screen.findByRole("link",{name:"Test board"})).toBeTruthy();
   expect(stageRead).toHaveBeenCalledTimes(1);
+});
+
+it("shows the same recorded flow read-only in project overview and links to lifecycle controls", async () => {
+  stageRead.mockResolvedValue({ data: [{ ...design, status: "IN_PROGRESS" }], error: null });
+  dependencyRead.mockResolvedValue({ data: [], error: null });
+  mount(true);
+
+  expect(await screen.findByRole("heading", { name: "DESIGN · Design" })).toBeTruthy();
+  const controls = screen.getByRole("link", { name: "Open lifecycle controls" });
+  expect(controls.getAttribute("href")).toBe("/projects/project?tab=lifecycle");
+  expect(screen.getByText(/Missing records are not inferred/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Assign|Start|Submit|Review|Accept/ })).toBeNull();
 });
 
 it.each(["match", "wrong revision", "ambiguous", "hidden"])("locates only the exact stage for a task link: %s", async (scenario) => {

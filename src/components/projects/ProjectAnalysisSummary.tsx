@@ -21,6 +21,7 @@ import { Progress } from "@/components/ui/progress";
 import { fetchCanonicalDepartments, fetchTasks, statusLabel, taskAssigneeLabel } from "@/lib/tasks";
 import type { Project } from "@/lib/projects";
 import { ProjectRequirementContext } from "./ProjectOperationalTabs";
+import { RecordedLifecycleStages } from "./RecordedLifecycleStages";
 
 const defaultDepartmentProfiles = [
   {
@@ -613,6 +614,16 @@ export function ProjectAnalysisSummary({ project, actorId }: { project: Project;
       </Card>
 
       </>}
+      {actorId && !example && (
+        <RecordedLifecycleStages
+          projectId={project.id}
+          actorId={actorId}
+          departmentId={project.department_id}
+          readOnly
+          heading="Project flow · recorded stages and handoffs"
+        />
+      )}
+
       {/* 7. Canonical Department Workstreams & Task Grouping */}
       <details open className="rounded-lg border bg-card p-4">
         <summary className="cursor-pointer text-sm font-semibold">
