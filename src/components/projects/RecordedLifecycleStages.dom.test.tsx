@@ -46,7 +46,7 @@ const design = {
   id: "design",
   status: "in_progress",
   lifecycle_template_version: 2,
-  stage: { stage_code: "DESIGN", title: "Design", sort_order: 20 },
+  stage: { stage_code: "DESIGN", title: "Design", sort_order: 20, requires_gated_handover: true, owning_department: { name: "Engineering" }, reviewer_department: { name: "Quality" } },
   owner: { display_name: "Engineering Lead" },
   predecessor_record_id: "scope",
 };
@@ -76,6 +76,9 @@ it("orders actual records and shows recorded assignments and only visible predec
   mount();
 
   expect(await screen.findByText("Engineering Lead")).toBeTruthy();
+  expect(screen.getByText("Engineering")).toBeTruthy();
+  expect(screen.getByText("Quality")).toBeTruthy();
+  expect(screen.getByText("Gated handover required")).toBeTruthy();
   const list = await screen.findByRole("list", { name: "Predecessor stages" });
   expect(within(list).getAllByRole("listitem")).toHaveLength(2);
   expect(within(list).getByText("SCOPE · Scope · completed")).toBeTruthy();

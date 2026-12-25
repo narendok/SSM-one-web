@@ -67,7 +67,7 @@ export function RecordedLifecycleStages({
       const { data, error } = await supabase
         .from("project_process_stage_records")
         .select(
-          "id,lifecycle_template_id,lifecycle_template_stage_id,linked_task_id,status,updated_at,completed_at,lifecycle_template_version,predecessor_record_id,owner_employee_id,reviewer_employee_id,stage:company_process_stages(stage_code,title,sort_order,requires_gated_handover),owner:employees!project_process_stage_records_owner_employee_id_fkey(display_name),reviewer:employees!project_process_stage_records_reviewer_employee_id_fkey(display_name)",
+          "id,lifecycle_template_id,lifecycle_template_stage_id,linked_task_id,status,updated_at,completed_at,lifecycle_template_version,predecessor_record_id,owner_employee_id,reviewer_employee_id,stage:company_process_stages(stage_code,title,sort_order,requires_gated_handover,owning_department:departments!company_process_stages_owning_department_id_fkey(name),reviewer_department:departments!company_process_stages_reviewer_department_id_fkey(name)),owner:employees!project_process_stage_records_owner_employee_id_fkey(display_name),reviewer:employees!project_process_stage_records_reviewer_employee_id_fkey(display_name)",
         )
         .eq("project_id", projectId);
       if (error) throw error;
@@ -216,6 +216,18 @@ export function RecordedLifecycleStages({
                   </div>
                   <dl className="grid gap-1 text-muted-foreground sm:grid-cols-2">
                     <div>
+                      <dt className="inline font-medium">Responsible department </dt>
+                      <dd className="inline">
+                        {record.stage?.owning_department?.name ?? "Not recorded"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="inline font-medium">Review department </dt>
+                      <dd className="inline">
+                        {record.stage?.reviewer_department?.name ?? "Not recorded"}
+                      </dd>
+                    </div>
+                    <div>
                       <dt className="inline font-medium">Owner </dt>
                       <dd className="inline">
                         {record.owner?.display_name ??
@@ -235,6 +247,12 @@ export function RecordedLifecycleStages({
                         <dd className="inline">{record.lifecycle_template_version}</dd>
                       </div>
                     )}
+                    <div>
+                      <dt className="inline font-medium">Gate </dt>
+                      <dd className="inline">
+                        {record.stage?.requires_gated_handover ? "Gated handover required" : "No gated handover recorded"}
+                      </dd>
+                    </div>
                     {record.completed_at && (
                       <div>
                         <dt className="inline font-medium">Completion recorded </dt>
